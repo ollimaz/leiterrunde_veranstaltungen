@@ -52,6 +52,8 @@ class EventSyncService {
 			'capacity' => $event->getCapacity(),
 			'reg_deadline' => $event->getRegDeadline(),
 			'reg_fields' => json_decode((string)($event->getRegFields() ?? '[]'), true) ?: [],
+			'event_type' => $event->getEventType(),
+			'audience' => $event->getAudience(),
 		];
 		$rawJson = (string)json_encode($payload, JSON_UNESCAPED_SLASHES);
 		try {

@@ -1,0 +1,257 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Leiterrunde
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\LeiterrundeVeranstaltungen\Tests\Unit;
+
+use OCA\Leiterrunde\Exception\ApiException;
+use OCA\LeiterrundeVeranstaltungen\Db\Child;
+use OCA\LeiterrundeVeranstaltungen\Db\Guardian;
+use OCA\LeiterrundeVeranstaltungen\Db\Registration;
+use OCA\LeiterrundeVeranstaltungen\Service\FamilyService;
+use PHPUnit\Framework\TestCase;
+
+class FamilyServiceTest extends TestCase {
+	private function service(array $deps = []): FamilyService {
+		if (!isset($deps['settings'])) {
+			$deps['settings'] = $this->createMock(\OCA\Leiterrunde\Service\SettingsService::class);
+			$deps['settings']->method('get')->willReturn('test-secret');
+		}
+		if (!isset($deps['moduleConfig'])) {
+			$deps['moduleConfig'] = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService::class);
+			$deps['moduleConfig']->method('get')->willReturnCallback(static fn ($k, $d = '') => $d);
+		}
+		$deps += [
+			'guardianMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class),
+			'childMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class),
+			'regMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class),
+			'audit' => $this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
+		];
+		return new FamilyService(
+			$deps['guardianMapper'], $deps['childMapper'], $deps['regMapper'],
+			$deps['moduleConfig'], $deps['settings'], $deps['audit'],
+		);
+	}
+
+	private function guardian(int $id, bool $consent = true): Guardian {
+		$g = new Guardian();
+		$g->setId($id);
+		$g->setName('Max Mustermann');
+		$g->setEmail('max@example.org');
+		$g->setMobile('0170 1234567');
+		$g->setConsent($consent);
+		$g->setLastUsedAt(1700000000);
+		return $g;
+	}
+
+	private function child(int $id, int $guardianId, string $state = Child::LINK_CONFIRMED): Child {
+		$c = new Child();
+		$c->setId($id);
+		$c->setGuardianId($guardianId);
+		$c->setFirstName('Emma');
+		$c->setLastName('Mustermann');
+		$c->setBirthdate('2014-03-02');
+		$c->setNameNorm(FamilyService::normalizeName('Emma', 'Mustermann'));
+		$c->setLinkState($state);
+		return $c;
+	}
+
+	public function testNormalizeName(): void {
+		$this->assertSame('emmamustermann', FamilyService::normalizeName('Emma', 'Mustermann'));
+		$this->assertSame('emmamueller', FamilyService::normalizeName(' Emma ', 'Müller'));
+		$this->assertSame('annamariaweiss', FamilyService::normalizeName('Anna-Maria', 'Weiß'));
+		$this->assertSame('juniorobrien', FamilyService::normalizeName('Júnior', 'Ó Brien'));
+	}
+
+	public function testMaskEmail(): void {
+		$this->assertSame('m***@e***.org', FamilyService::maskEmail('max@example.org'));
+		$this->assertNull(FamilyService::maskEmail(null));
+		$this->assertNull(FamilyService::maskEmail('kein-email'));
+	}
+
+	public function testMaskPhone(): void {
+		$this->assertSame('**** *****67', FamilyService::maskPhone('0170 1234567'));
+		$this->assertSame('+** *** ****56', FamilyService::maskPhone('+49 170 999956'));
+		$this->assertNull(FamilyService::maskPhone(null));
+	}
+
+	public function testLookupTokenRoundtrip(): void {
+		$svc = $this->service();
+		$token = $svc->issueLookupToken(5, 2, 1700000000);
+		$this->assertSame(['child_id' => 5, 'guardian_id' => 2], $svc->verifyLookupToken($token, 1700000001));
+	}
+
+	public function testLookupTokenTampered(): void {
+		$svc = $this->service();
+		$token = $svc->issueLookupToken(5, 2, 1700000000);
+		$this->assertNull($svc->verifyLookupToken($token . 'x', 1700000001));
+		$this->assertNull($svc->verifyLookupToken(str_replace('.5.', '.6.', $token), 1700000001));
+	}
+
+	public function testLookupTokenExpired(): void {
+		$svc = $this->service();
+		$token = $svc->issueLookupToken(5, 2, 1700000000);
+		$this->assertNull($svc->verifyLookupToken($token, 1700000000 + FamilyService::LOOKUP_TOKEN_TTL + 10));
+	}
+
+	public function testLookupFound(): void {
+		$cm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
+		$cm->method('findByLookup')->willReturn([$this->child(5, 2)]);
+		$gm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('find')->willReturn($this->guardian(2));
+		$svc = $this->service(['childMapper' => $cm, 'guardianMapper' => $gm]);
+		$r = $svc->lookup('Emma', 'Mustermann', '2014-03-02');
+		$this->assertTrue($r['found']);
+		$this->assertSame('m***@e***.org', $r['masked_email']);
+		$this->assertNotNull($r['lookup_token']);
+	}
+
+	public function testLookupSkipsWithoutConsent(): void {
+		$cm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
+		$cm->method('findByLookup')->willReturn([$this->child(5, 2)]);
+		$gm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('find')->willReturn($this->guardian(2, false));
+		$svc = $this->service(['childMapper' => $cm, 'guardianMapper' => $gm]);
+		$this->assertSame(['found' => false], $svc->lookup('Emma', 'Mustermann', '2014-03-02'));
+	}
+
+	public function testLookupSkipsPendingLink(): void {
+		$cm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
+		$cm->method('findByLookup')->willReturn([$this->child(5, 2, Child::LINK_PENDING)]);
+		$svc = $this->service(['childMapper' => $cm]);
+		$this->assertSame(['found' => false], $svc->lookup('Emma', 'Mustermann', '2014-03-02'));
+	}
+
+	public function testLookupAmbiguous(): void {
+		$cm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
+		$cm->method('findByLookup')->willReturn([$this->child(5, 2), $this->child(6, 3)]);
+		$gm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('find')->willReturnCallback(fn ($id) => $this->guardian($id));
+		$svc = $this->service(['childMapper' => $cm, 'guardianMapper' => $gm]);
+		$this->assertSame(['found' => 'ambiguous'], $svc->lookup('Emma', 'Mustermann', '2014-03-02'));
+	}
+
+	public function testLookupSameGuardianNotAmbiguous(): void {
+		$cm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
+		$cm->method('findByLookup')->willReturn([$this->child(5, 2), $this->child(6, 2)]);
+		$gm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('find')->willReturn($this->guardian(2));
+		$svc = $this->service(['childMapper' => $cm, 'guardianMapper' => $gm]);
+		$this->assertTrue($svc->lookup('Emma', 'Mustermann', '2014-03-02')['found']);
+	}
+
+	public function testLookupInvalidInput(): void {
+		$svc = $this->service();
+		$this->expectException(ApiException::class);
+		$svc->lookup('Emma', '', '2014-03-02');
+	}
+
+	public function testResolveFamilyWithToken(): void {
+		$svc = $this->service();
+		$token = $svc->issueLookupToken(5, 2);
+		$child = $this->child(5, 2);
+		$guardian = $this->guardian(2);
+		$cm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
+		$cm->method('find')->willReturn($child);
+		$gm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('find')->willReturn($guardian);
+		$svc = $this->service(['childMapper' => $cm, 'guardianMapper' => $gm]);
+		$r = $svc->resolveFamily(['lookup_token' => $token, 'consent' => true], '2027-08-01', time());
+		$this->assertSame($child, $r['child']);
+		$this->assertSame($guardian, $r['guardian']);
+		$this->assertFalse($r['email_match']);
+		$this->assertGreaterThan(time(), $child->getPurgeAfter());
+	}
+
+	public function testResolveFamilyBadToken(): void {
+		$svc = $this->service();
+		$this->expectException(ApiException::class);
+		$svc->resolveFamily(['lookup_token' => 'bogus'], null, time());
+	}
+
+	public function testResolveFamilyCreatesNewWithEmailMatch(): void {
+		$newG = null;
+		$gm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('insert')->willReturnCallback(function ($g) use (&$newG) { $g->setId(9); $newG = $g; return $g; });
+		$gm->method('findByEmail')->willReturn($this->guardian(2));
+		$cm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
+		$cm->method('insert')->willReturnCallback(function ($c) { $c->setId(7); return $c; });
+		$svc = $this->service(['childMapper' => $cm, 'guardianMapper' => $gm]);
+		$r = $svc->resolveFamily([
+			'consent' => true,
+			'child' => ['first_name' => 'Emma', 'last_name' => 'Mustermann', 'birthdate' => '2014-03-02'],
+			'guardian' => ['name' => 'Max Mustermann', 'email' => 'max@example.org'],
+		], '2027-08-01', time());
+		$this->assertTrue($r['email_match']);
+		$this->assertNotNull($r['merge_token']);
+		$this->assertSame(
+			['child_id' => 7, 'provisional_guardian_id' => 9, 'existing_guardian_id' => 2],
+			$svc->verifyMergeToken($r['merge_token'])
+		);
+		$this->assertSame(9, $r['guardian']->getId());
+		$this->assertSame('emmamustermann', $r['child']->getNameNorm());
+	}
+
+	public function testResolveFamilyWithoutFamilyData(): void {
+		$svc = $this->service();
+		$r = $svc->resolveFamily(['name' => 'x'], null, time());
+		$this->assertNull($r['child']);
+		$this->assertFalse($r['email_match']);
+	}
+
+	public function testMergeGuardians(): void {
+		$child = $this->child(7, 9);
+		$from = $this->guardian(9);
+		$into = $this->guardian(2);
+		$reg = new Registration();
+		$reg->setId(50);
+		$reg->setGuardianId(9);
+
+		$cm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
+		$cm->method('find')->willReturn($child);
+		$gm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('find')->willReturnCallback(fn ($id) => match ($id) { 9 => $from, 2 => $into });
+		$gm->expects($this->once())->method('delete')->with($from);
+		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
+		$rm->method('findForGuardian')->willReturn([$reg]);
+		$svc = $this->service(['childMapper' => $cm, 'guardianMapper' => $gm, 'regMapper' => $rm]);
+		$r = $svc->mergeGuardians(7, 9, 2);
+		$this->assertTrue($r['verified']);
+		$this->assertSame(2, $child->getGuardianId());
+		$this->assertSame(2, $reg->getGuardianId());
+	}
+
+	public function testPurgeDueAnonymizesAndDeletes(): void {
+		$child = $this->child(5, 2);
+		$reg = new Registration();
+		$reg->setId(50);
+		$reg->setName('Emma Mustermann');
+		$reg->setEmail('max@example.org');
+		$reg->setPhone('123');
+		$reg->setData('{"swim":"Bronze"}');
+		$reg->setChildId(5);
+		$reg->setGuardianId(2);
+
+		$cm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
+		$cm->method('findDueForPurge')->willReturn([$child]);
+		$cm->expects($this->once())->method('delete')->with($child);
+		$gm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('findDueForPurge')->willReturn([$this->guardian(2)]);
+		$gm->expects($this->once())->method('delete');
+		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
+		$rm->method('findForChild')->willReturn([$reg]);
+		$rm->method('findForGuardian')->willReturn([]);
+		$svc = $this->service(['childMapper' => $cm, 'guardianMapper' => $gm, 'regMapper' => $rm]);
+		$r = $svc->purgeDue(time());
+		$this->assertSame(['children' => 1, 'guardians' => 1], $r);
+		$this->assertSame('(gelöscht)', $reg->getName());
+		$this->assertNull($reg->getEmail());
+		$this->assertSame('{}', $reg->getData());
+		$this->assertNull($reg->getChildId());
+	}
+}

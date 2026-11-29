@@ -34,6 +34,10 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setRemoteUpdatedAt(?int $v)
  * @method ?int getObligationId()
  * @method void setObligationId(?int $v)
+ * @method ?int getChildId()
+ * @method void setChildId(?int $v)
+ * @method ?int getGuardianId()
+ * @method void setGuardianId(?int $v)
  * @method int getCreatedAt()
  * @method void setCreatedAt(int $v)
  * @method int getUpdatedAt()
@@ -51,11 +55,13 @@ class Registration extends BaseEntity {
 	protected ?string $paymentRef = null;
 	protected ?int $remoteUpdatedAt = null;
 	protected ?int $obligationId = null;
+	protected ?int $childId = null;
+	protected ?int $guardianId = null;
 	protected int $createdAt = 0;
 	protected int $updatedAt = 0;
 
 	public function __construct() {
-		foreach (['eventId', 'remoteUpdatedAt', 'obligationId', 'createdAt', 'updatedAt'] as $p) {
+		foreach (['eventId', 'remoteUpdatedAt', 'obligationId', 'childId', 'guardianId', 'createdAt', 'updatedAt'] as $p) {
 			$this->addType($p, 'integer');
 		}
 	}

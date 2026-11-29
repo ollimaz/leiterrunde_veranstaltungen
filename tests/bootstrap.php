@@ -30,7 +30,31 @@ if (!interface_exists(\OCP\IUser::class)) {
 }
 
 if (!class_exists(\OCP\AppFramework\Db\QBMapper::class)) {
-	eval('namespace OCP\\AppFramework\\Db; abstract class QBMapper {} abstract class Entity {}');
+	eval('namespace OCP\AppFramework\Db;
+		abstract class Entity {
+			public ?int $id = null;
+			private array $fieldTypes = [];
+			protected function addType(string $fieldName, string $type): void { $this->fieldTypes[$fieldName] = $type; }
+			public function getId(): ?int { return $this->id; }
+			public function setId(int $id): void { $this->id = $id; }
+			public function __call(string $name, array $args) {
+				if (str_starts_with($name, "set")) {
+					$this->{lcfirst(substr($name, 3))} = $args[0] ?? null;
+					return null;
+				}
+				if (str_starts_with($name, "get")) {
+					return $this->{lcfirst(substr($name, 3))} ?? null;
+				}
+				throw new \BadMethodCallException($name);
+			}
+		}
+		abstract class QBMapper {
+			public function __construct(...$args) {}
+			public function getTableName(): string { return ""; }
+			public function insert(Entity $entity): Entity { return $entity; }
+			public function update(Entity $entity): Entity { return $entity; }
+			public function delete(Entity $entity): Entity { return $entity; }
+		}');
 }
 
 spl_autoload_register(static function (string $class): void {

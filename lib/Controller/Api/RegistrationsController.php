@@ -40,10 +40,8 @@ class RegistrationsController extends ApiController {
 	public function index(?int $event_id = null): JSONResponse {
 		return $this->wrap(function () use ($event_id) {
 			$this->perm->require('registrations.read');
-			if ($event_id === null) {
-				throw new ApiException('event_id ist erforderlich', 400);
-			}
-			return array_map(static fn ($r) => $r->jsonSerialize(), $this->mapper->findForEvent($event_id));
+			$rows = $event_id === null ? $this->mapper->findAll() : $this->mapper->findForEvent($event_id);
+			return array_map(static fn ($r) => $r->jsonSerialize(), $rows);
 		});
 	}
 

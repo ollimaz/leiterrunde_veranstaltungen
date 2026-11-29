@@ -23,6 +23,7 @@ use OCA\Leiterrunde\Service\AuditService;
 use OCA\Leiterrunde\Service\PermissionService;
 use OCA\Leiterrunde\Service\SettingsService;
 use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
+use OCA\LeiterrundeVeranstaltungen\Service\EventTemplateService;
 use OCA\Leiterrunde\Module\ITrainingCheckProvider;
 use OCA\Leiterrunde\Module\ModuleRegistry;
 use OCP\AppFramework\Http;
@@ -44,6 +45,7 @@ class EventsController extends ApiController {
 		private PersonMapper $personMapper,
 		private ModuleRegistry $modules,
 		private EventSyncService $syncService,
+		private EventTemplateService $templates,
 		private SettingsService $settings,
 		private AuditService $audit,
 	) {
@@ -70,8 +72,9 @@ class EventsController extends ApiController {
 
 	#[NoAdminRequired]
 	public function create(
-		string $title,
-		string $start_date,
+		?string $title = null,
+		?string $start_date = null,
+		?string $template = null,
 		?string $description = null,
 		?string $end_date = null,
 		?string $location = null,
@@ -79,11 +82,29 @@ class EventsController extends ApiController {
 		?int $capacity = null,
 		?string $reg_deadline = null,
 		?string $reg_fields = null,
+		?string $event_type = null,
+		?string $audience = null,
 	): JSONResponse {
-		return $this->wrap(function () use ($title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields) {
+		return $this->wrap(function () use ($title, $start_date, $template, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $event_type, $audience) {
 			$this->perm->require('events.write');
 			$e = new Event();
-			$this->applyFields($e, compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields'));
+			$provided = array_filter(
+				compact('title', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields'),
+				static fn ($v) => $v !== null
+			);
+			if ($template !== null && $template !== '') {
+				if ($this->templates->get($template) === null) {
+					throw new ApiException('Unknown template', 422);
+				}
+				if ($start_date === null || \DateTimeImmutable::createFromFormat('!Y-m-d', $start_date) === false) {
+					throw new ApiException('Start date required', 422);
+				}
+				$this->templates->applyTo($e, $template, $provided, $start_date);
+			}
+			$this->applyFields($e, array_merge($provided, array_filter(
+				compact('start_date', 'event_type', 'audience'),
+				static fn ($v) => $v !== null
+			)));
 			$e->setStatus('draft');
 			$e->setCreatedAt(time());
 			$e->setUpdatedAt(time());
@@ -106,13 +127,15 @@ class EventsController extends ApiController {
 		?string $reg_deadline = null,
 		?string $reg_fields = null,
 		?string $status = null,
+		?string $event_type = null,
+		?string $audience = null,
 	): JSONResponse {
-		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status) {
+		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience) {
 			$this->perm->require('events.write');
 			$e = $this->mapper->find($id);
 			$before = $e->jsonSerialize();
 			$params = $this->request->getParams();
-			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields');
+			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience');
 			foreach (array_keys($data) as $k) {
 				if (!array_key_exists($k, $params)) {
 					unset($data[$k]);
@@ -186,6 +209,15 @@ class EventsController extends ApiController {
 				$out[] = $row;
 			}
 			return $out;
+		});
+	}
+
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function templates(): JSONResponse {
+		return $this->wrap(function () {
+			$this->perm->require('events.read');
+			return $this->templates->list();
 		});
 	}
 
@@ -376,8 +408,26 @@ class EventsController extends ApiController {
 			$this->settings->validateRegFields($v);
 			$e->setRegFields($v);
 		}
-		if (!$partial && $e->getStartDate() === '') {
-			throw new ApiException('Start date required', 422);
+		if (array_key_exists('event_type', $data) && $data['event_type'] !== null) {
+			if ($this->templates->get((string)$data['event_type']) === null) {
+				throw new ApiException('Unknown event type', 422);
+			}
+			$e->setEventType((string)$data['event_type']);
+		}
+		if (array_key_exists('audience', $data)) {
+			$v = $data['audience'];
+			if ($v !== null && !in_array($v, ['kids', 'youth', 'both'], true)) {
+				throw new ApiException('Invalid audience', 422);
+			}
+			$e->setAudience($v);
+		}
+		if (!$partial) {
+			if ($e->getStartDate() === '') {
+				throw new ApiException('Start date required', 422);
+			}
+			if (trim($e->getTitle()) === '') {
+				throw new ApiException('Titel ist erforderlich', 422);
+			}
 		}
 	}
 }

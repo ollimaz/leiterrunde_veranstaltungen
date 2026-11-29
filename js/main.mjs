@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: 2026 Leiterrunde
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-const { mountApp, h, badge, toast, formatDate, formatMoney, put, lrPageHeader, field, formActions, emptyState, checkField, personPicker, lrLocale, listView, persistForm, menuButton, BADGE_LABELS } = window.LeiterrundeUI;
+const { mountApp, h, badge, toast, formatDate, formatMoney, put, lrPageHeader, lrFigures, field, formActions, emptyState, checkField, personPicker, lrLocale, listView, persistForm, menuButton, BADGE_LABELS, itemCard } = window.LeiterrundeUI;
 const { t: _t, n: _n } = window.LeiterrundeUI.l10n('leiterrunde_veranstaltungen');
 
 const APP = 'leiterrunde_veranstaltungen';
@@ -9,6 +9,8 @@ const APP = 'leiterrunde_veranstaltungen';
 const NAV = [
 	{ route: '#/liste', label: _t('Events'), cap: 'events.read', icon: 'calendar' },
 	{ route: '#/termine', label: _t('Termine'), cap: 'events.read', icon: 'clock' },
+	{ route: '#/anmeldungen', label: _t('Registrations'), cap: 'registrations.read', icon: 'clipboard' },
+	{ route: '#/familien', label: _t('Families'), cap: 'families.read', icon: 'people' },
 ];
 
 async function viewListe(v, ME, { api }) {
@@ -25,17 +27,18 @@ async function viewListe(v, ME, { api }) {
 			{ key: 'date', label: _t('Date'), value: e => e.start_date || '' },
 			{ key: 'title', label: _t('Title'), value: e => e.title || '' },
 		],
-		headers: [_t('Title'), _t('Date'), _t('Location'), _t('Status'), _t('Sync')],
-		row: (e) => h('tr', {},
-			h('td', {}, h('a', { href: '#/detail/' + e.id }, e.title)),
-			h('td', {}, formatDate(e.start_date)), h('td', {}, e.location || ''),
-			h('td', {}, badge(e.status)),
-			h('td', {}, e.sync_pending ? badge('pending') : (e.last_sync_status || '–'))),
+		card: (e) => itemCard({
+			title: e.title,
+			href: '#/detail/' + e.id,
+			trailing: badge(e.status),
+			meta: [formatDate(e.start_date), e.location].filter(Boolean).join(' · '),
+			sub: e.sync_pending ? badge('pending') : null,
+		}),
 		empty: _t('No events.'),
 	});
 	lv.setRows(events);
 	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: _t('Events'),
-			actions: canWrite ? [h('button', { class: 'lr-btn', onclick: () => location.hash = '#/neu' }, _t('New event'))] : [] }),
+			actions: canWrite ? [h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/neu' }, _t('New event'))] : [] }),
 		lv.el);
 }
 
@@ -101,23 +104,33 @@ async function viewDetail(v, ME, { api, coreApi }) {
 			title: e.title,
 			lede: [formatDate(e.start_date) + ' – ' + formatDate(e.end_date || e.start_date), e.location || '', e.capacity ? _t('{reg} of {cap} places taken', { reg: regN, cap: e.capacity }) : ''].filter(Boolean).join(' · ') + ' · ' + syncSt[1] + (e.last_pushed_at ? ', ' + _t('last') + ' ' + formatDate(new Date(e.last_pushed_at * 1000).toISOString().slice(0,10)) + ' ' + new Date(e.last_pushed_at * 1000).toTimeString().slice(0,5) : ''),
 			actions: canWrite ? [
-				e.sync_pending ? h('button', { class: 'lr-btn secondary', onclick: publish }, _t('Retry')) : null,
-				h('button', { class: 'lr-btn', onclick: publish }, _t('Publish to website')),
-				h('button', { class: 'lr-btn quiet', onclick: del }, _t('Delete')),
-			].filter(Boolean) : [],
+				h('button', { class: 'lr-btn', onclick: publish }, e.sync_pending ? _t('Retry') : _t('Publish to website')),
+				menuButton(_t('Actions'), [
+					{ label: _t('Delete'), danger: true, onclick: del },
+				]),
+			] : [],
 		}),
 		tabs, content);
 	show(_t('Details'), (c) => dataTab(c, e, canWrite, api));
 }
 
 async function dataTab(c, e, canWrite, api) {
+	if (!canWrite) {
+		put(c, h('dl', { class: 'lr-facts' }, ...[
+			[_t('Title'), e.title], [_t('Location'), e.location],
+			[_t('Start'), formatDate(e.start_date)], [_t('End'), formatDate(e.end_date)],
+			[_t('Registration deadline'), formatDate(e.reg_deadline)],
+			[_t('Capacity'), e.capacity], [_t('Fee'), e.fee !== null && e.fee !== undefined ? formatMoney(e.fee) : null],
+			[_t('Description'), e.description],
+		].filter(r => r[1] !== null && r[1] !== undefined && r[1] !== '').flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])));
+		return;
+	}
 	const inputs = {};
-	const form = h('div', { class: 'lr-form' });
+	const form = h('div', { class: 'lr-form lr-formgrid' });
 	const wrap = (k, l, span, type) => {
-		inputs[k] = h('input', { value: e[k] ?? '', type: type || 'text', readonly: !canWrite });
+		inputs[k] = h('input', { value: e[k] ?? '', type: type || 'text' });
 		return h('div', { class: 'lr-f col-' + span }, h('label', { class: 'lr-flabel' }, l), inputs[k]);
 	};
-	form.className = 'lr-form lr-formgrid';
 	const feeWrap = wrap('fee', _t('Fee'), 3);
 	const suggested = h('span', { class: 'lr-muted lr-small' });
 	feeWrap.append(suggested);
@@ -128,11 +141,11 @@ async function dataTab(c, e, canWrite, api) {
 	api('/events/' + e.id + '/calculation').then(cal => {
 		suggested.textContent = cal.suggested_fee !== null ? _t('Suggestion from budget: ') + formatMoney(cal.suggested_fee) : '';
 	}).catch(() => {});
-	const desc = h('textarea', { rows: 3, readonly: !canWrite }, e.description || '');
-	const rf = h('textarea', { rows: 5, readonly: !canWrite, class: 'lr-mono' }, e.reg_fields || '[]');
+	const desc = h('textarea', { rows: 3 }, e.description || '');
+	const rf = h('textarea', { rows: 5, class: 'lr-mono' }, e.reg_fields || '[]');
 	form.append(h('div', { class: 'lr-f col-12' }, h('label', { class: 'lr-flabel' }, _t('Description')), desc),
 		h('div', { class: 'lr-f col-12' }, h('label', { class: 'lr-flabel' }, _t('Registration fields (JSON)')), rf));
-	if (canWrite) {
+	{
 		form.append(formActions(h('button', { class: 'lr-btn', onclick: async () => {
 			try {
 				const r = await api('/events/' + e.id, { method: 'PUT', json: {
@@ -175,12 +188,11 @@ async function teamTab(c, e, canWrite, api, coreApi) {
 			field(_t('Person'), window.LeiterrundeUI.personPicker({ persons, onChange: (id) => { pSel = id; } }), 6),
 			field(_t('Role'), roleI, 4),
 			formActions(add)) : null,
-		h('table', { class: 'lr-table' },
-			h('thead', {}, h('tr', {}, h('th', {}, _t('Person')), h('th', {}, _t('Role')), h('th', {}, _t('Supervisor check')), canWrite ? h('th', {}, '') : null)),
-			h('tbody', {}, ...team.map(t => h('tr', {},
-				h('td', {}, name(t)), h('td', {}, t.role || ''),
-				h('td', {}, t.check ? badge(t.check.overall, 'overall') : '–'),
-				canWrite ? h('td', { class: 'lr-actions' }, h('button', { class: 'lr-btn quiet', onclick: () => remove(t) }, _t('Remove'))) : null)))));
+		team.length ? h('div', { class: 'lr-chips' }, ...team.map(t => h('span', { class: 'lr-chip' },
+			h('span', {}, name(t) + (t.role ? ' · ' + t.role : '')),
+			t.check ? badge(t.check.overall, 'overall') : null,
+			canWrite ? h('button', { class: 'lr-chip-x', type: 'button', 'aria-label': _t('Remove'), onclick: () => remove(t) }, '×') : null)))
+			: emptyState(_t('No team members.')));
 }
 
 async function calcTab(c, e, canWrite, api) {
@@ -224,26 +236,161 @@ async function regsTab(c, e, api, canWrite) {
 		try { await api('/registrations/' + r.id, { method: 'PUT', json: body }); toast(_t('Saved'), false); reload(); }
 		catch (er) { toast(er.message); reload(); }
 	};
-	put(c, rows.length ? h('table', { class: 'lr-table' },
-		h('thead', {}, h('tr', {}, h('th', {}, _t('Name')), h('th', {}, _t('Email')), h('th', {}, _t('Status')), h('th', {}, _t('Payment')), h('th', {}, _t('Reference')), h('th', {}, _t('Obligation')), canWrite ? h('th', {}, '') : null)),
-		h('tbody', {}, ...rows.map(r => h('tr', {},
-			h('td', {}, r.name), h('td', {}, r.email || ''),
-			canWrite
-				? h('td', {}, h('select', { onchange: (ev) => patch(r, { status: ev.target.value }) },
-					...['active', 'cancelled'].map(s => h('option', { value: s, selected: r.status === s }, badge(s === 'active' ? 'aktiv' : 'cancelled').textContent))))
-				: h('td', {}, badge(r.status === 'active' ? 'aktiv' : 'cancelled')),
-			canWrite
-				? h('td', {}, h('select', { onchange: (ev) => patch(r, { payment_state: ev.target.value }) },
-					...['open', 'paid', 'waived'].map(s => h('option', { value: s, selected: r.payment_state === s }, s))))
-				: h('td', {}, badge(r.payment_state)),
-			h('td', {}, r.payment_ref || ''),
-			h('td', {}, r.obligation_id ? '#' + r.obligation_id : '–'),
-			canWrite ? h('td', { class: 'lr-actions' }, h('button', { class: 'lr-btn quiet', onclick: async () => {
-				if (!confirm(_t('Delete registration for {name}?', { name: r.name }))) return;
-				try { await api('/registrations/' + r.id, { method: 'DELETE' }); toast(_t('Deleted'), false); reload(); }
-				catch (er) { toast(er.message); }
-			} }, _t('Delete'))) : null))))
+	put(c, rows.length ? h('div', {},
+		lrFigures([
+			{ label: _t('Registrations'), value: rows.length },
+			{ label: BADGE_LABELS.paid, value: rows.filter(r => r.payment_state === 'paid').length, state: 'ok' },
+			{ label: BADGE_LABELS.open, value: rows.filter(r => r.payment_state === 'open').length, state: rows.some(r => r.payment_state === 'open') ? 'warn' : 'ok' },
+			{ label: BADGE_LABELS.cancelled, value: rows.filter(r => r.status === 'cancelled').length },
+		]),
+		h('div', { class: 'lr-cardsgrid' }, ...rows.map(r => {
+			const menu = canWrite ? [
+				r.payment_state !== 'waived' ? { label: _t('Mark waived'), onclick: () => patch(r, { payment_state: 'waived' }) } : null,
+				r.payment_state !== 'open' ? { label: _t('Mark open'), onclick: () => patch(r, { payment_state: 'open' }) } : null,
+				{ label: r.status === 'active' ? _t('Cancel registration') : _t('Reactivate registration'),
+					onclick: () => patch(r, { status: r.status === 'active' ? 'cancelled' : 'active' }) },
+				{ label: _t('Delete'), danger: true, onclick: async () => {
+					if (!confirm(_t('Delete registration for {name}?', { name: r.name }))) return;
+					try { await api('/registrations/' + r.id, { method: 'DELETE' }); toast(_t('Deleted'), false); reload(); }
+					catch (er) { toast(er.message); }
+				} },
+			].filter(Boolean) : [];
+			const acts = [
+				canWrite && r.payment_state === 'open' ? h('button', { class: 'lr-btn secondary', onclick: () => patch(r, { payment_state: 'paid' }) }, _t('Mark paid')) : null,
+				menu.length ? menuButton(_t('Actions'), menu) : null,
+			].filter(Boolean);
+			return itemCard({
+				title: r.name,
+				trailing: badge(r.status === 'active' ? 'aktiv' : 'cancelled'),
+				meta: [badge(r.payment_state), r.email, r.payment_ref, r.obligation_id ? _t('Obligation') + ' #' + r.obligation_id : null].filter(Boolean),
+				actions: acts.length ? acts : null,
+			});
+		})))
 		: emptyState(_t('No registrations.')));
+}
+
+/* ---- Registrations across all events ---- */
+
+async function viewAnmeldungen(v, ME, { api }) {
+	const [rows, events] = await Promise.all([api('/registrations'), api('/events').catch(() => [])]);
+	const evTitle = (id) => (events.find(e => +e.id === +id) || {}).title || '#' + id;
+	const lv = listView({
+		scope: 'anmeldungen',
+		search: { placeholder: _t('Search registrations …'), text: r => [r.name, r.email, evTitle(r.event_id)].filter(Boolean).join(' ') },
+		filters: [
+			{ key: 'event', label: _t('Event'), options: [{ value: '', label: _t('All') }, ...events.map(e => ({ value: String(e.id), label: e.title }))],
+				apply: (r, val) => String(r.event_id) === val },
+			{ key: 'status', label: _t('Status'), options: [{ value: '', label: _t('All') }, ...['active', 'cancelled'].map(s => ({ value: s, label: BADGE_LABELS[s] || s }))],
+				apply: (r, val) => r.status === val },
+			{ key: 'payment', label: _t('Payment'), options: [{ value: '', label: _t('All') }, ...['open', 'paid', 'waived'].map(s => ({ value: s, label: BADGE_LABELS[s] || s }))],
+				apply: (r, val) => r.payment_state === val },
+		],
+		sorts: [
+			{ key: 'date', label: _t('Date'), value: r => r.created_at || 0 },
+			{ key: 'name', label: _t('Name'), value: r => r.name || '' },
+		],
+		card: (r) => itemCard({
+			title: r.name,
+			href: '#/detail/' + r.event_id,
+			trailing: badge(r.status === 'active' ? 'aktiv' : 'cancelled'),
+			meta: [badge(r.payment_state), evTitle(r.event_id), r.email].filter(Boolean),
+		}),
+		empty: _t('No registrations.'),
+	});
+	lv.setRows(rows);
+	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: _t('Registrations') }), lv.el);
+}
+
+/* ---- Families (guardians + children) ---- */
+
+async function viewFamilien(v, ME, { api }) {
+	const families = await api('/families');
+	const lv = listView({
+		scope: 'familien',
+		search: { placeholder: _t('Search families …'), text: g => [g.name, g.email, g.city, ...(g.children || []).map(c => c.first_name + ' ' + c.last_name)].filter(Boolean).join(' ') },
+		sorts: [
+			{ key: 'name', label: _t('Name'), value: g => g.name || '' },
+			{ key: 'children', label: _t('Children'), value: g => (g.children || []).length },
+		],
+		card: (g) => itemCard({
+			title: g.name,
+			href: '#/familie/' + g.id,
+			meta: [g.email, g.city].filter(Boolean).join(' · '),
+			sub: _n('%n child', '%n children', (g.children || []).length),
+		}),
+		empty: _t('No families.'),
+	});
+	lv.setRows(families);
+	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Families'), title: _t('Families') }), lv.el);
+}
+
+async function viewFamilie(v, ME, ctx) {
+	const { api } = ctx;
+	const id = location.hash.split('/')[2];
+	const [g, events] = await Promise.all([api('/families/' + id), api('/events').catch(() => [])]);
+	const evTitle = (eid) => (events.find(e => +e.id === +eid) || {}).title || '#' + eid;
+	const canWrite = ME.caps['families.write'];
+	const addr = [[g.street, g.house_number].filter(Boolean).join(' '), [g.zip, g.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+	const del = async () => {
+		if (!confirm(_t('Delete family "{name}"? All stored data will be erased (GDPR).', { name: g.name }))) return;
+		try { await api('/families/' + id, { method: 'DELETE' }); toast(_t('Deleted'), false); location.hash = '#/familien'; }
+		catch (er) { toast(er.message); }
+	};
+	let body;
+	if (!canWrite) {
+		body = h('dl', { class: 'lr-facts' }, ...[
+			[_t('Email'), g.email], [_t('Phone'), g.phone], [_t('Mobile'), g.mobile],
+			[_t('Address'), addr || null],
+			[_t('Emergency contact'), [g.emergency_name, g.emergency_phone].filter(Boolean).join(' · ') || null],
+			[_t('Consent to storage'), g.consent ? _t('Yes') : _t('No')],
+			[_t('Stored until'), g.purge_after ? formatDate(new Date(g.purge_after * 1000).toISOString().slice(0, 10)) : null],
+		].filter(r => r[1] !== null && r[1] !== undefined && r[1] !== '').flatMap(([k, val]) => [h('dt', {}, k), h('dd', {}, String(val))]));
+	} else {
+		const inputs = {};
+		const form = h('div', { class: 'lr-form lr-formgrid' });
+		const wrap = (k, l, span) => {
+			inputs[k] = h('input', { value: g[k] ?? '' });
+			return h('div', { class: 'lr-f col-' + span }, h('label', { class: 'lr-flabel' }, l), inputs[k]);
+		};
+		form.append(
+			wrap('name', _t('Name'), 6), wrap('email', _t('Email'), 6),
+			wrap('phone', _t('Phone'), 3), wrap('mobile', _t('Mobile'), 3),
+			wrap('street', _t('Street'), 4), wrap('house_number', _t('No.'), 2),
+			wrap('zip', _t('ZIP'), 2), wrap('city', _t('City'), 4),
+			wrap('emergency_name', _t('Emergency contact'), 6), wrap('emergency_phone', _t('Emergency phone'), 6),
+			h('div', { class: 'lr-f col-12' }, h('p', { class: 'lr-small lr-muted' },
+				_t('Consent: {consent} · Stored until: {until}', {
+					consent: g.consent ? _t('Yes') : _t('No'),
+					until: g.purge_after ? formatDate(new Date(g.purge_after * 1000).toISOString().slice(0, 10)) : '–',
+				}))),
+			formActions(h('button', { class: 'lr-btn', onclick: async () => {
+				try {
+					const json = {};
+					for (const k in inputs) json[k] = inputs[k].value;
+					await api('/families/' + id, { method: 'PUT', json });
+					toast(_t('Saved'), false); viewFamilie(v, ME, ctx);
+				} catch (er) { toast(er.message); }
+			} }, _t('Save'))));
+		body = form;
+	}
+	put(v, lrPageHeader({
+			kicker: _t('Leiterrunde · Families'), title: g.name,
+			lede: [g.email, g.city].filter(Boolean).join(' · '),
+			actions: canWrite ? [menuButton(_t('Actions'), [
+				{ label: _t('Delete family (GDPR)'), danger: true, onclick: del },
+			])] : [],
+		}),
+		body,
+		h('h3', { class: 'lr-subhead' }, _t('Children')),
+		(g.children || []).length ? h('div', { class: 'lr-cardsgrid' }, ...g.children.map(c => itemCard({
+			title: c.first_name + ' ' + c.last_name,
+			meta: [c.birthdate ? formatDate(c.birthdate) : null, c.link_state === 'pending' ? _t('link pending') : null].filter(Boolean),
+			sub: (c.registrations || []).length
+				? h('div', {}, ...c.registrations.map(r => h('div', { class: 'lr-small' },
+					badge(r.status === 'active' ? 'aktiv' : 'cancelled'), ' ', badge(r.payment_state), ' ',
+					h('a', { href: '#/detail/' + r.event_id }, evTitle(r.event_id)))))
+				: _t('No registrations.'),
+		}))) : emptyState(_t('No children.')));
 }
 
 /* ---- Termine (internal recurring appointments) ---- */
@@ -277,18 +424,17 @@ async function viewTermine(v, ME, { api }) {
 			{ key: 'next', label: _t('Next date'), value: t => t.next_dates[0] || '9999' },
 			{ key: 'title', label: _t('Title'), value: t => t.title || '' },
 		],
-		headers: [_t('Title'), _t('Next date'), _t('Time'), _t('Repetition'), _t('Audience')],
-		row: (t) => h('tr', {},
-			h('td', {}, h('a', { href: '#/termin/' + t.id }, t.title)),
-			h('td', {}, t.next_dates[0] ? formatDate(t.next_dates[0]) : _t('past')),
-			h('td', {}, timeLabel(t)),
-			h('td', {}, ruleLabel(t)),
-			h('td', { class: 'lr-muted' }, audLabel(t, meta.roles))),
+		card: (t) => itemCard({
+			title: t.title,
+			href: '#/termin/' + t.id,
+			meta: [t.next_dates[0] ? formatDate(t.next_dates[0]) : _t('past'), timeLabel(t)].filter(Boolean).join(' · '),
+			sub: [ruleLabel(t), audLabel(t, meta.roles)].filter(s => s && s !== '–').join(' · '),
+		}),
 		empty: _t('No appointments.'),
 	});
 	lv.setRows(termine);
 	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Termine'), title: _t('Termine'),
-		actions: canWrite ? [h('button', { class: 'lr-btn', onclick: () => location.hash = '#/termin-neu' }, _t('New appointment'))] : [] }),
+		actions: canWrite ? [h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/termin-neu' }, _t('New appointment'))] : [] }),
 		lv.el);
 }
 
@@ -409,7 +555,7 @@ async function viewTermin(v, ME, ctx) {
 	};
 	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Termine'), title: t.title,
 		lede: ruleLabel(t),
-		actions: [h('button', { class: 'lr-btn quiet', onclick: del }, _t('Delete'))] }),
+		actions: [menuButton(_t('Actions'), [{ label: _t('Delete'), danger: true, onclick: del }])] }),
 		h('h3', { class: 'lr-subhead' }, _t('Next dates')), dates, el,
 		formActions(h('button', { class: 'lr-btn', onclick: async () => {
 			try {
@@ -430,6 +576,9 @@ mountApp({
 		'#/termine': viewTermine,
 		'#/termin-neu': viewTerminNeu,
 		'#/termin': viewTermin,
+		'#/anmeldungen': viewAnmeldungen,
+		'#/familien': viewFamilien,
+		'#/familie': viewFamilie,
 	},
 	defaultRoute: '#/liste',
 });

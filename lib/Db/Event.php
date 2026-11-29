@@ -32,6 +32,10 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setRegFields(?string $v)
  * @method string getStatus()
  * @method void setStatus(string $v)
+ * @method string getEventType()
+ * @method void setEventType(string $v)
+ * @method ?string getAudience()
+ * @method void setAudience(?string $v)
  * @method ?string getRemoteId()
  * @method void setRemoteId(?string $v)
  * @method ?int getLastPushedAt()
@@ -56,6 +60,8 @@ class Event extends BaseEntity {
 	protected ?string $regDeadline = null;
 	protected ?string $regFields = null;
 	protected string $status = 'draft';
+	protected string $eventType = 'custom';
+	protected ?string $audience = null;
 	protected ?string $remoteId = null;
 	protected ?int $lastPushedAt = null;
 	protected ?string $lastSyncStatus = null;

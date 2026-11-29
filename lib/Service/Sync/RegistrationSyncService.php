@@ -10,20 +10,22 @@ declare(strict_types=1);
 namespace OCA\LeiterrundeVeranstaltungen\Service\Sync;
 
 use OCA\Leiterrunde\Module\IObligationProvider;
-use OCA\Leiterrunde\Module\ISyncHandler;
+use OCA\Leiterrunde\Module\ISyncHandlerV2;
 use OCA\Leiterrunde\Module\ModuleRegistry;
 use OCA\LeiterrundeVeranstaltungen\Db\Registration;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
+use OCA\LeiterrundeVeranstaltungen\Service\FamilyService;
 
 use OCA\Leiterrunde\Exception\ApiException;
 
 
-class RegistrationSyncService implements ISyncHandler {
+class RegistrationSyncService implements ISyncHandlerV2 {
 	public function __construct(
 		private EventMapper $eventMapper,
 		private RegistrationMapper $regMapper,
 		private ModuleRegistry $modules,
+		private FamilyService $families,
 	) {
 	}
 
@@ -32,7 +34,57 @@ class RegistrationSyncService implements ISyncHandler {
 	 * @throws ApiException
 	 */
 	public function handle(array $payload): int {
+		$result = $this->handleV2($payload);
+		return (int)($result['registration_id'] ?? 0);
+	}
+
+	/**
+	 * @return array result data merged into the sync response body
+	 * @throws ApiException
+	 */
+	public function handleV2(array $payload): array {
 		$action = $payload['action'] ?? null;
+		return match ($action) {
+			'family_lookup' => $this->handleLookup($payload),
+			'guardian_verify' => $this->handleVerify($payload),
+			'registration', 'payment', 'cancel' => $this->handleRegistrationActions($action, $payload),
+			default => throw new ApiException('unknown action', 400),
+		};
+	}
+
+	private function handleLookup(array $payload): array {
+		$lookup = $payload['lookup'] ?? null;
+		if (!is_array($lookup)) {
+			throw new ApiException('Invalid sync payload', 400);
+		}
+		return $this->families->lookup(
+			(string)($lookup['first_name'] ?? ''),
+			(string)($lookup['last_name'] ?? ''),
+			(string)($lookup['birthdate'] ?? ''),
+		);
+	}
+
+	private function handleVerify(array $payload): array {
+		$verify = $payload['verify'] ?? null;
+		if (!is_array($verify)) {
+			throw new ApiException('Invalid sync payload', 400);
+		}
+		$token = trim((string)($verify['merge_token'] ?? ''));
+		if ($token === '') {
+			throw new ApiException('missing merge token', 400);
+		}
+		$ids = $this->families->verifyMergeToken($token);
+		if ($ids === null) {
+			throw new ApiException('invalid or expired merge token', 403);
+		}
+		return $this->families->mergeGuardians(
+			$ids['child_id'],
+			$ids['provisional_guardian_id'],
+			$ids['existing_guardian_id'],
+		);
+	}
+
+	private function handleRegistrationActions(string $action, array $payload): array {
 		$reg = $payload['registration'] ?? null;
 		if (!is_array($reg)) {
 			throw new ApiException('Invalid sync payload', 400);
@@ -55,14 +107,19 @@ class RegistrationSyncService implements ISyncHandler {
 
 		return match ($action) {
 			'registration' => $this->upsertRegistration($event, $existing, $reg, $remoteRegId),
-			'payment' => $this->handlePayment($event, $existing, $reg),
-			'cancel' => $this->handleCancel($event, $existing, $reg),
+			'payment' => ['registration_id' => $this->handlePayment($event, $existing, $reg)],
+			'cancel' => ['registration_id' => $this->handleCancel($event, $existing, $reg)],
 			default => throw new ApiException('unknown action', 400),
 		};
 	}
 
-	private function upsertRegistration($event, ?Registration $r, array $reg, ?string $remoteRegId): int {
-		if ($r === null) {
+	private function upsertRegistration($event, ?Registration $r, array $reg, ?string $remoteRegId): array {
+		$family = ['child' => null, 'guardian' => null, 'email_match' => false, 'merge_token' => null];
+		$isNew = $r === null;
+		if ($isNew) {
+			// Familienzuordnung nur beim Anlegen — Re-Syncs dürfen keine
+			// Duplikate erzeugen oder bestehende Verknüpfungen ändern.
+			$family = $this->families->resolveFamily($reg, $event->getEndDate() ?? $event->getStartDate(), time());
 			$r = new Registration();
 			$r->setEventId($event->getId());
 			$r->setRemoteRegId($remoteRegId);
@@ -76,13 +133,23 @@ class RegistrationSyncService implements ISyncHandler {
 		if (isset($reg['payment_state'])) $r->setPaymentState((string)$reg['payment_state']);
 		if (isset($reg['payment_ref'])) $r->setPaymentRef((string)$reg['payment_ref']);
 		if (isset($reg['updated_at'])) $r->setRemoteUpdatedAt(self::parseTimestamp($reg['updated_at']));
+		if ($isNew && $family['child'] !== null) {
+			$r->setChildId($family['child']->getId());
+			$r->setGuardianId($family['guardian']->getId());
+		}
 		$r->setUpdatedAt(time());
 		$r = $r->getId() === null ? $this->regMapper->insert($r) : $this->regMapper->update($r);
 
 		if ($r->getStatus() === 'active' && $event->getFee() !== null && (float)$event->getFee() > 0) {
 			$this->ensureObligation($event, $r);
 		}
-		return $r->getId();
+		return [
+			'registration_id' => $r->getId(),
+			'child_id' => $r->getChildId(),
+			'guardian_id' => $r->getGuardianId(),
+			'email_match' => $family['email_match'],
+			'merge_token' => $family['merge_token'],
+		];
 	}
 
 	private function ensureObligation($event, Registration $r): void {

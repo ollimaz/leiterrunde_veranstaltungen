@@ -35,6 +35,7 @@ Requires the Leiterrunde app for persons, roles and permissions.]]></description
 	</dependencies>
 	<background-jobs>
 		<job>OCA\LeiterrundeVeranstaltungen\BackgroundJob\SyncRetryJob</job>
+		<job>OCA\LeiterrundeVeranstaltungen\BackgroundJob\PurgeFamilyDataJob</job>
 	</background-jobs>
 	<repair-steps>
 		<post-migration>

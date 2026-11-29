@@ -28,11 +28,35 @@ class RegistrationMapper extends QBMapper {
 	}
 
 	/** @return Registration[] */
+	public function findAll(): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->orderBy('id', 'DESC');
+		return $this->findEntities($qb);
+	}
+
+	/** @return Registration[] */
 	public function findForEvent(int $eventId): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')->from($this->getTableName())
 			->where($qb->expr()->eq('event_id', $qb->createNamedParameter($eventId, IQueryBuilder::PARAM_INT)))
 			->orderBy('id', 'DESC');
+		return $this->findEntities($qb);
+	}
+
+	/** @return Registration[] */
+	public function findForChild(int $childId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->eq('child_id', $qb->createNamedParameter($childId, IQueryBuilder::PARAM_INT)));
+		return $this->findEntities($qb);
+	}
+
+	/** @return Registration[] */
+	public function findForGuardian(int $guardianId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->eq('guardian_id', $qb->createNamedParameter($guardianId, IQueryBuilder::PARAM_INT)));
 		return $this->findEntities($qb);
 	}
 

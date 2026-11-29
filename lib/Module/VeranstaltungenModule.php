@@ -46,6 +46,8 @@ class VeranstaltungenModule implements IModule, \OCA\Leiterrunde\Module\IEventCa
 			new CapabilityDefinition('events.read', $this->l10n->t('Read events'), $this->l10n->t('Events'), ['any']),
 			new CapabilityDefinition('events.write', $this->l10n->t('Write events'), $this->l10n->t('Events'), ['vorstand', 'admin']),
 			new CapabilityDefinition('registrations.read', $this->l10n->t('Read registrations'), $this->l10n->t('Events'), ['vorstand', 'kasse', 'admin']),
+			new CapabilityDefinition('families.read', $this->l10n->t('Read families'), $this->l10n->t('Events'), ['vorstand', 'admin']),
+			new CapabilityDefinition('families.write', $this->l10n->t('Write/delete families'), $this->l10n->t('Events'), ['admin']),
 		];
 	}
 

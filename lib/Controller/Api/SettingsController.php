@@ -54,6 +54,11 @@ class SettingsController extends ApiController {
 				} elseif ($k === 'default_reg_fields') {
 					$this->coreSettings->validateRegFields((string)$v);
 					$this->config->set('default_reg_fields', (string)$v);
+				} elseif (in_array($k, ['family_retention_months', 'family_grace_days'], true)) {
+					if (!is_numeric($v) || (int)$v < 0 || (int)$v > 1200) {
+						throw new ApiException('Invalid value for setting: ' . $k, 422);
+					}
+					$this->config->set($k, (string)(int)$v);
 				} else {
 					throw new ApiException('Unbekannte Einstellung: ' . $k, 400);
 				}
