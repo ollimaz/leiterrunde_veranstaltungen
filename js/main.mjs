@@ -11,6 +11,7 @@ const NAV = [
 	{ route: '#/termine', label: _t('Termine'), cap: 'events.read', icon: 'clock' },
 	{ route: '#/anmeldungen', label: _t('Registrations'), cap: 'registrations.read', icon: 'clipboard' },
 	{ route: '#/familien', label: _t('Families'), cap: 'families.read', icon: 'people' },
+	{ route: '#/templates', label: _t('Templates'), cap: 'events.write', section: _t('Administration'), icon: 'list' },
 ];
 
 async function viewListe(v, ME, { api }) {
@@ -47,8 +48,58 @@ function eventForm(v, ME, { api }) {
 		loc = h('input', {}), fee = h('input', { type: 'number', step: '0.01' }), cap = h('input', { type: 'number' }),
 		dl = h('input', { type: 'date' }), desc = h('textarea', { rows: 3 });
 	const fields = h('textarea', { rows: 5 });
-	api('/settings').then(s => { fields.value = s.default_reg_fields || '[]'; });
+	const templateSel = h('select', {}, h('option', { value: '' }, _t('No template')));
+	const templateHint = h('p', { class: 'lr-small lr-muted' }, _t('Template defaults are applied automatically. Explicitly entered values win.'));
+	let templates = [];
+	let endAuto = false, deadlineAuto = false;
+	const addDays = (dateStr, days) => {
+		const d = new Date(dateStr + 'T00:00:00');
+		d.setDate(d.getDate() + days);
+		return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+	};
+	const templateSummary = (tpl) => [
+		tpl.duration_days !== null ? (tpl.duration_days === 0 ? _t('one day') : _t('{days} days', { days: tpl.duration_days + 1 })) : null,
+		tpl.capacity !== null ? _t('{count} places', { count: tpl.capacity }) : null,
+		tpl.fee !== null ? formatMoney(tpl.fee) : null,
+		(tpl.milestones || []).length ? _n('%n timeline entry', '%n timeline entries', (tpl.milestones || []).length) : null,
+	].filter(Boolean).join(' · ');
+	const selectedTemplate = () => templates.find(t => t.id === templateSel.value);
+	const showTemplateHint = () => {
+		const tpl = selectedTemplate();
+		templateHint.textContent = tpl ? (templateSummary(tpl) || tpl.label) : _t('Template defaults are applied automatically. Explicitly entered values win.');
+	};
+	const applyTemplate = (silent = false) => {
+		const tpl = selectedTemplate();
+		if (!tpl) { if (!silent) toast(_t('Please select a template')); return; }
+		const startDate = start.value;
+		if (!titleI.value && tpl.title_suggestion) {
+			const ref = startDate || new Date().getFullYear() + '-01-01';
+			titleI.value = tpl.title_suggestion.replace('%Y', ref.slice(0, 4)).replace('%m', ref.slice(5, 7));
+		}
+		if (startDate && tpl.duration_days !== null) { end.value = addDays(startDate, tpl.duration_days); endAuto = true; }
+		if (startDate && tpl.reg_deadline_offset !== null) { dl.value = addDays(startDate, tpl.reg_deadline_offset); deadlineAuto = true; }
+		cap.value = tpl.capacity ?? '';
+		fee.value = tpl.fee ?? '';
+		fields.value = JSON.stringify(tpl.reg_fields || [], null, 2);
+		if (!silent) toast(_t('Template applied'), false);
+	};
+	api('/events/templates').then(ts => {
+		templates = ts.filter(t => t.id !== 'custom');
+		for (const tpl of templates) templateSel.append(h('option', { value: tpl.id }, tpl.label));
+	}).catch(() => {});
+	templateSel.addEventListener('change', () => { showTemplateHint(); applyTemplate(true); });
+	end.addEventListener('input', () => { endAuto = false; });
+	dl.addEventListener('input', () => { deadlineAuto = false; });
+	start.addEventListener('change', () => {
+		const tpl = selectedTemplate();
+		if (!tpl || !start.value) return;
+		if ((endAuto || !end.value) && tpl.duration_days !== null) end.value = addDays(start.value, tpl.duration_days);
+		if ((deadlineAuto || !dl.value) && tpl.reg_deadline_offset !== null) dl.value = addDays(start.value, tpl.reg_deadline_offset);
+	});
+	api('/settings').then(s => { if (!fields.value) fields.value = s.default_reg_fields || '[]'; });
+	const templateControl = h('span', {}, templateSel, ' ', h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => applyTemplate(false) }, _t('Apply')));
 	const form = h('div', { class: 'lr-form lr-formgrid' },
+		field(_t('Template'), templateControl, 6), field(_t('Template defaults'), templateHint, 6),
 		field(_t('Title'), titleI, 8), field(_t('Location'), loc, 4),
 		field(_t('Start'), start, 3), field(_t('End'), end, 3),
 		field(_t('Registration deadline'), dl, 3), field(_t('Capacity'), cap, 3),
@@ -57,7 +108,7 @@ function eventForm(v, ME, { api }) {
 		field(_t('Description'), desc, 12),
 		formActions(h('button', { class: 'lr-btn', onclick: async () => {
 			try {
-				const e = await api('/events', { method: 'POST', json: { title: titleI.value, start_date: start.value, end_date: end.value || null, location: loc.value || null, fee: fee.value ? +fee.value : null, capacity: cap.value ? +cap.value : null, reg_deadline: dl.value || null, reg_fields: fields.value, description: desc.value || null } });
+				const e = await api('/events', { method: 'POST', json: { title: titleI.value, start_date: start.value, template: templateSel.value || null, end_date: end.value || null, location: loc.value || null, fee: fee.value ? +fee.value : null, capacity: cap.value ? +cap.value : null, reg_deadline: dl.value || null, reg_fields: fields.value, description: desc.value || null } });
 				draft.clear(); toast(_t('Created'), false); location.hash = '#/detail/' + e.id;
 			} catch (e) { toast(e.message); }
 		} }, _t('Create')),
@@ -79,6 +130,7 @@ async function viewDetail(v, ME, { api, coreApi }) {
 	};
 	const defs = [
 		[_t('Details'), (c) => dataTab(c, e, canWrite, api)],
+		[_t('Timeline'), (c) => timelineTab(c, e, canWrite, api)],
 		[_t('Team'), (c) => teamTab(c, e, canWrite, api, coreApi)],
 		[_t('Budget'), (c) => calcTab(c, e, canWrite, api)],
 		[_t('Registrations'), (c) => regsTab(c, e, api, canWrite)],
@@ -267,6 +319,282 @@ async function regsTab(c, e, api, canWrite) {
 			});
 		})))
 		: emptyState(_t('No registrations.')));
+}
+
+
+/* ---- Timeline / deadlines / subsidies ---- */
+
+const MS_KIND_LABELS = {
+	deadline: _t('Deadline'),
+	subsidy: _t('Subsidy'),
+	milestone: _t('Milestone'),
+	event: _t('Event'),
+};
+const MS_STATUS_LABELS = {
+	open: _t('Open'),
+	in_progress: _t('In progress'),
+	done: _t('Done'),
+	cancelled: _t('Cancelled'),
+};
+
+function milestoneState(item) {
+	if (item.fixed) return ['info', MS_KIND_LABELS[item.kind] || item.kind];
+	if (item.status === 'cancelled') return ['cancelled', MS_STATUS_LABELS.cancelled];
+	if (item.status === 'done') return ['ok', MS_STATUS_LABELS.done];
+	const today = new Date();
+	const iso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+	if (item.due_date && item.due_date < iso) return ['overdue', _t('Overdue')];
+	if (item.status === 'in_progress') return ['pending', MS_STATUS_LABELS.in_progress];
+	return ['open', MS_STATUS_LABELS.open];
+}
+
+function milestoneBadge(item) {
+	const [cls, label] = milestoneState(item);
+	return h('span', { class: 'lr-badge ' + cls }, label);
+}
+
+async function timelineTab(c, e, canWrite, api) {
+	const rows = await api('/events/' + e.id + '/milestones');
+	const reload = () => timelineTab(c, e, canWrite, api);
+	let editing = null;
+	const labelI = h('input', {});
+	const dueI = h('input', { type: 'date' });
+	const kindS = h('select', {}, ...['deadline', 'subsidy', 'milestone'].map(k => h('option', { value: k }, MS_KIND_LABELS[k])));
+	const amountI = h('input', { type: 'number', step: '0.01', min: '0', inputmode: 'decimal' });
+	const statusS = h('select', {}, ...Object.entries(MS_STATUS_LABELS).map(([v, l]) => h('option', { value: v }, l)));
+	const notesI = h('textarea', { rows: 2 });
+	const amountField = field(_t('Amount (EUR)'), amountI, 2);
+	const applyKind = () => { amountField.style.display = kindS.value === 'subsidy' ? '' : 'none'; };
+	kindS.addEventListener('change', applyKind);
+	const cancelEdit = h('button', { class: 'lr-btn secondary', type: 'button', style: 'display:none', onclick: () => resetForm() }, _t('Cancel edit'));
+	const submit = h('button', { class: 'lr-btn', type: 'button', onclick: async () => {
+		try {
+			const body = {
+				label: labelI.value,
+				kind: kindS.value,
+				due_date: dueI.value,
+				amount: kindS.value === 'subsidy' && amountI.value !== '' ? +amountI.value : null,
+				status: statusS.value || 'open',
+				notes: notesI.value || null,
+			};
+			if (editing) await api('/events/' + e.id + '/milestones/' + editing.id, { method: 'PUT', json: body });
+			else await api('/events/' + e.id + '/milestones', { method: 'POST', json: body });
+			toast(_t('Saved'), false);
+			reload();
+		} catch (er) { toast(er.message); }
+	} }, _t('Add milestone'));
+	function resetForm() {
+		editing = null;
+		labelI.value = ''; dueI.value = ''; amountI.value = ''; notesI.value = '';
+		kindS.value = 'deadline'; statusS.value = 'open'; applyKind();
+		submit.textContent = _t('Add milestone');
+		cancelEdit.style.display = 'none';
+	}
+	function edit(item) {
+		editing = item;
+		labelI.value = item.label || '';
+		dueI.value = item.due_date || '';
+		kindS.value = item.kind || 'deadline';
+		amountI.value = item.amount ?? '';
+		statusS.value = item.status || 'open';
+		notesI.value = item.notes || '';
+		applyKind();
+		submit.textContent = _t('Save milestone');
+		cancelEdit.style.display = '';
+		window.scrollTo({ top: 0, behavior: 'smooth' });
+	}
+	const remove = async (item) => {
+		if (!confirm(_t('Delete timeline entry "{label}"?', { label: item.label }))) return;
+		try { await api('/events/' + e.id + '/milestones/' + item.id, { method: 'DELETE' }); toast(_t('Deleted'), false); reload(); }
+		catch (er) { toast(er.message); }
+	};
+	const fixed = [
+		e.reg_deadline ? { label: _t('Registration deadline'), kind: 'deadline', due_date: e.reg_deadline, fixed: true } : null,
+		{ label: _t('Event start'), kind: 'event', due_date: e.start_date, fixed: true },
+		e.end_date && e.end_date !== e.start_date ? { label: _t('Event end'), kind: 'event', due_date: e.end_date, fixed: true } : null,
+	].filter(Boolean);
+	const entries = fixed.concat(rows).sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)) || String(a.label).localeCompare(String(b.label)));
+	const form = canWrite ? h('div', { class: 'lr-form lr-formgrid lr-timeline-form' },
+		field(_t('Label'), labelI, 4), field(_t('Due date'), dueI, 2), field(_t('Type'), kindS, 2), amountField,
+		field(_t('Status'), statusS, 2), field(_t('Notes'), notesI, 12),
+		formActions(submit, cancelEdit)) : null;
+	put(c,
+		form,
+		entries.length ? h('div', { class: 'lr-timeline' }, ...entries.map(item => h('div', { class: 'lr-tl-item lr-tl-' + (item.kind || 'deadline') },
+			h('div', { class: 'lr-tl-rail' }, h('span', { class: 'lr-tl-dot' })),
+			h('div', { class: 'lr-tl-date' }, formatDate(item.due_date)),
+			h('div', { class: 'lr-tl-body' },
+				h('div', { class: 'lr-tl-title' }, h('strong', {}, item.label), milestoneBadge(item)),
+				h('div', { class: 'lr-small lr-muted' }, [
+					MS_KIND_LABELS[item.kind] || item.kind,
+					item.amount !== null && item.amount !== undefined && item.amount !== '' ? formatMoney(item.amount) : null,
+					item.notes || null,
+				].filter(Boolean).join(' · ')),
+				canWrite && item.id ? h('div', { class: 'lr-pcard-actions' },
+					h('button', { class: 'lr-btn quiet', onclick: () => edit(item) }, _t('Edit')),
+					h('button', { class: 'lr-btn quiet', onclick: () => remove(item) }, _t('Delete'))) : null)))
+		) : emptyState(_t('No timeline entries.')));
+}
+
+/* ---- Configurable event templates ---- */
+
+function templateDurationLabel(tpl) {
+	if (tpl.duration_days === null || tpl.duration_days === undefined) return null;
+	return tpl.duration_days === 0 ? _t('one day') : _t('{days} days', { days: tpl.duration_days + 1 });
+}
+
+function templateMeta(tpl) {
+	return [
+		templateDurationLabel(tpl),
+		tpl.audience ? _t(tpl.audience) : null,
+		tpl.capacity !== null && tpl.capacity !== undefined ? _t('{count} places', { count: tpl.capacity }) : null,
+		tpl.fee !== null && tpl.fee !== undefined ? formatMoney(tpl.fee) : null,
+		tpl.reg_deadline_offset !== null && tpl.reg_deadline_offset !== undefined ? _t('registration deadline {days} days relative to start', { days: tpl.reg_deadline_offset }) : null,
+		(tpl.milestones || []).length ? _n('%n timeline entry', '%n timeline entries', (tpl.milestones || []).length) : null,
+	].filter(Boolean).join(' · ');
+}
+
+async function viewTemplates(v, ME, { api }) {
+	const templates = await api('/events/templates');
+	const reload = () => viewTemplates(v, ME, { api });
+	const remove = async (tpl) => {
+		const reset = tpl.builtin && tpl.customized;
+		const msg = reset
+			? _t('Reset template "{label}" to the built-in defaults?', { label: tpl.label })
+			: _t('Delete template "{label}"? Existing events keep their stored values.', { label: tpl.label });
+		if (!confirm(msg)) return;
+		try { await api('/templates/' + encodeURIComponent(tpl.id), { method: 'DELETE' }); toast(_t('Saved'), false); reload(); }
+		catch (er) { toast(er.message); }
+	};
+	put(v,
+		lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: _t('Templates'),
+			lede: _t('Templates prefill event settings and create timeline entries for deadlines and subsidies.'),
+			actions: [h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/template-new' }, _t('New template'))] }),
+		h('div', { class: 'lr-cardsgrid' }, ...templates.map(tpl => itemCard({
+			title: tpl.label,
+			trailing: tpl.customized ? h('span', { class: 'lr-badge info' }, tpl.builtin ? _t('Customized') : _t('Custom')) : h('span', { class: 'lr-badge missing' }, _t('Built-in')),
+			meta: templateMeta(tpl),
+			sub: (tpl.milestones || []).length ? h('div', { class: 'lr-small' }, ...(tpl.milestones || []).slice(0, 4).map(m => h('div', {},
+				(MS_KIND_LABELS[m.kind] || m.kind) + ': ' + m.label + ' (' + (m.offset_days > 0 ? '+' : '') + m.offset_days + ' ' + _t('days') + ')'))) : null,
+			actions: [
+				h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/template/' + tpl.id }, _t('Edit')),
+				(!tpl.builtin || tpl.customized) ? h('button', { class: 'lr-btn quiet', onclick: () => remove(tpl) }, tpl.builtin ? _t('Reset') : _t('Delete')) : null,
+			].filter(Boolean),
+		}))));
+}
+
+function templateForm(tpl = {}) {
+	const isEdit = !!tpl.id;
+	const idI = h('input', { value: tpl.id || '', placeholder: 'zeltlager', disabled: isEdit });
+	const labelI = h('input', { value: tpl.label || '' });
+	const titleI = h('input', { value: tpl.title_suggestion || '', placeholder: 'Zeltlager %Y' });
+	const durationI = h('input', { type: 'number', min: 0, max: 60, value: tpl.duration_days ?? '' });
+	const capacityI = h('input', { type: 'number', min: 1, max: 10000, value: tpl.capacity ?? '' });
+	const feeI = h('input', { type: 'number', step: '0.01', min: '0', value: tpl.fee ?? '' });
+	const regOffsetI = h('input', { type: 'number', min: -365, max: 365, value: tpl.reg_deadline_offset ?? '' });
+	const audienceS = h('select', {},
+		h('option', { value: '' }, '–'),
+		h('option', { value: 'kids' }, _t('kids')),
+		h('option', { value: 'youth' }, _t('youth')),
+		h('option', { value: 'both' }, _t('both')));
+	audienceS.value = tpl.audience || '';
+	const regFieldsI = h('textarea', { rows: 5, class: 'lr-mono' }, JSON.stringify(tpl.reg_fields || [], null, 2));
+	const msRows = h('div', { class: 'lr-template-ms-rows' });
+	const addMilestoneRow = (m = {}) => {
+		const label = h('input', { value: m.label || '' });
+		const kind = h('select', {}, ...['deadline', 'subsidy', 'milestone'].map(k => h('option', { value: k }, MS_KIND_LABELS[k])));
+		kind.value = m.kind || 'deadline';
+		const offset = h('input', { type: 'number', min: -365, max: 365, value: m.offset_days ?? '' });
+		const amount = h('input', { type: 'number', step: '0.01', min: '0', value: m.amount ?? '' });
+		const amountWrap = h('label', {}, h('span', {}, _t('Amount (EUR)')), amount);
+		const applyKind = () => { amountWrap.style.display = kind.value === 'subsidy' ? '' : 'none'; };
+		kind.addEventListener('change', applyKind);
+		const row = h('div', { class: 'lr-template-ms' },
+			h('label', {}, h('span', {}, _t('Label')), label),
+			h('label', {}, h('span', {}, _t('Type')), kind),
+			h('label', {}, h('span', {}, _t('Offset days')), offset),
+			amountWrap,
+			h('button', { class: 'lr-btn quiet lr-template-ms-remove', type: 'button', onclick: () => row.remove() }, _t('Remove')));
+		row._collect = () => {
+			const empty = !label.value.trim() && offset.value === '' && amount.value === '';
+			if (empty) return null;
+			if (!label.value.trim()) throw new Error(_t('Milestone label missing'));
+			return {
+				label: label.value,
+				kind: kind.value,
+				offset_days: offset.value === '' ? 0 : +offset.value,
+				amount: kind.value === 'subsidy' && amount.value !== '' ? +amount.value : null,
+				notes: null,
+			};
+		};
+		applyKind();
+		msRows.append(row);
+	};
+	(tpl.milestones || []).forEach(addMilestoneRow);
+	const addMs = h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => addMilestoneRow() }, _t('Add timeline entry'));
+	const el = h('div', { class: 'lr-form lr-formgrid' },
+		field(_t('Template ID'), idI, 4, isEdit ? null : _t('Lowercase letters, numbers and underscores. Leave empty to generate one.')),
+		field(_t('Label'), labelI, 8),
+		field(_t('Title suggestion'), titleI, 8, _t('%Y and %m are replaced by the event start date.')),
+		field(_t('Audience'), audienceS, 4),
+		field(_t('Duration in days'), durationI, 3, _t('0 means the event ends on its start day.')),
+		field(_t('Capacity'), capacityI, 3),
+		field(_t('Fee (EUR)'), feeI, 3),
+		field(_t('Registration deadline offset'), regOffsetI, 3, _t('Negative values are days before the start.')),
+		field(_t('Registration fields (JSON)'), regFieldsI, 12),
+		h('div', { class: 'lr-f col-12' }, h('label', { class: 'lr-flabel' }, _t('Timeline entries')),
+			h('p', { class: 'lr-small lr-muted' }, _t('Offsets are relative to the event start: negative before, positive after.')),
+			msRows, h('div', { class: 'lr-form-actions' }, addMs)));
+	const collect = () => {
+		let regFields;
+		try { regFields = JSON.parse(regFieldsI.value || '[]'); }
+		catch { throw new Error(_t('Registration fields: invalid JSON')); }
+		if (!Array.isArray(regFields)) throw new Error(_t('Registration fields: invalid JSON'));
+		return {
+			id: idI.value.trim(),
+			label: labelI.value,
+			audience: audienceS.value || null,
+			duration_days: durationI.value === '' ? null : +durationI.value,
+			title_suggestion: titleI.value || null,
+			capacity: capacityI.value === '' ? null : +capacityI.value,
+			fee: feeI.value === '' ? null : +feeI.value,
+			reg_deadline_offset: regOffsetI.value === '' ? null : +regOffsetI.value,
+			reg_fields: regFields,
+			milestones: [...msRows.children].map(r => r._collect()).filter(Boolean),
+		};
+	};
+	return { el, collect };
+}
+
+function viewTemplateNew(v, ME, { api }) {
+	const { el, collect } = templateForm({ reg_fields: [] });
+	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: _t('New template') }), el,
+		formActions(
+			h('button', { class: 'lr-btn', onclick: async () => {
+				try {
+					const tpl = await api('/templates', { method: 'POST', json: collect() });
+					toast(_t('Created'), false); location.hash = '#/template/' + tpl.id;
+				} catch (er) { toast(er.message); }
+			} }, _t('Create')),
+			h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/templates' }, _t('Cancel'))));
+}
+
+async function viewTemplate(v, ME, { api }) {
+	const id = location.hash.split('/')[2];
+	const templates = await api('/events/templates');
+	const tpl = templates.find(t => t.id === id);
+	if (!tpl) { toast(_t('Unknown template')); location.hash = '#/templates'; return; }
+	const { el, collect } = templateForm(tpl);
+	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: tpl.label,
+		lede: tpl.builtin ? _t('Changes are stored as a customized copy of the built-in template.') : null }), el,
+		formActions(
+			h('button', { class: 'lr-btn', onclick: async () => {
+				try {
+					await api('/templates/' + encodeURIComponent(tpl.id), { method: 'PUT', json: collect() });
+					toast(_t('Saved'), false); location.hash = '#/templates';
+				} catch (er) { toast(er.message); }
+			} }, _t('Save')),
+			h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/templates' }, _t('Cancel'))));
 }
 
 /* ---- Registrations across all events ---- */
@@ -573,6 +901,9 @@ mountApp({
 		'#/liste': viewListe,
 		'#/neu': eventForm,
 		'#/detail': viewDetail,
+		'#/templates': viewTemplates,
+		'#/template-new': viewTemplateNew,
+		'#/template': viewTemplate,
 		'#/termine': viewTermine,
 		'#/termin-neu': viewTerminNeu,
 		'#/termin': viewTermin,

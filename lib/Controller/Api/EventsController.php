@@ -15,6 +15,8 @@ use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCA\LeiterrundeVeranstaltungen\Db\EventCost;
 use OCA\LeiterrundeVeranstaltungen\Db\EventCostMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
+use OCA\LeiterrundeVeranstaltungen\Db\EventMilestone;
+use OCA\LeiterrundeVeranstaltungen\Db\EventMilestoneMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\EventTeam;
 use OCA\LeiterrundeVeranstaltungen\Db\EventTeamMapper;
 use OCA\Leiterrunde\Db\PersonMapper;
@@ -23,6 +25,7 @@ use OCA\Leiterrunde\Service\AuditService;
 use OCA\Leiterrunde\Service\PermissionService;
 use OCA\Leiterrunde\Service\SettingsService;
 use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
+use OCA\LeiterrundeVeranstaltungen\Service\EventMilestoneService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventTemplateService;
 use OCA\Leiterrunde\Module\ITrainingCheckProvider;
 use OCA\Leiterrunde\Module\ModuleRegistry;
@@ -42,10 +45,12 @@ class EventsController extends ApiController {
 		private EventTeamMapper $teamMapper,
 		private \OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper $regMapper,
 		private EventCostMapper $costMapper,
+		private EventMilestoneMapper $milestoneMapper,
 		private PersonMapper $personMapper,
 		private ModuleRegistry $modules,
 		private EventSyncService $syncService,
 		private EventTemplateService $templates,
+		private EventMilestoneService $milestones,
 		private SettingsService $settings,
 		private AuditService $audit,
 	) {
@@ -109,6 +114,12 @@ class EventsController extends ApiController {
 			$e->setCreatedAt(time());
 			$e->setUpdatedAt(time());
 			$e = $this->mapper->insert($e);
+			if ($template !== null && $template !== '') {
+				$definition = $this->templates->get($template);
+				if ($definition !== null) {
+					$this->milestones->materialize($e, $definition['milestones'] ?? [], $this->milestoneMapper);
+				}
+			}
 			$this->audit->diff('event', $e->getId(), null, ['_action' => 'created']);
 			return new JSONResponse($e->jsonSerialize(), Http::STATUS_CREATED);
 		});
@@ -166,7 +177,9 @@ class EventsController extends ApiController {
 	public function destroy(int $id): JSONResponse {
 		return $this->wrap(function () use ($id) {
 			$this->perm->require('events.write');
-			$this->mapper->delete($this->mapper->find($id));
+			$event = $this->mapper->find($id);
+			$this->milestoneMapper->deleteForEvent($id);
+			$this->mapper->delete($event);
 			$this->audit->diff('event', $id, null, ['_action' => 'deleted']);
 			return ['ok' => true];
 		});
@@ -218,6 +231,47 @@ class EventsController extends ApiController {
 		return $this->wrap(function () {
 			$this->perm->require('events.read');
 			return $this->templates->list();
+		});
+	}
+
+	#[NoAdminRequired]
+	public function templateCreate(): JSONResponse {
+		return $this->wrap(function () {
+			$this->perm->require('events.write');
+			$params = $this->request->getParams();
+			$rawId = $params['id'] ?? '';
+			$rawLabel = $params['label'] ?? '';
+			if (!is_scalar($rawId) || !is_scalar($rawLabel)) {
+				throw new ApiException('Invalid template label', 422);
+			}
+			$id = trim((string)$rawId);
+			if ($id === '') {
+				$id = $this->templates->suggestId((string)$rawLabel);
+			}
+			if ($this->templates->get($id) !== null) {
+				throw new ApiException('Template already exists', 422);
+			}
+			return new JSONResponse($this->templates->save($id, $params), Http::STATUS_CREATED);
+		});
+	}
+
+	#[NoAdminRequired]
+	public function templateUpdate(string $id): JSONResponse {
+		return $this->wrap(function () use ($id) {
+			$this->perm->require('events.write');
+			if ($this->templates->get($id) === null) {
+				throw new ApiException('Unknown template', 422);
+			}
+			return $this->templates->save($id, $this->request->getParams());
+		});
+	}
+
+	#[NoAdminRequired]
+	public function templateDelete(string $id): JSONResponse {
+		return $this->wrap(function () use ($id) {
+			$this->perm->require('events.write');
+			$this->templates->delete($id);
+			return ['ok' => true];
 		});
 	}
 
@@ -325,6 +379,65 @@ class EventsController extends ApiController {
 		});
 	}
 
+	/* ---- Timeline / Deadlines / Zuschüsse ---- */
+
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function milestones(int $id): JSONResponse {
+		return $this->wrap(function () use ($id) {
+			$this->perm->require('events.read');
+			$this->mapper->find($id);
+			return array_map(static fn ($m) => $m->jsonSerialize(), $this->milestoneMapper->findForEvent($id));
+		});
+	}
+
+	#[NoAdminRequired]
+	public function milestoneAdd(int $id): JSONResponse {
+		return $this->wrap(function () use ($id) {
+			$this->perm->require('events.write');
+			$this->mapper->find($id);
+			$data = $this->milestones->validate($this->milestoneInput());
+			$m = new EventMilestone();
+			$m->setEventId($id);
+			$this->milestones->fill($m, $data);
+			$m->setCreatedAt(time());
+			$m->setUpdatedAt(time());
+			return new JSONResponse($this->milestoneMapper->insert($m)->jsonSerialize(), Http::STATUS_CREATED);
+		});
+	}
+
+	#[NoAdminRequired]
+	public function milestoneUpdate(int $id, int $milestone_id): JSONResponse {
+		return $this->wrap(function () use ($id, $milestone_id) {
+			$this->perm->require('events.write');
+			$m = $this->milestoneMapper->find($milestone_id);
+			if ($m->getEventId() !== $id) {
+				throw new ApiException('Not found', 404);
+			}
+			$data = $this->milestones->validate(array_merge($m->jsonSerialize(), $this->milestoneInput()));
+			$before = $m->jsonSerialize();
+			$this->milestones->fill($m, $data);
+			$m->setUpdatedAt(time());
+			$m = $this->milestoneMapper->update($m);
+			$this->audit->diff('event_milestone', $m->getId(), $before, $m->jsonSerialize());
+			return $m->jsonSerialize();
+		});
+	}
+
+	#[NoAdminRequired]
+	public function milestoneRemove(int $id, int $milestone_id): JSONResponse {
+		return $this->wrap(function () use ($id, $milestone_id) {
+			$this->perm->require('events.write');
+			$m = $this->milestoneMapper->find($milestone_id);
+			if ($m->getEventId() !== $id) {
+				throw new ApiException('Not found', 404);
+			}
+			$this->milestoneMapper->delete($m);
+			$this->audit->diff('event_milestone', $milestone_id, null, ['_action' => 'deleted']);
+			return ['ok' => true];
+		});
+	}
+
 	#[NoAdminRequired]
 	public function backfillObligations(): JSONResponse {
 		return $this->wrap(function () {
@@ -367,6 +480,10 @@ class EventsController extends ApiController {
 	#[NoCSRFRequired]
 	public function teamCheck(int $id): JSONResponse {
 		return $this->team($id);
+	}
+
+	private function milestoneInput(): array {
+		return array_intersect_key($this->request->getParams(), array_flip(['label', 'kind', 'due_date', 'amount', 'status', 'notes']));
 	}
 
 	private function applyFields(Event $e, array $data, bool $partial = false): void {

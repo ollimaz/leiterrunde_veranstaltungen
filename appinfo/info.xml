@@ -22,7 +22,7 @@ Event planning and registration management:
 • Backfill of payment obligations to the Finances module
 
 Requires the Leiterrunde app for persons, roles and permissions.]]></description>
-	<version>0.0.8</version>
+	<version>0.0.9</version>
 	<licence>agpl</licence>
 	<author>Leiterrunde</author>
 	<namespace>LeiterrundeVeranstaltungen</namespace>

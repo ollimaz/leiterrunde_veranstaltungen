@@ -10,6 +10,7 @@ website.
 ## Features
 
 - **Events** — full event management with dates, location, fee, capacity, registration deadline and configurable registration fields
+- **Templates & timeline** — configurable event templates prefill event settings and materialize deadline/subsidy milestones on a per-event timeline
 - **Team & costs** — team assignment with role checks (`team-check`) and cost tracking per event
 - **Registrations** — inbound registration sync from the public website, verified by the core app's HMAC-signed sync endpoint
 - **Outbound sync** — published events are pushed to the website (`POST <remote_url>/wp-json/leiterrunde-anmeldung/v1/event`, signed JSON payload); failed pushes are retried by `SyncRetryJob` (15 min)
@@ -39,10 +40,10 @@ core app (session + `requesttoken`, or HTTP Basic + `OCS-APIRequest: true`).
 
 | Verb | Paths |
 |---|---|
-| GET | `/events`, `/events/team-roles`, `/events/{id}`, `/events/{id}/calculation`, `/events/{id}/team-check`, `/events/{id}/team`, `/events/{id}/costs`, `/registrations`, `/settings` |
-| POST | `/events`, `/events/{id}/publish`, `/events/{id}/team`, `/events/{id}/costs`, `/backfill-obligations` |
-| PUT | `/events/{id}`, `/registrations/{id}`, `/settings` |
-| DELETE | `/events/{id}`, `/events/{id}/costs/{cost_id}`, `/events/{id}/team/{member_id}` |
+| GET | `/events`, `/events/team-roles`, `/events/templates`, `/events/{id}`, `/events/{id}/calculation`, `/events/{id}/team-check`, `/events/{id}/team`, `/events/{id}/costs`, `/events/{id}/milestones`, `/registrations`, `/settings` |
+| POST | `/events`, `/templates`, `/events/{id}/publish`, `/events/{id}/team`, `/events/{id}/costs`, `/events/{id}/milestones`, `/backfill-obligations` |
+| PUT | `/events/{id}`, `/templates/{id}`, `/events/{id}/milestones/{milestone_id}`, `/registrations/{id}`, `/settings` |
+| DELETE | `/events/{id}`, `/templates/{id}`, `/events/{id}/costs/{cost_id}`, `/events/{id}/team/{member_id}`, `/events/{id}/milestones/{milestone_id}` |
 
 The inbound sync endpoint itself lives in the core app:
 `POST /apps/leiterrunde/api/sync` — see the
