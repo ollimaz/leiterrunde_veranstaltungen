@@ -455,7 +455,10 @@ function templateMeta(tpl) {
 }
 
 async function viewTemplates(v, ME, { api }) {
-	const templates = await api('/events/templates');
+	const [templates, presets] = await Promise.all([
+		api('/events/templates'),
+		api('/template-presets').catch(() => ({ reg_field_sets: [], milestone_sets: [] })),
+	]);
 	const reload = () => viewTemplates(v, ME, { api });
 	const remove = async (tpl) => {
 		const reset = tpl.builtin && tpl.customized;
@@ -466,6 +469,33 @@ async function viewTemplates(v, ME, { api }) {
 		try { await api('/templates/' + encodeURIComponent(tpl.id), { method: 'DELETE' }); toast(_t('Saved'), false); reload(); }
 		catch (er) { toast(er.message); }
 	};
+	const usage = (kind, id) => templates.filter(t => (kind === 'reg_fields' ? t.reg_fields_set : t.milestone_set) === id).length;
+	const presetCards = (kind, sets, newHash, editHash) => h('div', { class: 'lr-cardsgrid' }, ...sets.map(set => {
+		const count = usage(kind, set.id);
+		const reset = set.builtin && set.customized;
+		const removeSet = async () => {
+			const msg = reset
+				? _t('Reset preset "{label}" to the built-in defaults?', { label: set.label })
+				: _t('Delete preset "{label}"? It cannot be deleted while templates use it.', { label: set.label });
+			if (!confirm(msg)) return;
+			try {
+				await api('/template-presets/' + (kind === 'reg_fields' ? 'reg-fields/' : 'milestones/') + encodeURIComponent(set.id), { method: 'DELETE' });
+				toast(_t('Saved'), false); reload();
+			} catch (er) { toast(er.message); }
+		};
+		return itemCard({
+			title: set.label,
+			trailing: set.customized ? h('span', { class: 'lr-badge info' }, set.builtin ? _t('Customized') : _t('Custom')) : h('span', { class: 'lr-badge missing' }, _t('Built-in')),
+			meta: [
+				kind === 'reg_fields' ? _n('%n field', '%n fields', (set.fields || []).length) : _n('%n timeline entry', '%n timeline entries', (set.milestones || []).length),
+				count ? _n('used by %n template', 'used by %n templates', count) : _t('unused'),
+			].filter(Boolean).join(' · '),
+			actions: [
+				h('button', { class: 'lr-btn secondary', onclick: () => location.hash = editHash + '/' + set.id }, _t('Edit')),
+				(!set.builtin || set.customized) ? h('button', { class: 'lr-btn quiet', onclick: removeSet }, set.builtin ? _t('Reset') : _t('Delete')) : null,
+			].filter(Boolean),
+		});
+	}));
 	put(v,
 		lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: _t('Templates'),
 			lede: _t('Templates prefill event settings and create timeline entries for deadlines and subsidies.'),
@@ -480,25 +510,18 @@ async function viewTemplates(v, ME, { api }) {
 				h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/template/' + tpl.id }, _t('Edit')),
 				(!tpl.builtin || tpl.customized) ? h('button', { class: 'lr-btn quiet', onclick: () => remove(tpl) }, tpl.builtin ? _t('Reset') : _t('Delete')) : null,
 			].filter(Boolean),
-		}))));
+		}))),
+		h('h3', { class: 'lr-subhead' }, _t('Shared registration field sets')),
+		h('p', { class: 'lr-small lr-muted' }, _t('Field sets can be shared by multiple templates. Template-specific fields are added after the shared fields; duplicate keys override the shared field.')),
+		h('div', { class: 'lr-form-actions' }, h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/fieldset-new' }, _t('New field set'))),
+		presetCards('reg_fields', presets.reg_field_sets || [], '#/fieldset-new', '#/fieldset'),
+		h('h3', { class: 'lr-subhead' }, _t('Shared timeline presets')),
+		h('p', { class: 'lr-small lr-muted' }, _t('Timeline presets can be shared by multiple templates. Template-specific entries are added after the preset entries.')),
+		h('div', { class: 'lr-form-actions' }, h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/milestoneset-new' }, _t('New timeline preset'))),
+		presetCards('milestones', presets.milestone_sets || [], '#/milestoneset-new', '#/milestoneset'));
 }
 
-function templateForm(tpl = {}) {
-	const isEdit = !!tpl.id;
-	const idI = h('input', { value: tpl.id || '', placeholder: 'zeltlager', disabled: isEdit });
-	const labelI = h('input', { value: tpl.label || '' });
-	const titleI = h('input', { value: tpl.title_suggestion || '', placeholder: 'Zeltlager %Y' });
-	const durationI = h('input', { type: 'number', min: 0, max: 60, value: tpl.duration_days ?? '' });
-	const capacityI = h('input', { type: 'number', min: 1, max: 10000, value: tpl.capacity ?? '' });
-	const feeI = h('input', { type: 'number', step: '0.01', min: '0', value: tpl.fee ?? '' });
-	const regOffsetI = h('input', { type: 'number', min: -365, max: 365, value: tpl.reg_deadline_offset ?? '' });
-	const audienceS = h('select', {},
-		h('option', { value: '' }, '–'),
-		h('option', { value: 'kids' }, _t('kids')),
-		h('option', { value: 'youth' }, _t('youth')),
-		h('option', { value: 'both' }, _t('both')));
-	audienceS.value = tpl.audience || '';
-	const regFieldsI = h('textarea', { rows: 5, class: 'lr-mono' }, JSON.stringify(tpl.reg_fields || [], null, 2));
+function milestoneRowsEditor(initial = []) {
 	const msRows = h('div', { class: 'lr-template-ms-rows' });
 	const addMilestoneRow = (m = {}) => {
 		const label = h('input', { value: m.label || '' });
@@ -530,8 +553,38 @@ function templateForm(tpl = {}) {
 		applyKind();
 		msRows.append(row);
 	};
-	(tpl.milestones || []).forEach(addMilestoneRow);
-	const addMs = h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => addMilestoneRow() }, _t('Add timeline entry'));
+	initial.forEach(addMilestoneRow);
+	return {
+		rowsEl: msRows,
+		addMilestoneRow,
+		collect: () => [...msRows.children].map(r => r._collect()).filter(Boolean),
+	};
+}
+
+function templateForm(tpl = {}, presets = { reg_field_sets: [], milestone_sets: [] }) {
+	const isEdit = !!tpl.id;
+	const idI = h('input', { value: tpl.id || '', placeholder: 'zeltlager', disabled: isEdit });
+	const labelI = h('input', { value: tpl.label || '' });
+	const titleI = h('input', { value: tpl.title_suggestion || '', placeholder: 'Zeltlager %Y' });
+	const durationI = h('input', { type: 'number', min: 0, max: 60, value: tpl.duration_days ?? '' });
+	const capacityI = h('input', { type: 'number', min: 1, max: 10000, value: tpl.capacity ?? '' });
+	const feeI = h('input', { type: 'number', step: '0.01', min: '0', value: tpl.fee ?? '' });
+	const regOffsetI = h('input', { type: 'number', min: -365, max: 365, value: tpl.reg_deadline_offset ?? '' });
+	const audienceS = h('select', {},
+		h('option', { value: '' }, '–'),
+		h('option', { value: 'kids' }, _t('kids')),
+		h('option', { value: 'youth' }, _t('youth')),
+		h('option', { value: 'both' }, _t('both')));
+	audienceS.value = tpl.audience || '';
+	const regSetS = h('select', {}, h('option', { value: '' }, '–'),
+		...(presets.reg_field_sets || []).map(set => h('option', { value: set.id }, set.label)));
+	regSetS.value = tpl.reg_fields_set || '';
+	const msSetS = h('select', {}, h('option', { value: '' }, '–'),
+		...(presets.milestone_sets || []).map(set => h('option', { value: set.id }, set.label)));
+	msSetS.value = tpl.milestone_set || '';
+	const regFieldsI = h('textarea', { rows: 5, class: 'lr-mono' }, JSON.stringify(tpl.own_reg_fields ?? tpl.reg_fields ?? [], null, 2));
+	const msEditor = milestoneRowsEditor(tpl.own_milestones ?? tpl.milestones ?? []);
+	const addMs = h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => msEditor.addMilestoneRow() }, _t('Add timeline entry'));
 	const el = h('div', { class: 'lr-form lr-formgrid' },
 		field(_t('Template ID'), idI, 4, isEdit ? null : _t('Lowercase letters, numbers and underscores. Leave empty to generate one.')),
 		field(_t('Label'), labelI, 8),
@@ -541,10 +594,12 @@ function templateForm(tpl = {}) {
 		field(_t('Capacity'), capacityI, 3),
 		field(_t('Fee (EUR)'), feeI, 3),
 		field(_t('Registration deadline offset'), regOffsetI, 3, _t('Negative values are days before the start.')),
-		field(_t('Registration fields (JSON)'), regFieldsI, 12),
-		h('div', { class: 'lr-f col-12' }, h('label', { class: 'lr-flabel' }, _t('Timeline entries')),
-			h('p', { class: 'lr-small lr-muted' }, _t('Offsets are relative to the event start: negative before, positive after.')),
-			msRows, h('div', { class: 'lr-form-actions' }, addMs)));
+		field(_t('Shared registration field set'), regSetS, 6),
+		field(_t('Shared timeline preset'), msSetS, 6),
+		field(_t('Additional registration fields (JSON)'), regFieldsI, 12, _t('These fields are added to the selected shared field set.')),
+		h('div', { class: 'lr-f col-12' }, h('label', { class: 'lr-flabel' }, _t('Additional timeline entries')),
+			h('p', { class: 'lr-small lr-muted' }, _t('These entries are added to the selected shared preset. Offsets are relative to the event start: negative before, positive after.')),
+			msEditor.rowsEl, h('div', { class: 'lr-form-actions' }, addMs)));
 	const collect = () => {
 		let regFields;
 		try { regFields = JSON.parse(regFieldsI.value || '[]'); }
@@ -559,15 +614,18 @@ function templateForm(tpl = {}) {
 			capacity: capacityI.value === '' ? null : +capacityI.value,
 			fee: feeI.value === '' ? null : +feeI.value,
 			reg_deadline_offset: regOffsetI.value === '' ? null : +regOffsetI.value,
+			reg_fields_set: regSetS.value || null,
 			reg_fields: regFields,
-			milestones: [...msRows.children].map(r => r._collect()).filter(Boolean),
+			milestone_set: msSetS.value || null,
+			milestones: msEditor.collect(),
 		};
 	};
 	return { el, collect };
 }
 
-function viewTemplateNew(v, ME, { api }) {
-	const { el, collect } = templateForm({ reg_fields: [] });
+async function viewTemplateNew(v, ME, { api }) {
+	const presets = await api('/template-presets').catch(() => ({ reg_field_sets: [], milestone_sets: [] }));
+	const { el, collect } = templateForm({ reg_fields: [] }, presets);
 	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: _t('New template') }), el,
 		formActions(
 			h('button', { class: 'lr-btn', onclick: async () => {
@@ -581,10 +639,13 @@ function viewTemplateNew(v, ME, { api }) {
 
 async function viewTemplate(v, ME, { api }) {
 	const id = location.hash.split('/')[2];
-	const templates = await api('/events/templates');
+	const [templates, presets] = await Promise.all([
+		api('/events/templates'),
+		api('/template-presets').catch(() => ({ reg_field_sets: [], milestone_sets: [] })),
+	]);
 	const tpl = templates.find(t => t.id === id);
 	if (!tpl) { toast(_t('Unknown template')); location.hash = '#/templates'; return; }
-	const { el, collect } = templateForm(tpl);
+	const { el, collect } = templateForm(tpl, presets);
 	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: tpl.label,
 		lede: tpl.builtin ? _t('Changes are stored as a customized copy of the built-in template.') : null }), el,
 		formActions(
@@ -595,6 +656,87 @@ async function viewTemplate(v, ME, { api }) {
 				} catch (er) { toast(er.message); }
 			} }, _t('Save')),
 			h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/templates' }, _t('Cancel'))));
+}
+
+function presetForm(kind, set = {}) {
+	const isEdit = !!set.id;
+	const idI = h('input', { value: set.id || '', disabled: isEdit });
+	const labelI = h('input', { value: set.label || '' });
+	let itemsField, collectItems;
+	if (kind === 'reg_fields') {
+		itemsField = h('textarea', { rows: 8, class: 'lr-mono' }, JSON.stringify(set.fields || [], null, 2));
+		collectItems = () => {
+			let fields;
+			try { fields = JSON.parse(itemsField.value || '[]'); }
+			catch { throw new Error(_t('Registration fields: invalid JSON')); }
+			if (!Array.isArray(fields)) throw new Error(_t('Registration fields: invalid JSON'));
+			return { fields };
+		};
+	} else {
+		const editor = milestoneRowsEditor(set.milestones || []);
+		itemsField = h('div', { class: 'lr-f col-12' }, h('label', { class: 'lr-flabel' }, _t('Timeline entries')), editor.rowsEl,
+			h('div', { class: 'lr-form-actions' }, h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => editor.addMilestoneRow() }, _t('Add timeline entry'))));
+		collectItems = () => ({ milestones: editor.collect() });
+	}
+	const el = h('div', { class: 'lr-form lr-formgrid' },
+		field(_t('Preset ID'), idI, 4, isEdit ? null : _t('Lowercase letters, numbers and underscores. Leave empty to generate one.')),
+		field(_t('Label'), labelI, 8),
+		kind === 'reg_fields' ? field(_t('Registration fields (JSON)'), itemsField, 12) : itemsField);
+	return { el, collect: () => ({ id: idI.value.trim(), label: labelI.value, ...collectItems() }) };
+}
+
+async function viewFieldSetNew(v, ME, { api }) {
+	const { el, collect } = presetForm('reg_fields');
+	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: _t('New field set') }), el,
+		formActions(h('button', { class: 'lr-btn', onclick: async () => {
+			try {
+				const set = await api('/template-presets/reg-fields', { method: 'POST', json: collect() });
+				toast(_t('Created'), false); location.hash = '#/fieldset/' + set.id;
+			} catch (er) { toast(er.message); }
+		} }, _t('Create')), h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/templates' }, _t('Cancel'))));
+}
+
+async function viewFieldSet(v, ME, { api }) {
+	const id = location.hash.split('/')[2];
+	const presets = await api('/template-presets');
+	const set = (presets.reg_field_sets || []).find(x => x.id === id);
+	if (!set) { toast(_t('Unknown preset')); location.hash = '#/templates'; return; }
+	const { el, collect } = presetForm('reg_fields', set);
+	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: set.label,
+		lede: set.builtin ? _t('Changes are stored as a customized copy of the built-in preset.') : null }), el,
+		formActions(h('button', { class: 'lr-btn', onclick: async () => {
+			try {
+				await api('/template-presets/reg-fields/' + encodeURIComponent(set.id), { method: 'PUT', json: collect() });
+				toast(_t('Saved'), false); location.hash = '#/templates';
+			} catch (er) { toast(er.message); }
+		} }, _t('Save')), h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/templates' }, _t('Cancel'))));
+}
+
+async function viewMilestoneSetNew(v, ME, { api }) {
+	const { el, collect } = presetForm('milestones');
+	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: _t('New timeline preset') }), el,
+		formActions(h('button', { class: 'lr-btn', onclick: async () => {
+			try {
+				const set = await api('/template-presets/milestones', { method: 'POST', json: collect() });
+				toast(_t('Created'), false); location.hash = '#/milestoneset/' + set.id;
+			} catch (er) { toast(er.message); }
+		} }, _t('Create')), h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/templates' }, _t('Cancel'))));
+}
+
+async function viewMilestoneSet(v, ME, { api }) {
+	const id = location.hash.split('/')[2];
+	const presets = await api('/template-presets');
+	const set = (presets.milestone_sets || []).find(x => x.id === id);
+	if (!set) { toast(_t('Unknown preset')); location.hash = '#/templates'; return; }
+	const { el, collect } = presetForm('milestones', set);
+	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: set.label,
+		lede: set.builtin ? _t('Changes are stored as a customized copy of the built-in preset.') : null }), el,
+		formActions(h('button', { class: 'lr-btn', onclick: async () => {
+			try {
+				await api('/template-presets/milestones/' + encodeURIComponent(set.id), { method: 'PUT', json: collect() });
+				toast(_t('Saved'), false); location.hash = '#/templates';
+			} catch (er) { toast(er.message); }
+		} }, _t('Save')), h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/templates' }, _t('Cancel'))));
 }
 
 /* ---- Registrations across all events ---- */
@@ -904,6 +1046,10 @@ mountApp({
 		'#/templates': viewTemplates,
 		'#/template-new': viewTemplateNew,
 		'#/template': viewTemplate,
+		'#/fieldset-new': viewFieldSetNew,
+		'#/fieldset': viewFieldSet,
+		'#/milestoneset-new': viewMilestoneSetNew,
+		'#/milestoneset': viewMilestoneSet,
 		'#/termine': viewTermine,
 		'#/termin-neu': viewTerminNeu,
 		'#/termin': viewTermin,

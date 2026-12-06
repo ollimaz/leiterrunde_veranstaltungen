@@ -18,6 +18,8 @@ use OCP\IL10N;
  */
 class EventTemplateService {
 	private const CONFIG_KEY = 'event_templates';
+	private const FIELD_SETS_KEY = 'event_reg_field_sets';
+	private const MILESTONE_SETS_KEY = 'event_milestone_sets';
 	private const KINDS = ['deadline', 'subsidy', 'milestone'];
 	private const FIELD_TYPES = ['text', 'email', 'number', 'date', 'select'];
 
@@ -28,8 +30,8 @@ class EventTemplateService {
 	}
 
 	/** Zusatzfelder für Übernachtungs-Freizeiten (Kinder/Jugendliche). */
-	private function overnightFields(bool $zeltlager = false): array {
-		$fields = [
+	private function overnightFields(): array {
+		return [
 			['key' => 'allergies', 'label' => 'Allergien / Unverträglichkeiten', 'type' => 'text', 'required' => false],
 			['key' => 'medication', 'label' => 'Medikamente (Dauer-/Notfall)', 'type' => 'text', 'required' => false],
 			['key' => 'health_notes', 'label' => 'Gesundheitliche Hinweise', 'type' => 'text', 'required' => false],
@@ -42,12 +44,6 @@ class EventTemplateService {
 			['key' => 'pickup_person', 'label' => 'Abholberechtigte Person(en)', 'type' => 'text', 'required' => true],
 			['key' => 'comments', 'label' => 'Bemerkungen', 'type' => 'text', 'required' => false],
 		];
-		if ($zeltlager) {
-			array_splice($fields, 6, 0, [
-				['key' => 'tent_wish', 'label' => 'Zeltwunsch (mit wem?)', 'type' => 'text', 'required' => false],
-			]);
-		}
-		return $fields;
 	}
 
 	/** Zusatzfelder für Tagesaktionen ohne Übernachtung. */
@@ -58,6 +54,34 @@ class EventTemplateService {
 			['key' => 'photo_consent', 'label' => 'Fotoerlaubnis', 'type' => 'select', 'required' => true,
 				'options' => ['ja', 'nein', 'nur intern']],
 			['key' => 'comments', 'label' => 'Bemerkungen', 'type' => 'text', 'required' => false],
+		];
+	}
+
+	/** @return array<string,array> built-in registration field sets */
+	private function baseRegFieldSets(): array {
+		return [
+			'overnight_core' => [
+				'label' => 'Übernachtung (Standardfelder)',
+				'fields' => $this->overnightFields(),
+			],
+			'day_core' => [
+				'label' => 'Tagesaktion (Standardfelder)',
+				'fields' => $this->dayFields(),
+			],
+		];
+	}
+
+	/** @return array<string,array> built-in timeline presets */
+	private function baseMilestoneSets(): array {
+		return [
+			'freizeit_standard' => [
+				'label' => 'Freizeit (Standardablauf)',
+				'milestones' => [
+					['label' => 'Zuschussantrag einreichen', 'kind' => 'subsidy', 'offset_days' => -90, 'amount' => null, 'notes' => null],
+					['label' => 'Team vollständig besetzen', 'kind' => 'deadline', 'offset_days' => -21, 'amount' => null, 'notes' => null],
+					['label' => 'Elternbrief versenden', 'kind' => 'milestone', 'offset_days' => -14, 'amount' => null, 'notes' => null],
+				],
+			],
 		];
 	}
 
@@ -72,12 +96,10 @@ class EventTemplateService {
 				'capacity' => 30,
 				'fee' => null,
 				'reg_deadline_offset' => -28,
-				'reg_fields' => $this->overnightFields(),
-				'milestones' => [
-					['label' => 'Zuschussantrag einreichen', 'kind' => 'subsidy', 'offset_days' => -90, 'amount' => null, 'notes' => null],
-					['label' => 'Team vollständig besetzen', 'kind' => 'deadline', 'offset_days' => -21, 'amount' => null, 'notes' => null],
-					['label' => 'Elternbrief versenden', 'kind' => 'milestone', 'offset_days' => -14, 'amount' => null, 'notes' => null],
-				],
+				'reg_fields_set' => 'overnight_core',
+				'reg_fields' => [],
+				'milestone_set' => 'freizeit_standard',
+				'milestones' => [],
 			],
 			'ferienfreizeit_youth' => [
 				'label' => 'Ferienfreizeit (Jugendliche)',
@@ -87,12 +109,10 @@ class EventTemplateService {
 				'capacity' => 25,
 				'fee' => null,
 				'reg_deadline_offset' => -28,
-				'reg_fields' => $this->overnightFields(),
-				'milestones' => [
-					['label' => 'Zuschussantrag einreichen', 'kind' => 'subsidy', 'offset_days' => -90, 'amount' => null, 'notes' => null],
-					['label' => 'Team vollständig besetzen', 'kind' => 'deadline', 'offset_days' => -21, 'amount' => null, 'notes' => null],
-					['label' => 'Elternbrief versenden', 'kind' => 'milestone', 'offset_days' => -14, 'amount' => null, 'notes' => null],
-				],
+				'reg_fields_set' => 'overnight_core',
+				'reg_fields' => [],
+				'milestone_set' => 'freizeit_standard',
+				'milestones' => [],
 			],
 			'zeltlager' => [
 				'label' => 'Zeltlager (Wochenende)',
@@ -102,7 +122,11 @@ class EventTemplateService {
 				'capacity' => 60,
 				'fee' => null,
 				'reg_deadline_offset' => -21,
-				'reg_fields' => $this->overnightFields(true),
+				'reg_fields_set' => 'overnight_core',
+				'reg_fields' => [
+					['key' => 'tent_wish', 'label' => 'Zeltwunsch (mit wem?)', 'type' => 'text', 'required' => false],
+				],
+				'milestone_set' => null,
 				'milestones' => [
 					['label' => 'Zuschussantrag einreichen', 'kind' => 'subsidy', 'offset_days' => -60, 'amount' => null, 'notes' => null],
 					['label' => 'Zeltplatz reservieren', 'kind' => 'deadline', 'offset_days' => -42, 'amount' => null, 'notes' => null],
@@ -117,7 +141,9 @@ class EventTemplateService {
 				'capacity' => 20,
 				'fee' => null,
 				'reg_deadline_offset' => -14,
-				'reg_fields' => $this->overnightFields(),
+				'reg_fields_set' => 'overnight_core',
+				'reg_fields' => [],
+				'milestone_set' => null,
 				'milestones' => [
 					['label' => 'Haus buchen', 'kind' => 'deadline', 'offset_days' => -35, 'amount' => null, 'notes' => null],
 					['label' => 'Team vollständig besetzen', 'kind' => 'deadline', 'offset_days' => -10, 'amount' => null, 'notes' => null],
@@ -131,7 +157,9 @@ class EventTemplateService {
 				'capacity' => 15,
 				'fee' => null,
 				'reg_deadline_offset' => -7,
-				'reg_fields' => $this->dayFields(),
+				'reg_fields_set' => 'day_core',
+				'reg_fields' => [],
+				'milestone_set' => null,
 				'milestones' => [
 					['label' => 'Programm finalisieren', 'kind' => 'deadline', 'offset_days' => -7, 'amount' => null, 'notes' => null],
 				],
@@ -144,15 +172,17 @@ class EventTemplateService {
 				'capacity' => null,
 				'fee' => null,
 				'reg_deadline_offset' => null,
+				'reg_fields_set' => null,
 				'reg_fields' => [],
+				'milestone_set' => null,
 				'milestones' => [],
 			],
 		];
 	}
 
 	/** @return array<string,array> stored custom definitions and overrides */
-	private function storedTemplates(): array {
-		$raw = $this->config->get(self::CONFIG_KEY, '{}');
+	private function readStoredDefinitions(string $key, callable $normalizer): array {
+		$raw = $this->config->get($key, '{}');
 		try {
 			$decoded = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
 		} catch (\JsonException) {
@@ -167,7 +197,7 @@ class EventTemplateService {
 				continue;
 			}
 			try {
-				$out[$id] = $this->normalize($id, $definition);
+				$out[$id] = $normalizer($id, $definition);
 			} catch (ApiException) {
 				// Ein defekter Konfigurationseintrag darf die Veranstaltungsliste nicht lahmlegen.
 			}
@@ -175,8 +205,32 @@ class EventTemplateService {
 		return $out;
 	}
 
+	private function writeStoredDefinitions(string $key, array $stored): void {
+		$this->config->set($key, (string)json_encode($stored, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+	}
+
+	private function storedTemplates(): array {
+		return $this->readStoredDefinitions(self::CONFIG_KEY, fn (string $id, array $definition) => $this->normalize($id, $definition, false));
+	}
+
 	private function writeStored(array $stored): void {
-		$this->config->set(self::CONFIG_KEY, (string)json_encode($stored, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+		$this->writeStoredDefinitions(self::CONFIG_KEY, $stored);
+	}
+
+	private function storedRegFieldSets(): array {
+		return $this->readStoredDefinitions(self::FIELD_SETS_KEY, fn (string $id, array $definition) => $this->normalizeRegFieldSet($id, $definition));
+	}
+
+	private function writeStoredRegFieldSets(array $stored): void {
+		$this->writeStoredDefinitions(self::FIELD_SETS_KEY, $stored);
+	}
+
+	private function storedMilestoneSets(): array {
+		return $this->readStoredDefinitions(self::MILESTONE_SETS_KEY, fn (string $id, array $definition) => $this->normalizeMilestoneSet($id, $definition));
+	}
+
+	private function writeStoredMilestoneSets(array $stored): void {
+		$this->writeStoredDefinitions(self::MILESTONE_SETS_KEY, $stored);
 	}
 
 	private static function stringValue(mixed $value, string $error): string {
@@ -207,6 +261,17 @@ class EventTemplateService {
 			throw new ApiException($error, 422);
 		}
 		return number_format((float)$value, 2, '.', '');
+	}
+
+	private static function nullableReference(mixed $value, string $error): ?string {
+		$value = trim(self::stringValue($value, $error));
+		if ($value === '') {
+			return null;
+		}
+		if (!preg_match('/^[a-z0-9_]{1,40}$/', $value)) {
+			throw new ApiException($error, 422);
+		}
+		return $value;
 	}
 
 	private static function decodeList(mixed $value, string $error): array {
@@ -298,8 +363,38 @@ class EventTemplateService {
 		return $out;
 	}
 
+	private static function normalizeSetLabel(mixed $value, string $error): string {
+		$label = trim(self::stringValue($value, $error));
+		if ($label === '' || mb_strlen($label) > 100) {
+			throw new ApiException($error, 422);
+		}
+		return $label;
+	}
+
+	private static function validateSetId(string $id, string $error): void {
+		if (!preg_match('/^[a-z0-9_]{1,40}$/', $id)) {
+			throw new ApiException($error, 422);
+		}
+	}
+
+	public function normalizeRegFieldSet(string $id, array $input): array {
+		self::validateSetId($id, 'Invalid registration field set id');
+		return [
+			'label' => self::normalizeSetLabel($input['label'] ?? '', 'Invalid registration field set label'),
+			'fields' => self::normalizeRegFields($input['fields'] ?? []),
+		];
+	}
+
+	public function normalizeMilestoneSet(string $id, array $input): array {
+		self::validateSetId($id, 'Invalid timeline preset id');
+		return [
+			'label' => self::normalizeSetLabel($input['label'] ?? '', 'Invalid timeline preset label'),
+			'milestones' => self::normalizeMilestones($input['milestones'] ?? []),
+		];
+	}
+
 	/** Validate and normalize a complete template definition. */
-	public function normalize(string $id, array $input): array {
+	public function normalize(string $id, array $input, bool $validateReferences = true): array {
 		if (!preg_match('/^[a-z0-9_]{1,40}$/', $id)) {
 			throw new ApiException('Invalid template id', 422);
 		}
@@ -318,6 +413,14 @@ class EventTemplateService {
 		if (mb_strlen($titleSuggestion) > 200) {
 			throw new ApiException('Invalid template title suggestion', 422);
 		}
+		$regFieldsSet = self::nullableReference($input['reg_fields_set'] ?? null, 'Invalid registration field set');
+		$milestoneSet = self::nullableReference($input['milestone_set'] ?? null, 'Invalid timeline preset');
+		if ($validateReferences && $regFieldsSet !== null && $this->getRegFieldSet($regFieldsSet) === null) {
+			throw new ApiException('Unknown registration field set', 422);
+		}
+		if ($validateReferences && $milestoneSet !== null && $this->getMilestoneSet($milestoneSet) === null) {
+			throw new ApiException('Unknown timeline preset', 422);
+		}
 		return [
 			'label' => $label,
 			'audience' => $audience,
@@ -326,9 +429,40 @@ class EventTemplateService {
 			'capacity' => self::nullableInt($input['capacity'] ?? null, 1, 10000, 'Invalid template capacity'),
 			'fee' => self::nullableMoney($input['fee'] ?? null, 'Invalid template fee'),
 			'reg_deadline_offset' => self::nullableInt($input['reg_deadline_offset'] ?? null, -365, 365, 'Invalid registration deadline offset'),
+			'reg_fields_set' => $regFieldsSet,
 			'reg_fields' => self::normalizeRegFields($input['reg_fields'] ?? []),
+			'milestone_set' => $milestoneSet,
 			'milestones' => self::normalizeMilestones($input['milestones'] ?? []),
 		];
+	}
+
+	private static function mergeRegFields(array $shared, array $additional): array {
+		$merged = [];
+		foreach (array_merge($shared, $additional) as $field) {
+			if (isset($field['key'])) {
+				$merged[(string)$field['key']] = $field;
+			}
+		}
+		return array_values($merged);
+	}
+
+	/** Resolve shared sets into the effective template while retaining the template's own entries. */
+	private function resolveTemplate(array $template): array {
+		$template['own_reg_fields'] = $template['reg_fields'];
+		$template['own_milestones'] = $template['milestones'];
+		if (($template['reg_fields_set'] ?? null) !== null) {
+			$set = $this->getRegFieldSet((string)$template['reg_fields_set']);
+			if ($set !== null) {
+				$template['reg_fields'] = self::mergeRegFields($set['fields'], $template['reg_fields']);
+			}
+		}
+		if (($template['milestone_set'] ?? null) !== null) {
+			$set = $this->getMilestoneSet((string)$template['milestone_set']);
+			if ($set !== null) {
+				$template['milestones'] = array_merge($set['milestones'], $template['milestones']);
+			}
+		}
+		return $template;
 	}
 
 	/** @return array[] serializable template list for the API */
@@ -337,27 +471,22 @@ class EventTemplateService {
 		$stored = $this->storedTemplates();
 		$out = [];
 		foreach ($base as $id => $template) {
-			$effective = $stored[$id] ?? $template;
-			$out[] = [
-				'id' => $id,
-				'label' => $this->l10n?->t($effective['label']) ?? $effective['label'],
-				'audience' => $effective['audience'],
-				'duration_days' => $effective['duration_days'],
-				'title_suggestion' => $effective['title_suggestion'],
-				'capacity' => $effective['capacity'],
-				'fee' => $effective['fee'],
-				'reg_deadline_offset' => $effective['reg_deadline_offset'],
-				'reg_fields' => $effective['reg_fields'],
-				'milestones' => $effective['milestones'],
-				'builtin' => true,
-				'customized' => isset($stored[$id]),
-			];
+			$effective = $this->resolveTemplate($stored[$id] ?? $template);
+			$effective['id'] = $id;
+			$effective['label'] = $this->l10n?->t($effective['label']) ?? $effective['label'];
+			$effective['builtin'] = true;
+			$effective['customized'] = isset($stored[$id]);
+			$out[] = $effective;
 		}
 		foreach ($stored as $id => $template) {
 			if (isset($base[$id])) {
 				continue;
 			}
-			$out[] = ['id' => $id, 'builtin' => false, 'customized' => true] + $template;
+			$effective = $this->resolveTemplate($template);
+			$effective['id'] = $id;
+			$effective['builtin'] = false;
+			$effective['customized'] = true;
+			$out[] = $effective;
 		}
 		return $out;
 	}
@@ -371,15 +500,66 @@ class EventTemplateService {
 		return null;
 	}
 
-	public function suggestId(string $label): string {
+	/** @return array[] serializable shared registration field sets */
+	public function listRegFieldSets(): array {
+		return $this->listSets($this->baseRegFieldSets(), $this->storedRegFieldSets(), 'fields');
+	}
+
+	public function getRegFieldSet(string $id): ?array {
+		foreach ($this->listRegFieldSets() as $set) {
+			if ($set['id'] === $id) {
+				return $set;
+			}
+		}
+		return null;
+	}
+
+	/** @return array[] serializable shared timeline presets */
+	public function listMilestoneSets(): array {
+		return $this->listSets($this->baseMilestoneSets(), $this->storedMilestoneSets(), 'milestones');
+	}
+
+	public function getMilestoneSet(string $id): ?array {
+		foreach ($this->listMilestoneSets() as $set) {
+			if ($set['id'] === $id) {
+				return $set;
+			}
+		}
+		return null;
+	}
+
+	private function listSets(array $base, array $stored, string $itemsKey): array {
+		$out = [];
+		foreach ($base as $id => $set) {
+			$effective = $stored[$id] ?? $set;
+			$out[] = [
+				'id' => $id,
+				'label' => $this->l10n?->t($effective['label']) ?? $effective['label'],
+				$itemsKey => $effective[$itemsKey],
+				'builtin' => true,
+				'customized' => isset($stored[$id]),
+			];
+		}
+		foreach ($stored as $id => $set) {
+			if (isset($base[$id])) {
+				continue;
+			}
+			$out[] = ['id' => $id, 'builtin' => false, 'customized' => true] + $set;
+		}
+		return $out;
+	}
+
+	private static function idBase(string $label, string $fallback): string {
 		$label = strtr(mb_strtolower($label), ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'ß' => 'ss']);
 		$base = (string)preg_replace('/[^a-z0-9]+/', '_', $label);
 		$base = trim($base, '_');
 		if ($base === '') {
-			$base = 'template';
+			$base = $fallback;
 		}
-		$base = substr($base, 0, 34);
-		$existing = array_column($this->list(), 'id');
+		return substr($base, 0, 34);
+	}
+
+	private static function uniqueId(string $base, array $existing): string {
 		$id = $base;
 		$i = 2;
 		while (in_array($id, $existing, true)) {
@@ -387,6 +567,18 @@ class EventTemplateService {
 			$i++;
 		}
 		return $id;
+	}
+
+	public function suggestId(string $label): string {
+		return self::uniqueId(self::idBase($label, 'template'), array_column($this->list(), 'id'));
+	}
+
+	public function suggestRegFieldSetId(string $label): string {
+		return self::uniqueId(self::idBase($label, 'field_set'), array_column($this->listRegFieldSets(), 'id'));
+	}
+
+	public function suggestMilestoneSetId(string $label): string {
+		return self::uniqueId(self::idBase($label, 'milestone_set'), array_column($this->listMilestoneSets(), 'id'));
 	}
 
 	public function save(string $id, array $input): array {
@@ -398,6 +590,28 @@ class EventTemplateService {
 		$stored[$id] = $normalized;
 		$this->writeStored($stored);
 		return $this->get($id);
+	}
+
+	public function saveRegFieldSet(string $id, array $input): array {
+		$normalized = $this->normalizeRegFieldSet($id, $input);
+		$stored = $this->storedRegFieldSets();
+		if (!isset($stored[$id]) && count($stored) >= 100) {
+			throw new ApiException('Too many registration field sets', 422);
+		}
+		$stored[$id] = $normalized;
+		$this->writeStoredRegFieldSets($stored);
+		return $this->getRegFieldSet($id);
+	}
+
+	public function saveMilestoneSet(string $id, array $input): array {
+		$normalized = $this->normalizeMilestoneSet($id, $input);
+		$stored = $this->storedMilestoneSets();
+		if (!isset($stored[$id]) && count($stored) >= 100) {
+			throw new ApiException('Too many timeline presets', 422);
+		}
+		$stored[$id] = $normalized;
+		$this->writeStoredMilestoneSets($stored);
+		return $this->getMilestoneSet($id);
 	}
 
 	public function delete(string $id): void {
@@ -412,6 +626,58 @@ class EventTemplateService {
 			throw new ApiException('Built-in templates cannot be deleted', 422);
 		}
 		throw new ApiException('Unknown template', 422);
+	}
+
+	private function regFieldSetInUse(string $id): bool {
+		foreach ($this->list() as $template) {
+			if (($template['reg_fields_set'] ?? null) === $id) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private function milestoneSetInUse(string $id): bool {
+		foreach ($this->list() as $template) {
+			if (($template['milestone_set'] ?? null) === $id) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public function deleteRegFieldSet(string $id): void {
+		$base = $this->baseRegFieldSets();
+		$stored = $this->storedRegFieldSets();
+		if (isset($stored[$id])) {
+			if (!isset($base[$id]) && $this->regFieldSetInUse($id)) {
+				throw new ApiException('Registration field set is used by templates', 422);
+			}
+			unset($stored[$id]);
+			$this->writeStoredRegFieldSets($stored);
+			return;
+		}
+		if (isset($base[$id])) {
+			throw new ApiException('Built-in registration field sets cannot be deleted', 422);
+		}
+		throw new ApiException('Unknown registration field set', 422);
+	}
+
+	public function deleteMilestoneSet(string $id): void {
+		$base = $this->baseMilestoneSets();
+		$stored = $this->storedMilestoneSets();
+		if (isset($stored[$id])) {
+			if (!isset($base[$id]) && $this->milestoneSetInUse($id)) {
+				throw new ApiException('Timeline preset is used by templates', 422);
+			}
+			unset($stored[$id]);
+			$this->writeStoredMilestoneSets($stored);
+			return;
+		}
+		if (isset($base[$id])) {
+			throw new ApiException('Built-in timeline presets cannot be deleted', 422);
+		}
+		throw new ApiException('Unknown timeline preset', 422);
 	}
 
 	/**

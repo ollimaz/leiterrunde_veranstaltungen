@@ -154,4 +154,94 @@ class EventTemplateServiceTest extends TestCase {
 			'milestones' => [['label' => 'x', 'kind' => 'bogus', 'offset_days' => -1]],
 		]));
 	}
+
+	public function testBuiltInTemplatesUseSharedSets(): void {
+		$svc = $this->svc();
+		$kids = $svc->get('ferienfreizeit_kids');
+		$youth = $svc->get('ferienfreizeit_youth');
+		$this->assertSame('overnight_core', $kids['reg_fields_set']);
+		$this->assertSame('overnight_core', $youth['reg_fields_set']);
+		$this->assertSame('freizeit_standard', $kids['milestone_set']);
+		$this->assertSame('freizeit_standard', $youth['milestone_set']);
+		$this->assertContains('allergies', array_column($kids['reg_fields'], 'key'));
+		$this->assertContains('Zuschussantrag einreichen', array_column($kids['milestones'], 'label'));
+		$this->assertSame([], $kids['own_reg_fields']);
+		$this->assertSame([], $kids['own_milestones']);
+	}
+
+	public function testCustomPresetRoundtripAndCascade(): void {
+		$svc = $this->svc();
+		$svc->saveRegFieldSet('minors_core', [
+			'label' => 'Minderjährige',
+			'fields' => [['key' => 'pickup_person', 'label' => 'Abholung', 'type' => 'text', 'required' => true]],
+		]);
+		$svc->saveMilestoneSet('funding_standard', [
+			'label' => 'Förderung',
+			'milestones' => [['label' => 'Zuschuss beantragen', 'kind' => 'subsidy', 'offset_days' => -60, 'amount' => 200, 'notes' => null]],
+		]);
+		$svc->save('testfreizeit', $this->validTemplate([
+			'reg_fields_set' => 'minors_core',
+			'reg_fields' => [],
+			'milestone_set' => 'funding_standard',
+			'milestones' => [],
+		]));
+		$tpl = $svc->get('testfreizeit');
+		$this->assertSame('minors_core', $tpl['reg_fields_set']);
+		$this->assertContains('pickup_person', array_column($tpl['reg_fields'], 'key'));
+		$this->assertContains('Zuschuss beantragen', array_column($tpl['milestones'], 'label'));
+
+		$svc->saveRegFieldSet('minors_core', [
+			'label' => 'Minderjährige',
+			'fields' => [
+				['key' => 'pickup_person', 'label' => 'Abholung', 'type' => 'text', 'required' => true],
+				['key' => 'allergies', 'label' => 'Allergien', 'type' => 'text', 'required' => false],
+			],
+		]);
+		$this->assertContains('allergies', array_column($svc->get('testfreizeit')['reg_fields'], 'key'));
+	}
+
+	public function testTemplateSpecificFieldOverridesSharedKey(): void {
+		$svc = $this->svc();
+		$svc->saveRegFieldSet('base_fields', [
+			'label' => 'Basis',
+			'fields' => [['key' => 'comments', 'label' => 'Optional', 'type' => 'text', 'required' => false]],
+		]);
+		$svc->save('testfreizeit', $this->validTemplate([
+			'reg_fields_set' => 'base_fields',
+			'reg_fields' => [['key' => 'comments', 'label' => 'Pflicht', 'type' => 'text', 'required' => true]],
+		]));
+		$fields = array_column($svc->get('testfreizeit')['reg_fields'], null, 'key');
+		$this->assertTrue($fields['comments']['required']);
+		$this->assertSame('Pflicht', $fields['comments']['label']);
+	}
+
+	public function testRejectsInvalidPresetReference(): void {
+		$this->expectException(ApiException::class);
+		$this->svc()->save('testfreizeit', $this->validTemplate(['reg_fields_set' => 'does_not_exist']));
+	}
+
+	public function testDeleteUsedPresetIsRejected(): void {
+		$svc = $this->svc();
+		$svc->saveRegFieldSet('used_fields', ['label' => 'Verwendet', 'fields' => []]);
+		$svc->save('testfreizeit', $this->validTemplate(['reg_fields_set' => 'used_fields', 'reg_fields' => []]));
+		$this->expectException(ApiException::class);
+		$svc->deleteRegFieldSet('used_fields');
+	}
+
+	public function testUnusedPresetCanBeDeleted(): void {
+		$svc = $this->svc();
+		$svc->saveMilestoneSet('unused_milestones', ['label' => 'Unbenutzt', 'milestones' => []]);
+		$svc->deleteMilestoneSet('unused_milestones');
+		$this->assertNull($svc->getMilestoneSet('unused_milestones'));
+	}
+
+	public function testBuiltInPresetOverrideAndReset(): void {
+		$svc = $this->svc();
+		$base = $svc->getRegFieldSet('overnight_core');
+		$svc->saveRegFieldSet('overnight_core', ['label' => 'Angepasst', 'fields' => []]);
+		$this->assertTrue($svc->getRegFieldSet('overnight_core')['customized']);
+		$svc->deleteRegFieldSet('overnight_core');
+		$this->assertFalse($svc->getRegFieldSet('overnight_core')['customized']);
+		$this->assertSame($base['label'], $svc->getRegFieldSet('overnight_core')['label']);
+	}
 }

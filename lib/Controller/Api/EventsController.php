@@ -235,6 +235,48 @@ class EventsController extends ApiController {
 	}
 
 	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function templatePresets(): JSONResponse {
+		return $this->wrap(function () {
+			$this->perm->require('events.read');
+			return [
+				'reg_field_sets' => $this->templates->listRegFieldSets(),
+				'milestone_sets' => $this->templates->listMilestoneSets(),
+			];
+		});
+	}
+
+	#[NoAdminRequired]
+	public function regFieldSetCreate(): JSONResponse {
+		return $this->wrap(fn () => $this->presetCreate('reg_fields'));
+	}
+
+	#[NoAdminRequired]
+	public function regFieldSetUpdate(string $id): JSONResponse {
+		return $this->wrap(fn () => $this->presetUpdate('reg_fields', $id));
+	}
+
+	#[NoAdminRequired]
+	public function regFieldSetDelete(string $id): JSONResponse {
+		return $this->wrap(fn () => $this->presetDelete('reg_fields', $id));
+	}
+
+	#[NoAdminRequired]
+	public function milestoneSetCreate(): JSONResponse {
+		return $this->wrap(fn () => $this->presetCreate('milestones'));
+	}
+
+	#[NoAdminRequired]
+	public function milestoneSetUpdate(string $id): JSONResponse {
+		return $this->wrap(fn () => $this->presetUpdate('milestones', $id));
+	}
+
+	#[NoAdminRequired]
+	public function milestoneSetDelete(string $id): JSONResponse {
+		return $this->wrap(fn () => $this->presetDelete('milestones', $id));
+	}
+
+	#[NoAdminRequired]
 	public function templateCreate(): JSONResponse {
 		return $this->wrap(function () {
 			$this->perm->require('events.write');
@@ -480,6 +522,53 @@ class EventsController extends ApiController {
 	#[NoCSRFRequired]
 	public function teamCheck(int $id): JSONResponse {
 		return $this->team($id);
+	}
+
+	private function presetCreate(string $kind): JSONResponse {
+		$this->perm->require('events.write');
+		$params = $this->request->getParams();
+		$rawId = $params['id'] ?? '';
+		$rawLabel = $params['label'] ?? '';
+		if (!is_scalar($rawId) || !is_scalar($rawLabel)) {
+			throw new ApiException('Invalid preset label', 422);
+		}
+		$id = trim((string)$rawId);
+		if ($kind === 'reg_fields') {
+			$id = $id === '' ? $this->templates->suggestRegFieldSetId((string)$rawLabel) : $id;
+			if ($this->templates->getRegFieldSet($id) !== null) {
+				throw new ApiException('Preset already exists', 422);
+			}
+			return new JSONResponse($this->templates->saveRegFieldSet($id, $params), Http::STATUS_CREATED);
+		}
+		$id = $id === '' ? $this->templates->suggestMilestoneSetId((string)$rawLabel) : $id;
+		if ($this->templates->getMilestoneSet($id) !== null) {
+			throw new ApiException('Preset already exists', 422);
+		}
+		return new JSONResponse($this->templates->saveMilestoneSet($id, $params), Http::STATUS_CREATED);
+	}
+
+	private function presetUpdate(string $kind, string $id): array {
+		$this->perm->require('events.write');
+		if ($kind === 'reg_fields') {
+			if ($this->templates->getRegFieldSet($id) === null) {
+				throw new ApiException('Unknown registration field set', 422);
+			}
+			return $this->templates->saveRegFieldSet($id, $this->request->getParams());
+		}
+		if ($this->templates->getMilestoneSet($id) === null) {
+			throw new ApiException('Unknown timeline preset', 422);
+		}
+		return $this->templates->saveMilestoneSet($id, $this->request->getParams());
+	}
+
+	private function presetDelete(string $kind, string $id): array {
+		$this->perm->require('events.write');
+		if ($kind === 'reg_fields') {
+			$this->templates->deleteRegFieldSet($id);
+		} else {
+			$this->templates->deleteMilestoneSet($id);
+		}
+		return ['ok' => true];
 	}
 
 	private function milestoneInput(): array {
