@@ -485,39 +485,43 @@ async function viewTemplates(v, ME, { api }) {
 		};
 		return itemCard({
 			title: set.label,
+			href: editHash + '/' + set.id,
 			trailing: set.customized ? h('span', { class: 'lr-badge info' }, set.builtin ? _t('Customized') : _t('Custom')) : h('span', { class: 'lr-badge missing' }, _t('Built-in')),
 			meta: [
 				kind === 'reg_fields' ? _n('%n field', '%n fields', (set.fields || []).length) : _n('%n timeline entry', '%n timeline entries', (set.milestones || []).length),
 				count ? _n('used by %n template', 'used by %n templates', count) : _t('unused'),
 			].filter(Boolean).join(' · '),
-			actions: [
-				h('button', { class: 'lr-btn secondary', onclick: () => location.hash = editHash + '/' + set.id }, _t('Edit')),
-				(!set.builtin || set.customized) ? h('button', { class: 'lr-btn quiet', onclick: removeSet }, set.builtin ? _t('Reset') : _t('Delete')) : null,
-			].filter(Boolean),
+			actions: [menuButton(_t('Actions'), [
+				{ label: _t('Edit'), onclick: () => location.hash = editHash + '/' + set.id },
+				(!set.builtin || set.customized) ? { label: set.builtin ? _t('Reset') : _t('Delete'), danger: true, onclick: removeSet } : null,
+			])],
 		});
 	}));
 	put(v,
 		lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: _t('Templates'),
 			lede: _t('Templates prefill event settings and create timeline entries for deadlines and subsidies.'),
-			actions: [h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/template-new' }, _t('New template'))] }),
+			actions: [menuButton(_t('Create'), [
+				{ label: _t('New template'), onclick: () => location.hash = '#/template-new' },
+				{ label: _t('New field set'), onclick: () => location.hash = '#/fieldset-new' },
+				{ label: _t('New timeline preset'), onclick: () => location.hash = '#/milestoneset-new' },
+			])] }),
 		h('div', { class: 'lr-cardsgrid' }, ...templates.map(tpl => itemCard({
 			title: tpl.label,
+			href: '#/template/' + tpl.id,
 			trailing: tpl.customized ? h('span', { class: 'lr-badge info' }, tpl.builtin ? _t('Customized') : _t('Custom')) : h('span', { class: 'lr-badge missing' }, _t('Built-in')),
 			meta: templateMeta(tpl),
 			sub: (tpl.milestones || []).length ? h('div', { class: 'lr-small' }, ...(tpl.milestones || []).slice(0, 4).map(m => h('div', {},
 				(MS_KIND_LABELS[m.kind] || m.kind) + ': ' + m.label + ' (' + (m.offset_days > 0 ? '+' : '') + m.offset_days + ' ' + _t('days') + ')'))) : null,
-			actions: [
-				h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/template/' + tpl.id }, _t('Edit')),
-				(!tpl.builtin || tpl.customized) ? h('button', { class: 'lr-btn quiet', onclick: () => remove(tpl) }, tpl.builtin ? _t('Reset') : _t('Delete')) : null,
-			].filter(Boolean),
+			actions: [menuButton(_t('Actions'), [
+				{ label: _t('Edit'), onclick: () => location.hash = '#/template/' + tpl.id },
+				(!tpl.builtin || tpl.customized) ? { label: tpl.builtin ? _t('Reset') : _t('Delete'), danger: true, onclick: () => remove(tpl) } : null,
+			])],
 		}))),
 		h('h3', { class: 'lr-subhead' }, _t('Shared registration field sets')),
 		h('p', { class: 'lr-small lr-muted' }, _t('Field sets can be shared by multiple templates. Template-specific fields are added after the shared fields; duplicate keys override the shared field.')),
-		h('div', { class: 'lr-form-actions' }, h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/fieldset-new' }, _t('New field set'))),
 		presetCards('reg_fields', presets.reg_field_sets || [], '#/fieldset-new', '#/fieldset'),
 		h('h3', { class: 'lr-subhead' }, _t('Shared timeline presets')),
 		h('p', { class: 'lr-small lr-muted' }, _t('Timeline presets can be shared by multiple templates. Template-specific entries are added after the preset entries.')),
-		h('div', { class: 'lr-form-actions' }, h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/milestoneset-new' }, _t('New timeline preset'))),
 		presetCards('milestones', presets.milestone_sets || [], '#/milestoneset-new', '#/milestoneset'));
 }
 
