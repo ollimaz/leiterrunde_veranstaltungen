@@ -44,6 +44,7 @@ class EventsController extends ApiController {
 		private EventMapper $mapper,
 		private EventTeamMapper $teamMapper,
 		private \OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper $regMapper,
+		private \OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper $presaleAccessMapper,
 		private EventCostMapper $costMapper,
 		private EventMilestoneMapper $milestoneMapper,
 		private PersonMapper $personMapper,
@@ -89,12 +90,15 @@ class EventsController extends ApiController {
 		?string $reg_fields = null,
 		?string $event_type = null,
 		?string $audience = null,
+		?bool $presale_enabled = null,
+		?string $presale_until = null,
+		?int $verification_valid_days = null,
 	): JSONResponse {
-		return $this->wrap(function () use ($title, $start_date, $template, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $event_type, $audience) {
+		return $this->wrap(function () use ($title, $start_date, $template, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days) {
 			$this->perm->require('events.write');
 			$e = new Event();
 			$provided = array_filter(
-				compact('title', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields'),
+				compact('title', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'presale_enabled', 'presale_until', 'verification_valid_days'),
 				static fn ($v) => $v !== null
 			);
 			if ($template !== null && $template !== '') {
@@ -140,13 +144,16 @@ class EventsController extends ApiController {
 		?string $status = null,
 		?string $event_type = null,
 		?string $audience = null,
+		?bool $presale_enabled = null,
+		?string $presale_until = null,
+		?int $verification_valid_days = null,
 	): JSONResponse {
-		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience) {
+		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days) {
 			$this->perm->require('events.write');
 			$e = $this->mapper->find($id);
 			$before = $e->jsonSerialize();
 			$params = $this->request->getParams();
-			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience');
+			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days');
 			foreach (array_keys($data) as $k) {
 				if (!array_key_exists($k, $params)) {
 					unset($data[$k]);
@@ -179,6 +186,7 @@ class EventsController extends ApiController {
 			$this->perm->require('events.write');
 			$event = $this->mapper->find($id);
 			$this->milestoneMapper->deleteForEvent($id);
+			$this->presaleAccessMapper->deleteForEvent($id);
 			$this->mapper->delete($event);
 			$this->audit->diff('event', $id, null, ['_action' => 'deleted']);
 			return ['ok' => true];
@@ -582,7 +590,7 @@ class EventsController extends ApiController {
 			}
 			$e->setTitle(trim($data['title']));
 		}
-		foreach (['start_date' => 'setStartDate', 'end_date' => 'setEndDate', 'reg_deadline' => 'setRegDeadline'] as $k => $setter) {
+		foreach (['start_date' => 'setStartDate', 'end_date' => 'setEndDate', 'reg_deadline' => 'setRegDeadline', 'presale_until' => 'setPresaleUntil'] as $k => $setter) {
 			if (array_key_exists($k, $data)) {
 				$v = $data[$k];
 				if ($v !== null && $v !== '') {
@@ -626,6 +634,23 @@ class EventsController extends ApiController {
 				throw new ApiException('Invalid audience', 422);
 			}
 			$e->setAudience($v);
+		}
+		if (array_key_exists('presale_enabled', $data)) {
+			$v = filter_var($data['presale_enabled'], FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE);
+			if ($v === null) {
+				throw new ApiException('Invalid pre-sale flag', 422);
+			}
+			$e->setPresaleEnabled($v);
+		}
+		if (array_key_exists('verification_valid_days', $data) && $data['verification_valid_days'] !== null) {
+			$days = (int)$data['verification_valid_days'];
+			if ($days < 1 || $days > 3650) {
+				throw new ApiException('Invalid verification validity', 422);
+			}
+			$e->setVerificationValidDays($days);
+		}
+		if ($e->getPresaleEnabled() && ($e->getPresaleUntil() === null || $e->getPresaleUntil() === '')) {
+			throw new ApiException('Pre-sale end date required', 422);
 		}
 		if (!$partial) {
 			if ($e->getStartDate() === '') {

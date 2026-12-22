@@ -16,26 +16,46 @@ use OCA\LeiterrundeVeranstaltungen\Db\Child;
 use OCA\LeiterrundeVeranstaltungen\Db\ChildMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Guardian;
 use OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper;
+use OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
+use OCP\Mail\IMailer;
+use Psr\Log\LoggerInterface;
 
 /**
  * Familien-Datenbank: Sorgeberechtigte + Kinder, datensparsamer Lookup
- * (Name+Geburtsdatum → maskierte Kontaktdaten + signiertes Token) und
+ * (Name+Geburtsdatum → E-Mail-Code-Challenge + signiertes Token) und
  * Aufbewahrung/Löschung (Einwilligung oder feste Frist).
  */
 class FamilyService {
 	public const LOOKUP_TOKEN_TTL = 7200;
+	public const LOOKUP_CHALLENGE_TTL = 1800;
 	public const MERGE_TOKEN_TTL = 14 * 86400;
 	public const PENDING_LINK_DAYS = 30;
 	public const ANONYMIZED_NAME = '(gelöscht)';
+
+	private const GUARDIAN_FIELD_LENGTHS = [
+		'name' => 255,
+		'email' => 320,
+		'phone' => 100,
+		'mobile' => 100,
+		'street' => 255,
+		'house_number' => 30,
+		'zip' => 20,
+		'city' => 255,
+		'emergency_name' => 255,
+		'emergency_phone' => 100,
+	];
 
 	public function __construct(
 		private GuardianMapper $guardianMapper,
 		private ChildMapper $childMapper,
 		private RegistrationMapper $regMapper,
+		private PresaleAccessMapper $presaleAccessMapper,
 		private ModuleConfigService $moduleConfig,
 		private SettingsService $settings,
 		private AuditService $audit,
+		private IMailer $mailer,
+		private LoggerInterface $logger,
 	) {
 	}
 
@@ -85,6 +105,53 @@ class FamilyService {
 		return $this->verifyToken($token, 'lrlookup.v1', 3, $now);
 	}
 
+	public function issueLookupChallenge(int $childId, int $guardianId, string $code, ?int $now = null): string {
+		$now ??= time();
+		$codeHash = $this->lookupCodeHash($code);
+		$body = ($now + self::LOOKUP_CHALLENGE_TTL) . '|' . $childId . '|' . $guardianId . '|' . $codeHash;
+		return str_replace('|', '.', $body) . '.' . $this->mac('lrlookupchallenge.v1', $body);
+	}
+
+	/** @return ?array{child_id: int, guardian_id: int} */
+	public function verifyLookupChallenge(string $token, string $code, ?int $now = null): ?array {
+		$now ??= time();
+		if (strlen($token) > 512 || strlen($code) > 64) {
+			return null;
+		}
+		$parts = explode('.', trim($token));
+		if (count($parts) !== 5) {
+			return null;
+		}
+		[$expires, $childId, $guardianId, $codeHash, $sig] = $parts;
+		if (!ctype_digit($expires) || !ctype_digit($childId) || !ctype_digit($guardianId) || !preg_match('/^[0-9a-f]{64}$/', $codeHash)) {
+			return null;
+		}
+		$body = $expires . '|' . $childId . '|' . $guardianId . '|' . $codeHash;
+		if (!hash_equals($this->mac('lrlookupchallenge.v1', $body), $sig) || (int)$expires < $now) {
+			return null;
+		}
+		if (!hash_equals($codeHash, $this->lookupCodeHash($code))) {
+			return null;
+		}
+		$ids = ['child_id' => (int)$childId, 'guardian_id' => (int)$guardianId];
+		$this->audit->diff('child', $ids['child_id'], null, ['_action' => 'lookup_verified']);
+		return $ids;
+	}
+
+	public function newLookupCode(): string {
+		$alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+		$out = '';
+		for ($i = 0; $i < 8; $i++) {
+			$out .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+		}
+		return $out;
+	}
+
+	private function lookupCodeHash(string $code): string {
+		$normalized = strtoupper((string)preg_replace('/[^A-Za-z0-9]/', '', $code));
+		return $this->mac('lrlookupcode.v1', $normalized);
+	}
+
 	public function issueMergeToken(int $childId, int $provisionalGid, int $existingGid, ?int $now = null): string {
 		$now ??= time();
 		$body = ($now + self::MERGE_TOKEN_TTL) . '|' . $childId . '|' . $provisionalGid . '|' . $existingGid;
@@ -102,6 +169,9 @@ class FamilyService {
 
 	private function verifyToken(string $token, string $context, int $numNumericParts, ?int $now): ?array {
 		$now ??= time();
+		if (strlen($token) > 512) {
+			return null;
+		}
 		$parts = explode('.', trim($token));
 		if (count($parts) !== $numNumericParts + 1) {
 			return null;
@@ -129,14 +199,14 @@ class FamilyService {
 	/**
 	 * Datensparsamer Lookup: nur bestätigte Kinder von Familien mit
 	 * Speicher-Einwilligung; Antwort enthält ausschließlich maskierte Daten.
-	 * @return array{found: string|bool, masked_email?: ?string, masked_phone?: ?string, lookup_token?: string, expires_at?: int}
+	 * @return array{found: string|bool, masked_email?: ?string, masked_phone?: ?string, challenge_token?: string, expires_at?: int}
 	 */
 	public function lookup(string $firstName, string $lastName, string $birthdate): array {
 		$firstName = trim($firstName);
 		$lastName = trim($lastName);
 		$birthdate = trim($birthdate);
-		if ($firstName === '' || $lastName === ''
-			|| \DateTimeImmutable::createFromFormat('!Y-m-d', $birthdate) === false) {
+		if ($firstName === '' || $lastName === '' || mb_strlen($firstName) > 255 || mb_strlen($lastName) > 255
+			|| !self::isValidDate($birthdate)) {
 			throw new ApiException('invalid lookup input', 422);
 		}
 		$matches = $this->childMapper->findByLookup(self::normalizeName($firstName, $lastName), $birthdate);
@@ -162,14 +232,47 @@ class FamilyService {
 			return ['found' => 'ambiguous'];
 		}
 		[$child, $guardian] = reset($hits);
+		$email = $guardian->getEmail();
+		if ($email === null || $email === '') {
+			return ['found' => false];
+		}
+		$now = time();
+		$code = $this->newLookupCode();
+		$challengeToken = $this->issueLookupChallenge($child->getId(), $guardian->getId(), $code, $now);
+		$this->sendLookupChallenge($guardian, $child, $code);
 		$this->audit->diff('child', $child->getId(), null, ['_action' => 'lookup_hit']);
 		return [
 			'found' => true,
 			'masked_email' => self::maskEmail($guardian->getEmail()),
 			'masked_phone' => self::maskPhone($guardian->getMobile() ?? $guardian->getPhone()),
-			'lookup_token' => $this->issueLookupToken($child->getId(), $guardian->getId()),
-			'expires_at' => time() + self::LOOKUP_TOKEN_TTL,
+			'challenge_token' => $challengeToken,
+			'expires_at' => $now + self::LOOKUP_CHALLENGE_TTL,
 		];
+	}
+
+	private function sendLookupChallenge(Guardian $guardian, Child $child, string $code): void {
+		$email = $guardian->getEmail();
+		if ($email === null || $email === '') {
+			throw new ApiException('verification email unavailable', 422);
+		}
+		try {
+			$msg = $this->mailer->createMessage();
+			$msg->setTo([$email => $guardian->getName()]);
+			$msg->setSubject('[Leiterrunde] Bestätigungscode für die Anmeldung');
+			$msg->setPlainBody(
+				"Hallo " . $guardian->getName() . ",\n\n"
+				. "für die Anmeldung von " . $child->getFirstName() . " wurde ein Bestätigungscode angefordert.\n\n"
+				. "Code: " . $code . "\n\n"
+				. "Der Code ist 30 Minuten gültig. Falls Sie diese Anmeldung nicht angefordert haben, können Sie diese E-Mail ignorieren.\n"
+			);
+			$failed = $this->mailer->send($msg);
+			if ($failed !== []) {
+				throw new \RuntimeException('recipient rejected');
+			}
+		} catch (\Throwable $e) {
+			$this->logger->warning('Leiterrunde Veranstaltungen: lookup verification mail failed: ' . $e->getMessage());
+			throw new ApiException('verification email could not be sent', 503);
+		}
 	}
 
 	/**
@@ -262,11 +365,30 @@ class FamilyService {
 		return ['verified' => true, 'guardian_id' => $into->getId(), 'child_id' => $child->getId()];
 	}
 
+	private static function isValidDate(string $date): bool {
+		if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+			return false;
+		}
+		$dt = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+		return $dt !== false && $dt->format('Y-m-d') === $date;
+	}
+
+	private static function boundedString(mixed $value, string $field, int $maxLength): string {
+		if (!is_string($value) && !is_numeric($value)) {
+			throw new ApiException('invalid ' . $field, 422);
+		}
+		$value = trim((string)$value);
+		if (mb_strlen($value) > $maxLength) {
+			throw new ApiException($field . ' too long', 422);
+		}
+		return $value;
+	}
+
 	private function applyGuardianData(Guardian $g, array $d, int $now): void {
 		$before = $g->jsonSerialize();
-		foreach (['name', 'email', 'phone', 'mobile', 'street', 'house_number', 'zip', 'city', 'emergency_name', 'emergency_phone'] as $k) {
+		foreach (self::GUARDIAN_FIELD_LENGTHS as $k => $maxLength) {
 			if (array_key_exists($k, $d) && $d[$k] !== null) {
-				$v = mb_substr(trim((string)$d[$k]), 0, 320);
+				$v = self::boundedString($d[$k], 'guardian.' . $k, $maxLength);
 				// Leere Felder ueberspringen: ein Formular-Feld, das der/die
 				// Sorgeberechtigte leer laesst, darf Bestandsdaten nicht loeschen.
 				if ($v === '') {
@@ -296,10 +418,11 @@ class FamilyService {
 	}
 
 	private function createChild(array $d, Guardian $g, ?string $eventEnd, int $now): Child {
-		$first = mb_substr(trim((string)($d['first_name'] ?? '')), 0, 255);
-		$last = mb_substr(trim((string)($d['last_name'] ?? '')), 0, 255);
-		$birthdate = trim((string)($d['birthdate'] ?? ''));
-		if ($first === '' || $last === '' || \DateTimeImmutable::createFromFormat('!Y-m-d', $birthdate) === false) {
+		$first = self::boundedString($d['first_name'] ?? '', 'child.first_name', 255);
+		$last = self::boundedString($d['last_name'] ?? '', 'child.last_name', 255);
+		$birthdate = self::boundedString($d['birthdate'] ?? '', 'child.birthdate', 10);
+		$nameNorm = self::normalizeName($first, $last);
+		if ($first === '' || $last === '' || !self::isValidDate($birthdate) || mb_strlen($nameNorm) > 255) {
 			throw new ApiException('child first_name, last_name and birthdate (Y-m-d) required', 422);
 		}
 		$c = new Child();
@@ -307,7 +430,7 @@ class FamilyService {
 		$c->setFirstName($first);
 		$c->setLastName($last);
 		$c->setBirthdate($birthdate);
-		$c->setNameNorm(self::normalizeName($first, $last));
+		$c->setNameNorm($nameNorm);
 		$c->setLinkState(Child::LINK_CONFIRMED);
 		$c->setPurgeAfter($this->computeChildPurge($g->getConsent(), $eventEnd, $now));
 		$c->setCreatedAt($now);
@@ -360,6 +483,7 @@ class FamilyService {
 			foreach ($this->regMapper->findForChild($child->getId()) as $reg) {
 				$this->anonymizeRegistration($reg);
 			}
+			$this->presaleAccessMapper->deleteForChild($child->getId());
 			$this->childMapper->delete($child);
 			$this->audit->diff('child', $child->getId(), null, ['_action' => 'purged']);
 			$purgedChildren++;

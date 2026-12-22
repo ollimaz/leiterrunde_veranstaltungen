@@ -36,6 +36,12 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setEventType(string $v)
  * @method ?string getAudience()
  * @method void setAudience(?string $v)
+ * @method bool getPresaleEnabled()
+ * @method void setPresaleEnabled(bool $v)
+ * @method ?string getPresaleUntil()
+ * @method void setPresaleUntil(?string $v)
+ * @method int getVerificationValidDays()
+ * @method void setVerificationValidDays(int $v)
  * @method ?string getRemoteId()
  * @method void setRemoteId(?string $v)
  * @method ?int getLastPushedAt()
@@ -62,6 +68,9 @@ class Event extends BaseEntity {
 	protected string $status = 'draft';
 	protected string $eventType = 'custom';
 	protected ?string $audience = null;
+	protected bool $presaleEnabled = false;
+	protected ?string $presaleUntil = null;
+	protected int $verificationValidDays = 30;
 	protected ?string $remoteId = null;
 	protected ?int $lastPushedAt = null;
 	protected ?string $lastSyncStatus = null;
@@ -74,5 +83,7 @@ class Event extends BaseEntity {
 			$this->addType($p, 'integer');
 		}
 		$this->addType('syncPending', 'boolean');
+		$this->addType('presaleEnabled', 'boolean');
+		$this->addType('verificationValidDays', 'integer');
 	}
 }

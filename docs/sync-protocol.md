@@ -37,18 +37,52 @@ Antworten:
 
 ```json
 {"ok": true, "found": true, "masked_email": "m***@g***.de", "masked_phone": "***89",
- "lookup_token": "<exp>.<child_id>.<guardian_id>.<hmac>", "expires_at": 1714507200}
+ "challenge_token": "<exp>.<child_id>.<guardian_id>.<code_hmac>.<hmac>", "expires_at": 1714507200}
 
 {"ok": true, "found": false}
 {"ok": true, "found": "ambiguous"}
 ```
 
-- `found: true` → Formular zeigt „Wir kennen diese Familie evtl. schon
-  (m***@g***.de). Ist das Ihr Kind?" und sendet den `lookup_token` bei der
-  Registrierung mit. Token-TTL: 2 h, an Kind+Guardian gebunden, stateless HMAC.
+- `found: true` → Nextcloud sendet einen 8-stelligen Bestätigungscode an die
+  **gespeicherte** Guardian-E-Mail-Adresse. Das Formular zeigt nur die maskierte
+  Adresse („Wir haben einen Code an m***@g***.de gesendet") und fragt den Code ab.
+  Der `challenge_token` ist 30 min gültig, stateless signiert und enthält nur den
+  HMAC des Codes, nicht den Code selbst.
+- Das reine Wissen von Name+Geburtsdatum reicht nicht mehr für eine Verknüpfung:
+  Erst die Code-Bestätigung erzeugt ein `lookup_token` (siehe `family_verify`).
 - `found: "ambiguous"` → gleicher Name+Geburtstag in mehreren Familien;
   Formular bittet um Kontaktaufnahme statt zu raten.
-- Lookups werden serverseitig gedrosselt und Treffer audit-protokolliert.
+- Lookups werden serverseitig gedrosselt und Treffer audit-protokolliert. Das
+  Plugin muss den öffentlichen Lookup-Schritt zusätzlich pro Endnutzer-IP
+  rate-limiten, damit die Funktion nicht als Spam-Orakel missbraucht wird.
+
+## Aktion `family_verify`
+
+```json
+{
+	"action": "family_verify",
+	"verify": {
+		"challenge_token": "<aus family_lookup>",
+		"code": "ABCD2345",
+		"event_id": "<remote event id; optional>"
+	}
+}
+```
+
+Antwort:
+
+```json
+{"ok": true, "verified": true,
+ "lookup_token": "<exp>.<child_id>.<guardian_id>.<hmac>", "expires_at": 1714507200,
+ "presale_access": true, "presale_expires_at": 1714507200}
+```
+
+- Bei falschem/abgelaufenem Code: `403 invalid or expired verification code`.
+- Das `lookup_token` ist 2 h gültig, an Kind+Guardian gebunden und wird bei der
+  Registrierung mitgesendet.
+- `presale_access`/`presale_expires_at` erscheinen nur, wenn `event_id`
+  mitgesendet wurde. Vor erfolgreicher Code-Bestätigung gibt das Protokoll
+  bewusst nicht preis, ob das Kind Pre-Access hat.
 
 ## Aktion `registration` (erweitert)
 
@@ -83,11 +117,18 @@ müssen gemeinsam kommen.
   (`family_retention_months`, Standard 24, ab letzter Nutzung).
   Ohne Consent: Aufbewahrung bis Veranstaltungsende + `family_grace_days`
   (Standard 90), dann Anonymisierung.
-- Mit gültigem `lookup_token` wird die Registrierung an das bestehende
+- Mit gültigem, per E-Mail-Code erzeugtem `lookup_token` wird die Registrierung an das bestehende
   Kind/den Guardian gehängt; übermittelte Guardian-Felder aktualisieren den
   Bestand (audit-protokolliert). Ungültiges/abgelaufenes Token → `422`.
 - Familienzuordnung nur beim Anlegen der Registrierung; Re-Syncs ändern sie
   nicht.
+- Serverseitige Eingabegrenzen: Remote-IDs maximal 100 Zeichen,
+  `name`/Guardian-Name/Straße/Ort/Notfallname maximal 255, E-Mail maximal 320,
+  Telefonnummern maximal 100, `house_number` maximal 30, `zip` maximal 20,
+  `payment_ref` maximal 200 Zeichen. `data` muss ein JSON-Objekt sein und
+  darf serialisiert höchstens 16 KiB umfassen. Bei neuen Registrierungen ist
+  ein nicht-leeres `name`-Feld Pflicht. Verletzungen liefern `422` statt
+  Datenbankfehlern oder still abgeschnittener Stammdaten.
 
 Antwort:
 
@@ -113,6 +154,134 @@ Guardian eigenständig bestehen (Admin-Merge später möglich).
 Überführt Kind + Registrierungen vom provisorischen in den bestehenden
 Guardian und löscht den provisorischen Datensatz.
 
+## Vorverkauf / Pre-Access (Design-Entscheidungen)
+
+Der Vorverkauf ist je Veranstaltung konfigurierbar (`presale_enabled`,
+`presale_until`, `verification_valid_days`). Die zentralen
+Sicherheitsentscheidungen sind:
+
+- **Nextcloud ist authoritative für den Registrierungsstatus.** Das öffentliche
+  Formular kann eine wartende Anmeldung nicht durch ein mitgesendetes
+  `status: active` selbst freischalten. Nur eine gültige, nicht abgelaufene
+  Pre-Access-Verifizierung oder das Ende des Vorverkaufs macht sie `active`.
+- **Verifizierung je Teilnehmer/in, nicht pauschal pro Familie.** Ein
+  Pre-Access-Datensatz verweist auf genau ein gespeichertes Kind
+  (`event_id` + `child_id`). Geschwister oder andere Kinder desselben
+  Sorgeberechtigten erhalten dadurch keinen impliziten Zugriff.
+- **Keine Namensraterei als ausreichende Verifizierung.** Frühere Alternativen
+  wie reiner Abgleich von eingegebenem Namen/Geburtsdatum wurden verworfen:
+  Diese Daten sind oft bekannt oder erratbar. Pre-Access wirkt nur, wenn die
+  Registrierung über den bestehenden `lookup_token`-Flow an denselben
+  Kind-Datensatz gebunden wird (oder ein interner Berechtigter die Anmeldung
+  verifiziert bzw. manuell freischaltet). Ein globaler „verifiziert“-Schalter
+  an der Familie wurde ebenfalls verworfen, weil er weder je Teilnehmer/in noch
+  je Veranstaltung trennbar wäre.
+- **E-Mail-Besitznachweis vor Familienbindung.** `family_lookup` gibt kein
+  `lookup_token` mehr direkt aus. Nextcloud erzeugt einen zufälligen
+  8-Zeichen-Code (31-Zeichen-Alphabet ohne Mehrdeutigkeiten, ca. 40 Bit),
+  sendet ihn an die gespeicherte Guardian-Adresse und stellt nur einen
+  signierten `challenge_token` mit HMAC des Codes aus. Der Klartext-Code wird
+  weder in der Antwort noch in Nextcloud persistent gespeichert. Erst
+  `family_verify` tauscht Code+Challenge innerhalb von 30 Minuten gegen das
+  2-stündige `lookup_token`. Abgelehnt wurde eine selbst gewählte oder im
+  Formular eingegebene E-Mail-Adresse, weil sie keinen Bezug zum gespeicherten
+  Datensatz nachweist.
+- **Fehler- und Missbrauchsverhalten.** Lookup und Code-Verifikation benutzen
+  generische Fehler und Brute-Force-Schutz. Da der Nextcloud-Endpunkt nur den
+  WordPress-Server als Netzwerkpeer sieht, ist ein zusätzliches Endnutzer-IP-
+  Rate-Limit im Plugin Teil des Designs. Schlägt der E-Mail-Versand fehl, wird
+  kein nutzbarer Lookup-Zustand ausgegeben (`503`).
+- **Ablauf und Widerruf.** Jede Verifizierung speichert `expires_at`; der
+  Standard ergibt sich aus `verification_valid_days` der Veranstaltung.
+  Widerruf ist als Status `revoked` auditierbar. `expires_at` bleibt bei
+  späteren Konfigurationsänderungen unverändert, weil sie die Dauer zum
+  Vergabezeitpunkt beschreibt.
+- **Berechtigung.** Die neue Capability `presale.verify` ist in der bestehenden
+  Rollenmatrix konfigurierbar (Standard: Vorstand und Leiterrunde-Admin).
+  Detaillisten mit Kindernamen erfordern diese Capability; normale
+  `events.read`-Nutzer sehen höchstens den konfigurierten Vorverkaufsstatus,
+  keine Pre-Access-Identitäten. Das manuelle Freischalten einer wartenden
+  (`pending`)-Anmeldung erfordert serverseitig ebenfalls `presale.verify`.
+  Derselbe Check gilt für jede Aktivierung aus einem nicht-aktiven Status,
+  damit ein Umweg über Stornieren/Reaktivieren die Verifikationsberechtigung
+  nicht umgeht. UI-Hinweise sind dabei nur eine Ergonomie-Schicht, nicht die
+  Zugriffskontrolle.
+- **Datenminimierung und Löschung.** Pre-Access speichert keine Kopie von
+  Namen, Adresse oder Kontaktdaten, sondern nur die interne Verknüpfung,
+  Ablaufzeit und vergebende Nextcloud-Benutzerkennung. Nur bestätigte Kinder
+  aus Familien mit Speicher-Einwilligung sind verifizierbar, weil Pre-Access
+  sonst eine zukünftige Wiedererkennung ohne Einwilligung erzeugen würde. Bei
+  DSGVO-Löschung oder fälliger Family-Purge werden zugehörige Pre-Access-Zeilen
+  ebenfalls entfernt.
+- **Zahlungen erst nach Bestätigung.** `pending` Anmeldungen erzeugen keine
+  Zahlungsverpflichtung. Beim automatischen oder manuellen Übergang nach
+  `active` wird die bisherige Obligation-Logik ausgeführt. Rückwirkend
+  gemeldete Zahlungsstände bleiben erhalten.
+- **Nachträgliche Verifizierung und Widerruf.** Vergibt ein Berechtigter
+  Pre-Access für ein Kind, werden vorhandene `pending`-Anmeldungen desselben
+  Kindes zur selben Veranstaltung sofort aktiviert. Ein Widerruf ist nicht
+  retroaktiv: Bereits bestätigte Anmeldungen bleiben bestehen und müssen bei
+  Bedarf als Anmeldung storniert werden; der Widerruf verhindert nur weitere
+  Verwendung des Pre-Access. Ebenso bleibt eine während gültigem Pre-Access
+  bestätigte Anmeldung aktiv, wenn die Verifizierung später zeitlich abläuft.
+
+### Verifikations-Erweiterung für Pre-Access
+
+`family_verify` kann optional die Remote-Event-ID enthalten. Erst nach der
+E-Mail-Code-Bestätigung enthält die Antwort zusätzlich:
+
+```json
+{"presale_access": true, "presale_expires_at": 1714507200}
+```
+
+Damit erfährt das Formular erst nach nachgewiesener Kontrolle der gespeicherten
+Guardian-E-Mail-Adresse, ob genau diese Teilnehmerin für diese Veranstaltung
+early access hat. Ohne Treffer oder ohne gültige Verifizierung wird nichts über
+Pre-Access-Einträge preisgegeben.
+
+### Registrierungsantwort im Vorverkauf
+
+Die `registration`-Antwort enthält zusätzlich `status` und `presale_access`:
+
+```json
+{"ok": true, "registration_id": 88, "status": "pending", "presale_access": false,
+ "payment_ref": null}
+```
+
+- `active` = sofort bestätigt (normaler Verkauf, Vorverkauf mit gültigem
+  Pre-Access oder manuell/automatisch freigegeben)
+- `pending` = angenommen, aber noch nicht bestätigt; wird nach Ablauf von
+  `presale_until` automatisch aktiviert
+
+Das Formular muss für `pending` keine Zahlungsaufforderung oder
+verbindliche Platzbestätigung darstellen/versenden, sondern eine
+Eingangsbestätigung mit späterer Freigabe.
+
+## Aktion `registration_status`
+
+Read-only Statusabfrage für vom Plugin gespeicherte Registrierungen, z.B. für
+ein WordPress-Cronjob, das ausstehende Anmeldungen nach dem Vorverkaufsende
+beobachtet:
+
+```json
+{
+	"action": "registration_status",
+	"registration": {"id": "wp-12345", "event_id": "<remote event id>"}
+}
+```
+
+Antwort:
+
+```json
+{"ok": true, "registration_id": 88, "status": "active", "payment_state": "open",
+ "payment_ref": "EVT3-REGwp-12345", "presale_access": false}
+```
+
+Die Aktion verändert nichts. Sie liefert bewusst keine Namen, E-Mails oder
+Formularantworten, sondern nur die für den Plugin-seitigen Lebenszyklus
+notwendigen Statusdaten. `payment_ref` ist die von Nextcloud vergebene
+Zahlungsreferenz, falls bereits eine Zahlungsverpflichtung existiert.
+
 ## Bestehende Aktionen (unverändert)
 
 `payment` und `cancel` wie bisher; `registration`-Pflichtfelder und Semantik
@@ -122,9 +291,25 @@ nur eine Registrierung (`child_id`/`guardian_id` = `null`).
 ## Event-Push (NC → Website)
 
 Beim Publish wird zusätzlich `event_type` (Template-Id, z.B.
-`ferienfreizeit_kids`, `zeltlager`, `monatsaktion`) und `audience`
-(`kids` | `youth` | `both` | `null`) mitgesendet. Das Formular kann damit
-Altersbereich und Feldset anpassen.
+`ferienfreizeit_kids`, `zeltlager`, `monatsaktion`), `audience`
+(`kids` | `youth` | `both` | `null`) und ein `presale`-Block mitgesendet:
+
+```json
+{
+	"event_type": "zeltlager",
+	"audience": "kids",
+	"presale": {
+		"enabled": true,
+		"until": "2027-01-01",
+		"verification_valid_days": 30
+	}
+}
+```
+
+`presale.until` ist einschließlich des genannten Tages aktiv. Das Formular kann
+damit Hinweise zum Vorverkauf und zur späteren Freigabe anzeigen; die
+statusrechtliche Entscheidung trifft ausschließlich Nextcloud. Das Feldset kann
+aus `event_type` und `audience` abgeleitet werden.
 
 ## Aufbewahrung & Löschung (Server-seitig)
 
@@ -136,14 +321,18 @@ Altersbereich und Feldset anpassen.
 - Admin-Löschung einer Familie: `DELETE /apps/leiterrunde_veranstaltungen/api/families/{id}`
   (Capability `families.write`).
 
+Eine vollständige Implementierungsvorgabe inklusive E-Mail-Strategie liegt in
+[wordpress-plugin-prompt.md](wordpress-plugin-prompt.md).
+
 ## Sicherheitsnotizen für die Plugin-Seite
 
 - Lookup-Antworten niemals cachen oder mit mehr Daten beantworten als geliefert.
-- `lookup_token`/`merge_token` sind Single-Purpose-Credentials: nicht loggen,
-  nicht in URLs dauerhaft einbetten (Merge-Link in E-Mail ist die Ausnahme,
-  mit 14-d-TTL).
-- Bei `found: true` die Bestätigungs-Mail an die **gespeicherte** Adresse
-  schicken — schlägt ein Angreifer mit geratenem Name+Geburtsdatum zu, geht
-  nichts an ihn.
-- Zusätzliches Rate-Limit im Plugin auf den Lookup-Formular-Schritt legen
-  (z.B. 5 Versuche/IP/10 min).
+- `challenge_token`/`lookup_token`/`merge_token` sind Single-Purpose-Credentials:
+  nicht loggen, nicht in URLs dauerhaft einbetten (Merge-Link in E-Mail ist die
+  Ausnahme, mit 14-d-TTL). Den Bestätigungscode ebenfalls nicht loggen.
+- Den Bestätigungscode sendet ausschließlich Nextcloud an die **gespeicherte**
+  Adresse. WordPress kennt diese Adresse nicht und kann sie nicht durch eine
+  Angreifer-eigene Adresse ersetzen.
+- Zusätzliches Rate-Limit im Plugin auf Lookup- und Code-Schritt legen
+  (z.B. 5 Lookup-Versuche und 10 Code-Versuche/IP/10 min). Da alle Sync-Aufrufe
+  vom WordPress-Server kommen, ist dieser Plugin-seitige Schutz wichtig.

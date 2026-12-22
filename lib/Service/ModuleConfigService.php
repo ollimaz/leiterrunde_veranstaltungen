@@ -10,10 +10,12 @@ declare(strict_types=1);
 namespace OCA\LeiterrundeVeranstaltungen\Service;
 
 use OCA\LeiterrundeVeranstaltungen\AppInfo\Application;
+use OCA\Leiterrunde\Exception\ApiException;
 use OCP\IAppConfig;
+use OCP\IConfig;
 
 class ModuleConfigService {
-	public function __construct(private IAppConfig $appConfig) {
+	public function __construct(private IAppConfig $appConfig, private IConfig $systemConfig) {
 	}
 
 	public function get(string $key, string $default = ''): string {
@@ -23,6 +25,20 @@ class ModuleConfigService {
 
 	public function set(string $key, string $value): void {
 		$this->appConfig->setValueString(Application::APP_ID, $key, $value);
+	}
+
+	public function setRemoteUrl(string $value): void {
+		$value = trim($value);
+		if ($value !== '') {
+			$isHttp = str_starts_with($value, 'http://');
+			if (!str_starts_with($value, 'https://') && !($isHttp && $this->systemConfig->getSystemValueBool('debug'))) {
+				throw new ApiException('Remote URL must start with https://', 422);
+			}
+			if (filter_var($value, FILTER_VALIDATE_URL) === false) {
+				throw new ApiException('Invalid remote URL', 422);
+			}
+		}
+		$this->set('remote_url', $value);
 	}
 
 	public function all(): array {

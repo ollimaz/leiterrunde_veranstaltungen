@@ -11,7 +11,9 @@ namespace OCA\LeiterrundeVeranstaltungen\Controller\Api;
 
 use OCA\Leiterrunde\Controller\Api\ApiController;
 use OCA\Leiterrunde\AppInfo\Application;
+use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
+use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Module\IObligationProvider;
 use OCA\Leiterrunde\Module\ModuleRegistry;
@@ -29,6 +31,8 @@ class RegistrationsController extends ApiController {
 		LoggerInterface $logger,
 		private PermissionService $perm,
 		private RegistrationMapper $mapper,
+		private EventMapper $eventMapper,
+		private RegistrationApprovalService $approval,
 		private AuditService $audit,
 		private ModuleRegistry $modules,
 	) {
@@ -53,10 +57,18 @@ class RegistrationsController extends ApiController {
 			$r = $this->mapper->find($id);
 			$before = $r->jsonSerialize();
 			if ($status !== null) {
-				if (!in_array($status, ['active', 'cancelled'], true)) {
+				if (!in_array($status, ['active', 'cancelled', 'pending'], true)) {
 					throw new ApiException('Invalid status', 422);
 				}
-				$r->setStatus($status);
+				if ($status === 'active') {
+					$event = $this->eventMapper->find($r->getEventId());
+					if ($r->getStatus() !== 'active') {
+						$this->perm->require('presale.verify');
+					}
+					$r = $this->approval->activate($r, $event);
+				} else {
+					$r->setStatus($status);
+				}
 			}
 			if ($payment_state !== null) {
 				if (!in_array($payment_state, ['open', 'paid', 'waived'], true)) {

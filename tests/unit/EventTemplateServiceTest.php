@@ -27,7 +27,7 @@ class EventTemplateServiceTest extends TestCase {
 				$this->values[$app . '/' . $key] = $value;
 			}
 		};
-		return new EventTemplateService(new ModuleConfigService($appConfig));
+		return new EventTemplateService(new ModuleConfigService($appConfig, $this->createStub(\OCP\IConfig::class)));
 	}
 
 	private function validTemplate(array $override = []): array {

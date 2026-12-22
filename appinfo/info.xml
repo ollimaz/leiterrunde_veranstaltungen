@@ -17,6 +17,7 @@ Event planning and registration management:
 • Events with team roles, team check and linked staff
 • Budget calculation and cost tracking per event
 • Registrations for participants
+• Configurable verified pre-sale access with pending registrations
 • Appointment sync (Termine) to the public website with retry via background job
 • Publish workflow with secret-key settings
 • Backfill of payment obligations to the Finances module
@@ -31,10 +32,11 @@ Requires the Leiterrunde app for persons, roles and permissions.]]></description
 	<repository>https://github.com/ollimaz/leiterrunde_veranstaltungen</repository>
 	<dependencies>
 		<nextcloud min-version="29" max-version="36"/>
-		<app min-version="0.0.12">leiterrunde</app>
+		<app min-version="0.0.13">leiterrunde</app>
 	</dependencies>
 	<background-jobs>
 		<job>OCA\LeiterrundeVeranstaltungen\BackgroundJob\SyncRetryJob</job>
+		<job>OCA\LeiterrundeVeranstaltungen\BackgroundJob\ApprovePendingRegistrationsJob</job>
 		<job>OCA\LeiterrundeVeranstaltungen\BackgroundJob\PurgeFamilyDataJob</job>
 	</background-jobs>
 	<repair-steps>

@@ -16,6 +16,7 @@ use OCA\Leiterrunde\Service\AuditService;
 use OCA\Leiterrunde\Service\PermissionService;
 use OCA\LeiterrundeVeranstaltungen\Db\ChildMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper;
+use OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\FamilyService;
 use OCP\AppFramework\Http;
@@ -33,6 +34,7 @@ class FamiliesController extends ApiController {
 		private GuardianMapper $guardianMapper,
 		private ChildMapper $childMapper,
 		private RegistrationMapper $regMapper,
+		private PresaleAccessMapper $presaleAccessMapper,
 		private AuditService $audit,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
@@ -119,6 +121,7 @@ class FamiliesController extends ApiController {
 				foreach ($this->regMapper->findForChild($c->getId()) as $r) {
 					$this->anonymize($r);
 				}
+				$this->presaleAccessMapper->deleteForChild($c->getId());
 				$this->childMapper->delete($c);
 				$this->audit->diff('child', $c->getId(), null, ['_action' => 'deleted']);
 			}

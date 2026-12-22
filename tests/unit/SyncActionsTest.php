@@ -13,6 +13,8 @@ use OCA\Leiterrunde\Exception\ApiException;
 use OCA\LeiterrundeVeranstaltungen\Db\Child;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCA\LeiterrundeVeranstaltungen\Db\Guardian;
+use OCA\LeiterrundeVeranstaltungen\Db\PresaleAccess;
+use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
 use OCA\LeiterrundeVeranstaltungen\Service\Sync\RegistrationSyncService;
 use PHPUnit\Framework\TestCase;
 
@@ -21,19 +23,32 @@ class SyncActionsTest extends TestCase {
 		$deps += [
 			'eventMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class),
 			'regMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class),
+			'accessMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class),
 			'modules' => $this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class),
 			'families' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class),
 		];
+		$deps += [
+			'approval' => new RegistrationApprovalService(
+				$deps['regMapper'], $deps['eventMapper'], $deps['accessMapper'], $deps['modules'],
+				$this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
+				$this->createStub(\Psr\Log\LoggerInterface::class),
+			),
+		];
 		return new RegistrationSyncService(
-			$deps['eventMapper'], $deps['regMapper'], $deps['modules'], $deps['families'],
+			$deps['eventMapper'], $deps['regMapper'], $deps['modules'], $deps['families'], $deps['approval'],
 		);
 	}
 
-	private function event(): Event {
+	private function event(bool $presale = false): Event {
 		$e = new Event();
 		$e->setId(3);
 		$e->setTitle('Zeltlager');
 		$e->setStartDate('2027-07-01');
+		if ($presale) {
+			$e->setPresaleEnabled(true);
+			$e->setPresaleUntil(date('Y-m-d', time() + 86400));
+			$e->setVerificationValidDays(30);
+		}
 		return $e;
 	}
 
@@ -121,6 +136,206 @@ class SyncActionsTest extends TestCase {
 		]);
 		$this->assertSame(88, $r['registration_id']);
 		$this->assertSame(7, $r['child_id']);
+	}
+
+
+	public function testFamilyVerifyReportsPresaleAccessForTokenChild(): void {
+		$access = new PresaleAccess();
+		$access->setEventId(3);
+		$access->setChildId(7);
+		$access->setExpiresAt(time() + 3600);
+
+		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam->method('verifyLookupChallenge')->with('challenge-token', 'ABCD2345')->willReturn(['child_id' => 7, 'guardian_id' => 2]);
+		$fam->method('issueLookupToken')->with(7, 2)->willReturn('lookup-token');
+		$em = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
+		$em->method('findByRemoteId')->with('evt3')->willReturn($this->event(true));
+		$am = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class);
+		$am->method('findActive')->willReturn($access);
+		$svc = $this->service(['families' => $fam, 'eventMapper' => $em, 'accessMapper' => $am]);
+
+		$r = $svc->handleV2([
+			'action' => 'family_verify',
+			'verify' => ['challenge_token' => 'challenge-token', 'code' => 'ABCD2345', 'event_id' => 'evt3'],
+		]);
+		$this->assertTrue($r['verified']);
+		$this->assertSame('lookup-token', $r['lookup_token']);
+		$this->assertTrue($r['presale_access']);
+		$this->assertSame($access->getExpiresAt(), $r['presale_expires_at']);
+	}
+
+	public function testFamilyVerifyRejectsBadCode(): void {
+		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam->method('verifyLookupChallenge')->willReturn(null);
+		$em = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
+		$em->expects($this->never())->method('findByRemoteId');
+		$svc = $this->service(['families' => $fam, 'eventMapper' => $em]);
+		$this->expectException(ApiException::class);
+		$svc->handleV2([
+			'action' => 'family_verify',
+			'verify' => ['challenge_token' => 'challenge-token', 'code' => 'bad'],
+		]);
+	}
+
+	public function testNewRegistrationDuringPresaleWithoutAccessBecomesPending(): void {
+		$child = new Child();
+		$child->setId(7);
+		$guardian = new Guardian();
+		$guardian->setId(2);
+
+		$event = $this->event(true);
+		$event->setFee('10.00');
+		$em = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
+		$em->method('findByRemoteId')->willReturn($event);
+		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
+		$rm->method('findByRemote')->willReturn(null);
+		$rm->method('insert')->willReturnCallback(function ($r) { $r->setId(88); return $r; });
+		$am = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class);
+		$am->method('findActive')->willReturn(null);
+		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam->method('resolveFamily')->willReturn(['child' => $child, 'guardian' => $guardian, 'email_match' => false, 'merge_token' => null]);
+		$modules = $this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class);
+		$modules->expects($this->never())->method('provider');
+		$svc = $this->service(['eventMapper' => $em, 'regMapper' => $rm, 'accessMapper' => $am, 'families' => $fam, 'modules' => $modules]);
+
+		$r = $svc->handleV2([
+			'action' => 'registration',
+			'registration' => ['id' => 'wp-1', 'event_id' => 'evt3', 'status' => 'active', 'name' => 'Emma M.'],
+		]);
+		$this->assertSame('pending', $r['status']);
+		$this->assertFalse($r['presale_access']);
+	}
+
+	public function testNewRegistrationDuringPresaleWithAccessBecomesActive(): void {
+		$child = new Child();
+		$child->setId(7);
+		$guardian = new Guardian();
+		$guardian->setId(2);
+		$access = new PresaleAccess();
+		$access->setEventId(3);
+		$access->setChildId(7);
+		$access->setExpiresAt(time() + 3600);
+
+		$em = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
+		$em->method('findByRemoteId')->willReturn($this->event(true));
+		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
+		$rm->method('findByRemote')->willReturn(null);
+		$rm->method('insert')->willReturnCallback(function ($r) { $r->setId(88); return $r; });
+		$am = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class);
+		$am->method('findActive')->willReturn($access);
+		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam->method('resolveFamily')->willReturn(['child' => $child, 'guardian' => $guardian, 'email_match' => false, 'merge_token' => null]);
+		$svc = $this->service(['eventMapper' => $em, 'regMapper' => $rm, 'accessMapper' => $am, 'families' => $fam]);
+
+		$r = $svc->handleV2([
+			'action' => 'registration',
+			'registration' => ['id' => 'wp-1', 'event_id' => 'evt3', 'status' => 'active', 'name' => 'Emma M.'],
+		]);
+		$this->assertSame('active', $r['status']);
+		$this->assertTrue($r['presale_access']);
+	}
+
+	public function testRemoteActiveStatusCannotApprovePendingDuringPresale(): void {
+		$existing = new \OCA\LeiterrundeVeranstaltungen\Db\Registration();
+		$existing->setId(88);
+		$existing->setChildId(7);
+		$existing->setStatus('pending');
+
+		$em = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
+		$em->method('findByRemoteId')->willReturn($this->event(true));
+		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
+		$rm->method('findByRemote')->willReturn($existing);
+		$rm->method('update')->willReturnCallback(fn ($r) => $r);
+		$am = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class);
+		$am->method('findActive')->willReturn(null);
+		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam->expects($this->never())->method('resolveFamily');
+		$svc = $this->service(['eventMapper' => $em, 'regMapper' => $rm, 'accessMapper' => $am, 'families' => $fam]);
+
+		$r = $svc->handleV2([
+			'action' => 'registration',
+			'registration' => ['id' => 'wp-1', 'event_id' => 'evt3', 'status' => 'active'],
+		]);
+		$this->assertSame('pending', $r['status']);
+	}
+
+
+	public function testRegistrationStatusActionReturnsCurrentState(): void {
+		$existing = new \OCA\LeiterrundeVeranstaltungen\Db\Registration();
+		$existing->setId(88);
+		$existing->setStatus('pending');
+		$existing->setPaymentState('open');
+		$existing->setChildId(7);
+
+		$em = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
+		$em->method('findByRemoteId')->willReturn($this->event(true));
+		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
+		$rm->method('findByRemote')->with(3, 'wp-1')->willReturn($existing);
+		$rm->expects($this->never())->method('update');
+		$svc = $this->service(['eventMapper' => $em, 'regMapper' => $rm]);
+		$r = $svc->handleV2([
+			'action' => 'registration_status',
+			'registration' => ['id' => 'wp-1', 'event_id' => 'evt3'],
+		]);
+		$this->assertSame(88, $r['registration_id']);
+		$this->assertSame('pending', $r['status']);
+		$this->assertSame('open', $r['payment_state']);
+		$this->assertArrayHasKey('payment_ref', $r);
+		$this->assertFalse($r['presale_access']);
+	}
+
+	public function testRemotePendingStatusIsRejected(): void {
+		$em = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
+		$em->method('findByRemoteId')->willReturn($this->event(true));
+		$svc = $this->service(['eventMapper' => $em]);
+		$this->expectException(ApiException::class);
+		$svc->handleV2([
+			'action' => 'registration',
+			'registration' => ['id' => 'wp-1', 'event_id' => 'evt3', 'status' => 'pending'],
+		]);
+	}
+
+	public function testRegistrationRejectsOverlongRemoteId(): void {
+		$this->expectException(ApiException::class);
+		$this->service()->handleV2([
+			'action' => 'registration',
+			'registration' => ['id' => str_repeat('x', 101), 'event_id' => 'evt3', 'name' => 'Emma M.'],
+		]);
+	}
+
+	public function testNewRegistrationRequiresName(): void {
+		$em = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
+		$em->method('findByRemoteId')->willReturn($this->event());
+		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
+		$rm->method('findByRemote')->willReturn(null);
+		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam->expects($this->never())->method('resolveFamily');
+		$svc = $this->service(['eventMapper' => $em, 'regMapper' => $rm, 'families' => $fam]);
+
+		$this->expectException(ApiException::class);
+		$svc->handleV2([
+			'action' => 'registration',
+			'registration' => ['id' => 'wp-1', 'event_id' => 'evt3'],
+		]);
+	}
+
+	public function testRegistrationRejectsOversizedData(): void {
+		$existing = new \OCA\LeiterrundeVeranstaltungen\Db\Registration();
+		$existing->setId(88);
+		$em = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
+		$em->method('findByRemoteId')->willReturn($this->event());
+		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
+		$rm->method('findByRemote')->willReturn($existing);
+		$svc = $this->service(['eventMapper' => $em, 'regMapper' => $rm]);
+
+		$this->expectException(ApiException::class);
+		$svc->handleV2([
+			'action' => 'registration',
+			'registration' => [
+				'id' => 'wp-1', 'event_id' => 'evt3',
+				'data' => ['answer' => str_repeat('x', 16384)],
+			],
+		]);
 	}
 
 	public function testUnknownAction(): void {

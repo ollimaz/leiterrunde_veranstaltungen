@@ -36,6 +36,33 @@ class ChildMapper extends QBMapper {
 		return $this->findEntities($qb);
 	}
 
+	/** @return Child[] */
+	public function findAll(int $limit = 1000): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->orderBy('last_name', 'ASC')
+			->addOrderBy('first_name', 'ASC')
+			->setMaxResults($limit);
+		return $this->findEntities($qb);
+	}
+
+	/** @return Child[] confirmed, consenting children eligible for pre-sale verification */
+	public function findPresaleCandidates(int $now, int $limit = 1000): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('c.*')->from($this->getTableName(), 'c')
+			->innerJoin('c', 'lr_guardians', 'g', 'c.guardian_id = g.id')
+			->where($qb->expr()->eq('c.link_state', $qb->createNamedParameter(Child::LINK_CONFIRMED)))
+			->andWhere($qb->expr()->eq('g.consent', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->isNull('c.purge_after'),
+				$qb->expr()->gt('c.purge_after', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
+			))
+			->orderBy('c.last_name', 'ASC')
+			->addOrderBy('c.first_name', 'ASC')
+			->setMaxResults($limit);
+		return $this->findEntities($qb);
+	}
+
 	/** @return Child[] lookup matches on normalized name + exact birthdate */
 	public function findByLookup(string $nameNorm, string $birthdate): array {
 		$qb = $this->db->getQueryBuilder();

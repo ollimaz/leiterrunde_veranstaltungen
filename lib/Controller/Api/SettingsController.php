@@ -50,7 +50,7 @@ class SettingsController extends ApiController {
 			foreach ($this->request->getParams() as $k => $v) {
 				if (str_starts_with((string)$k, "_")) { continue; }
 				if ($k === 'remote_url') {
-					$this->config->set('remote_url', (string)$v);
+					$this->config->setRemoteUrl((string)$v);
 				} elseif ($k === 'default_reg_fields') {
 					$this->coreSettings->validateRegFields((string)$v);
 					$this->config->set('default_reg_fields', (string)$v);

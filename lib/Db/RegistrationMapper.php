@@ -60,6 +60,25 @@ class RegistrationMapper extends QBMapper {
 		return $this->findEntities($qb);
 	}
 
+	/**
+	 * Pending registrations whose event no longer has an active pre-sale.
+	 * @return Registration[]
+	 */
+	public function findPendingDue(string $currentDate, int $limit = 200): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('r.*')->from($this->getTableName(), 'r')
+			->innerJoin('r', 'lr_events', 'e', 'r.event_id = e.id')
+			->where($qb->expr()->eq('r.status', $qb->createNamedParameter('pending')))
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->eq('e.presale_enabled', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)),
+				$qb->expr()->isNull('e.presale_until'),
+				$qb->expr()->lt('e.presale_until', $qb->createNamedParameter($currentDate))
+			))
+			->orderBy('r.id', 'ASC')
+			->setMaxResults($limit);
+		return $this->findEntities($qb);
+	}
+
 	public function findByRemote(int $eventId, string $remoteRegId): ?Registration {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')->from($this->getTableName())

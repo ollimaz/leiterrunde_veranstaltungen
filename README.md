@@ -13,6 +13,8 @@ website.
 - **Templates & timeline** — configurable event templates prefill event settings and materialize deadline/subsidy milestones on a per-event timeline; reusable registration-field sets and timeline presets can be shared by multiple templates
 - **Team & costs** — team assignment with role checks (`team-check`) and cost tracking per event
 - **Registrations** — inbound registration sync from the public website, verified by the core app's HMAC-signed sync endpoint
+- **Verified pre-sale** — configurable per-event early access for verified children; other registrations remain pending and are approved automatically after the pre-sale ends
+- **Family database** — consent-based child/guardian linkage with e-mail-code verification, retention limits and purge/anonymization jobs
 - **Outbound sync** — published events are pushed to the website (`POST <remote_url>/wp-json/leiterrunde-anmeldung/v1/event`, signed JSON payload); failed pushes are retried by `SyncRetryJob` (15 min)
 - **Payment obligations** — registrations create/cancel obligations via the finances module (`IObligationProvider`) when it is active
 - **Dashboard widget** — upcoming events on the Nextcloud dashboard
@@ -40,15 +42,17 @@ core app (session + `requesttoken`, or HTTP Basic + `OCS-APIRequest: true`).
 
 | Verb | Paths |
 |---|---|
-| GET | `/events`, `/events/team-roles`, `/events/templates`, `/template-presets`, `/events/{id}`, `/events/{id}/calculation`, `/events/{id}/team-check`, `/events/{id}/team`, `/events/{id}/costs`, `/events/{id}/milestones`, `/registrations`, `/settings` |
-| POST | `/events`, `/templates`, `/template-presets/reg-fields`, `/template-presets/milestones`, `/events/{id}/publish`, `/events/{id}/team`, `/events/{id}/costs`, `/events/{id}/milestones`, `/backfill-obligations` |
+| GET | `/events`, `/events/team-roles`, `/events/templates`, `/template-presets`, `/events/{id}`, `/events/{id}/calculation`, `/events/{id}/team-check`, `/events/{id}/team`, `/events/{id}/costs`, `/events/{id}/milestones`, `/events/{id}/presale-access`, `/events/{id}/presale-candidates`, `/registrations`, `/families`, `/families/{id}`, `/settings` |
+| POST | `/events`, `/templates`, `/template-presets/reg-fields`, `/template-presets/milestones`, `/events/{id}/publish`, `/events/{id}/presale-access`, `/events/{id}/team`, `/events/{id}/costs`, `/events/{id}/milestones`, `/backfill-obligations`, `/settings/secret/regenerate` |
 | PUT | `/events/{id}`, `/templates/{id}`, `/template-presets/reg-fields/{id}`, `/template-presets/milestones/{id}`, `/events/{id}/milestones/{milestone_id}`, `/registrations/{id}`, `/settings` |
-| DELETE | `/events/{id}`, `/templates/{id}`, `/template-presets/reg-fields/{id}`, `/template-presets/milestones/{id}`, `/events/{id}/costs/{cost_id}`, `/events/{id}/team/{member_id}`, `/events/{id}/milestones/{milestone_id}` |
+| DELETE | `/events/{id}`, `/events/{id}/presale-access/{access_id}`, `/templates/{id}`, `/template-presets/reg-fields/{id}`, `/template-presets/milestones/{id}`, `/events/{id}/costs/{cost_id}`, `/events/{id}/team/{member_id}`, `/events/{id}/milestones/{milestone_id}`, `/families/{id}`, `/registrations/{id}` |
 
 The inbound sync endpoint itself lives in the core app:
 `POST /apps/leiterrunde/api/sync` — see the
-[core README](https://github.com/ollimaz/leiterrunde#sync-protocol) for the
-payload and signature format.
+[sync protocol documentation](docs/sync-protocol.md) for the payload,
+pre-sale, family-verification and signature formats. The WordPress plugin
+implementation specification is in
+[docs/wordpress-plugin-prompt.md](docs/wordpress-plugin-prompt.md).
 
 ## Localization
 

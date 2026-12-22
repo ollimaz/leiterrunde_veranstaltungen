@@ -54,6 +54,11 @@ class EventSyncService {
 			'reg_fields' => json_decode((string)($event->getRegFields() ?? '[]'), true) ?: [],
 			'event_type' => $event->getEventType(),
 			'audience' => $event->getAudience(),
+			'presale' => [
+				'enabled' => $event->getPresaleEnabled(),
+				'until' => $event->getPresaleUntil(),
+				'verification_valid_days' => $event->getVerificationValidDays(),
+			],
 		];
 		$rawJson = (string)json_encode($payload, JSON_UNESCAPED_SLASHES);
 		try {
@@ -67,7 +72,6 @@ class EventSyncService {
 				$event->setStatus('published');
 				$event->setLastPushedAt(time());
 				$event->setLastSyncStatus('ok');
-			$event->setLastPushedAt(time());
 				$event->setSyncPending(false);
 				$event->setUpdatedAt(time());
 				$this->eventMapper->update($event);

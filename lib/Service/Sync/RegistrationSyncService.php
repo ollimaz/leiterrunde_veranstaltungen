@@ -16,17 +16,50 @@ use OCA\LeiterrundeVeranstaltungen\Db\Registration;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\FamilyService;
+use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
 
 use OCA\Leiterrunde\Exception\ApiException;
 
 
 class RegistrationSyncService implements ISyncHandlerV2 {
+	private const MAX_DATA_BYTES = 16384;
+
 	public function __construct(
 		private EventMapper $eventMapper,
 		private RegistrationMapper $regMapper,
 		private ModuleRegistry $modules,
 		private FamilyService $families,
+		private RegistrationApprovalService $approval,
 	) {
+	}
+
+	private static function boundedString(mixed $value, string $field, int $maxLength): string {
+		if (!is_string($value) && !is_numeric($value)) {
+			throw new ApiException('invalid ' . $field, 422);
+		}
+		$value = trim((string)$value);
+		if (mb_strlen($value) > $maxLength) {
+			throw new ApiException($field . ' too long', 422);
+		}
+		return $value;
+	}
+
+	private static function nullableBoundedString(mixed $value, string $field, int $maxLength): ?string {
+		return $value === null ? null : self::boundedString($value, $field, $maxLength);
+	}
+
+	private static function encodeRegistrationData(mixed $value): ?string {
+		if ($value === null) {
+			return null;
+		}
+		if (!is_string($value) && !is_array($value)) {
+			throw new ApiException('invalid registration.data', 422);
+		}
+		$encoded = is_string($value) ? $value : json_encode($value);
+		if (!is_string($encoded) || strlen($encoded) > self::MAX_DATA_BYTES || !is_array(json_decode($encoded, true))) {
+			throw new ApiException('invalid registration.data', 422);
+		}
+		return $encoded;
 	}
 
 	/**
@@ -46,8 +79,10 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		$action = $payload['action'] ?? null;
 		return match ($action) {
 			'family_lookup' => $this->handleLookup($payload),
+			'family_verify' => $this->handleFamilyVerify($payload),
 			'guardian_verify' => $this->handleVerify($payload),
 			'registration', 'payment', 'cancel' => $this->handleRegistrationActions($action, $payload),
+			'registration_status' => $this->handleRegistrationStatus($payload),
 			default => throw new ApiException('unknown action', 400),
 		};
 	}
@@ -62,6 +97,37 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 			(string)($lookup['last_name'] ?? ''),
 			(string)($lookup['birthdate'] ?? ''),
 		);
+	}
+
+	private function handleFamilyVerify(array $payload): array {
+		$verify = $payload['verify'] ?? null;
+		if (!is_array($verify)) {
+			throw new ApiException('Invalid sync payload', 400);
+		}
+		$ids = $this->families->verifyLookupChallenge(
+			(string)($verify['challenge_token'] ?? ''),
+			(string)($verify['code'] ?? ''),
+		);
+		if ($ids === null) {
+			throw new ApiException('invalid or expired verification code', 403);
+		}
+		$now = time();
+		$result = [
+			'verified' => true,
+			'lookup_token' => $this->families->issueLookupToken($ids['child_id'], $ids['guardian_id'], $now),
+			'expires_at' => $now + FamilyService::LOOKUP_TOKEN_TTL,
+		];
+		$remoteEventId = self::boundedString($verify['event_id'] ?? '', 'event_id', 100);
+		if ($remoteEventId !== '') {
+			$event = $this->eventMapper->findByRemoteId($remoteEventId);
+			if ($event === null) {
+				throw new ApiException('unknown event', 404);
+			}
+			$access = $this->approval->validAccess($event, $ids['child_id']);
+			$result['presale_access'] = $access !== null;
+			$result['presale_expires_at'] = $access?->getExpiresAt();
+		}
+		return $result;
 	}
 
 	private function handleVerify(array $payload): array {
@@ -89,7 +155,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		if (!is_array($reg)) {
 			throw new ApiException('Invalid sync payload', 400);
 		}
-		$remoteRegId = isset($reg['id']) ? trim((string)$reg['id']) : '';
+		$remoteRegId = isset($reg['id']) ? self::boundedString($reg['id'], 'registration.id', 100) : '';
 		if ($remoteRegId === '') {
 			throw new ApiException('missing registration id', 400);
 		}
@@ -99,7 +165,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		if (isset($reg['payment_state']) && !in_array($reg['payment_state'], ['open', 'paid', 'waived'], true)) {
 			throw new ApiException('invalid payment_state', 400);
 		}
-		$event = isset($reg['event_id']) ? $this->eventMapper->findByRemoteId((string)$reg['event_id']) : null;
+		$event = isset($reg['event_id']) ? $this->eventMapper->findByRemoteId(self::boundedString($reg['event_id'], 'event_id', 100)) : null;
 		if ($event === null) {
 			throw new ApiException('unknown event', 404);
 		}
@@ -116,6 +182,9 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 	private function upsertRegistration($event, ?Registration $r, array $reg, ?string $remoteRegId): array {
 		$family = ['child' => null, 'guardian' => null, 'email_match' => false, 'merge_token' => null];
 		$isNew = $r === null;
+		if ($isNew && (!isset($reg['name']) || self::boundedString($reg['name'], 'registration.name', 255) === '')) {
+			throw new ApiException('missing registration name', 422);
+		}
 		if ($isNew) {
 			// Familienzuordnung nur beim Anlegen — Re-Syncs dürfen keine
 			// Duplikate erzeugen oder bestehende Verknüpfungen ändern.
@@ -125,26 +194,29 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 			$r->setRemoteRegId($remoteRegId);
 			$r->setCreatedAt(time());
 		}
-		if (isset($reg['name'])) $r->setName((string)$reg['name']);
-		if (array_key_exists('email', $reg)) $r->setEmail($reg['email']);
-		if (array_key_exists('phone', $reg)) $r->setPhone($reg['phone']);
-		if (array_key_exists('data', $reg)) $r->setData(is_string($reg['data']) ? $reg['data'] : json_encode($reg['data']));
-		if (isset($reg['status'])) $r->setStatus((string)$reg['status']);
+		if (isset($reg['name'])) $r->setName(self::boundedString($reg['name'], 'registration.name', 255));
+		if (array_key_exists('email', $reg)) $r->setEmail(self::nullableBoundedString($reg['email'], 'registration.email', 320));
+		if (array_key_exists('phone', $reg)) $r->setPhone(self::nullableBoundedString($reg['phone'], 'registration.phone', 100));
+		if (array_key_exists('data', $reg)) $r->setData(self::encodeRegistrationData($reg['data']));
 		if (isset($reg['payment_state'])) $r->setPaymentState((string)$reg['payment_state']);
-		if (isset($reg['payment_ref'])) $r->setPaymentRef((string)$reg['payment_ref']);
+		if (isset($reg['payment_ref'])) $r->setPaymentRef(self::boundedString($reg['payment_ref'], 'registration.payment_ref', 200));
 		if (isset($reg['updated_at'])) $r->setRemoteUpdatedAt(self::parseTimestamp($reg['updated_at']));
 		if ($isNew && $family['child'] !== null) {
 			$r->setChildId($family['child']->getId());
 			$r->setGuardianId($family['guardian']->getId());
 		}
+		$this->approval->applySyncStatus($r, $event, isset($reg['status']) ? (string)$reg['status'] : null, $isNew);
 		$r->setUpdatedAt(time());
 		$r = $r->getId() === null ? $this->regMapper->insert($r) : $this->regMapper->update($r);
 
 		if ($r->getStatus() === 'active' && $event->getFee() !== null && (float)$event->getFee() > 0) {
-			$this->ensureObligation($event, $r);
+			$this->approval->ensureObligation($event, $r);
 		}
 		return [
 			'registration_id' => $r->getId(),
+			'status' => $r->getStatus(),
+			'presale_access' => $this->approval->hasAccess($event, $r->getChildId()),
+			'payment_ref' => $r->getPaymentRef(),
 			'child_id' => $r->getChildId(),
 			'guardian_id' => $r->getGuardianId(),
 			'email_match' => $family['email_match'],
@@ -152,28 +224,31 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		];
 	}
 
-	private function ensureObligation($event, Registration $r): void {
-		$provider = $this->modules->provider(IObligationProvider::class);
-		if ($provider === null) {
-			// Finanzen-Modul nicht aktiv: keine Zahlungsverpflichtung
-			return;
+
+	private function handleRegistrationStatus(array $payload): array {
+		$reg = $payload['registration'] ?? null;
+		if (!is_array($reg)) {
+			throw new ApiException('Invalid sync payload', 400);
 		}
-		$ref = $r->getPaymentRef();
-		if ($ref === null || $ref === '') {
-			$ref = 'EVT' . $event->getId() . '-REG' . $r->getRemoteRegId();
-			$r->setPaymentRef($ref);
-			$this->regMapper->update($r);
+		$remoteRegId = isset($reg['id']) ? self::boundedString($reg['id'], 'registration.id', 100) : '';
+		if ($remoteRegId === '') {
+			throw new ApiException('missing registration id', 400);
 		}
-		$oblId = $provider->ensure(
-			$ref, $r->getName(), 'Teilnahmebeitrag: ' . $event->getTitle(),
-			number_format((float)$event->getFee(), 2, '.', ''),
-			$event->getRegDeadline() ?? $event->getStartDate(),
-			$r->getId(), null
-		);
-		if ($r->getObligationId() !== $oblId) {
-			$r->setObligationId($oblId);
-			$this->regMapper->update($r);
+		$event = isset($reg['event_id']) ? $this->eventMapper->findByRemoteId(self::boundedString($reg['event_id'], 'event_id', 100)) : null;
+		if ($event === null) {
+			throw new ApiException('unknown event', 404);
 		}
+		$r = $this->regMapper->findByRemote($event->getId(), $remoteRegId);
+		if ($r === null) {
+			throw new ApiException('unknown registration', 404);
+		}
+		return [
+			'registration_id' => $r->getId(),
+			'status' => $r->getStatus(),
+			'payment_state' => $r->getPaymentState(),
+			'payment_ref' => $r->getPaymentRef(),
+			'presale_access' => $this->approval->hasAccess($event, $r->getChildId()),
+		];
 	}
 
 	private function handlePayment($event, ?Registration $r, array $reg): int {

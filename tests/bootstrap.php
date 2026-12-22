@@ -15,6 +15,8 @@ if (!interface_exists(\OCP\IAppConfig::class)) {
 	eval('namespace OCP\EventDispatcher; class Event {} interface IEventDispatcher { public function dispatchTyped(object $event): void; }');
 	eval('namespace OCP; interface IUser { public function getUID(): string; }');
 	eval('namespace OCP; interface IL10N { public function t(string $text, array $parameters = []): string; public function n(string $text_singular, string $text_plural, int $count, array $parameters = []): string; }');
+	eval('namespace OCP\Mail; interface IMessage { public function setTo(array $addresses): \OCP\Mail\IMessage; public function setSubject(string $subject): \OCP\Mail\IMessage; public function setPlainBody(string $body): \OCP\Mail\IMessage; } interface IMailer { public function createMessage(): \OCP\Mail\IMessage; public function send(\OCP\Mail\IMessage $message): array; }');
+	eval('namespace Psr\Log; interface LoggerInterface { public function warning($message, array $context = []): void; public function error($message, array $context = []): void; public function info($message, array $context = []): void; }');
 }
 
 
@@ -27,6 +29,45 @@ if (!interface_exists(\OCP\IUser::class)) {
 	eval('namespace OCP\\AppFramework; class App {}');
 	eval('namespace OCP\\AppFramework\\Bootstrap; interface IBootstrap {} interface IRegistrationContext {} interface IBootContext {}');
 	eval('namespace OCP\\EventDispatcher; class Event {} interface IEventDispatcher { public function dispatchTyped(object $event): void; }');
+}
+
+if (!interface_exists(\OCP\IConfig::class)) {
+	eval('namespace OCP; interface IConfig { public function getSystemValueBool(string $key, bool $default = false): bool; }');
+}
+
+if (!interface_exists(\OCP\IRequest::class)) {
+	eval('namespace OCP; interface IRequest { public function getParams(): array; public function getHeader(string $name): string; }');
+}
+
+if (!class_exists(\OCP\AppFramework\Controller::class)) {
+	eval('namespace OCP\AppFramework; abstract class Controller {
+		protected string $appName;
+		protected \OCP\IRequest $request;
+		public function __construct(string $appName, \OCP\IRequest $request) {
+			$this->appName = $appName;
+			$this->request = $request;
+		}
+	}');
+	eval('namespace OCP\AppFramework\Http; class Http {
+		public const STATUS_OK = 200;
+		public const STATUS_CREATED = 201;
+		public const STATUS_BAD_REQUEST = 400;
+		public const STATUS_FORBIDDEN = 403;
+		public const STATUS_NOT_FOUND = 404;
+		public const STATUS_INTERNAL_SERVER_ERROR = 500;
+	} class JSONResponse {
+		private mixed $data;
+		private int $status;
+		private array $throttleMetadata = [];
+		public function __construct(mixed $data = [], int $statusCode = Http::STATUS_OK) {
+			$this->data = $data;
+			$this->status = $statusCode;
+		}
+		public function getData(): mixed { return $this->data; }
+		public function getStatus(): int { return $this->status; }
+		public function throttle(array $metadata = []): void { $this->throttleMetadata = $metadata; }
+		public function getThrottleMetadata(): array { return $this->throttleMetadata; }
+	}');
 }
 
 if (!class_exists(\OCP\AppFramework\Db\QBMapper::class)) {

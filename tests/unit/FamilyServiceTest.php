@@ -26,15 +26,22 @@ class FamilyServiceTest extends TestCase {
 			$deps['moduleConfig'] = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService::class);
 			$deps['moduleConfig']->method('get')->willReturnCallback(static fn ($k, $d = '') => $d);
 		}
+		if (!isset($deps['mailer'])) {
+			$message = $this->createMock(\OCP\Mail\IMessage::class);
+			$deps['mailer'] = $this->createMock(\OCP\Mail\IMailer::class);
+			$deps['mailer']->method('createMessage')->willReturn($message);
+		}
 		$deps += [
 			'guardianMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class),
 			'childMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class),
 			'regMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class),
+			'presaleAccessMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class),
 			'audit' => $this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
+			'logger' => $this->createMock(\Psr\Log\LoggerInterface::class),
 		];
 		return new FamilyService(
-			$deps['guardianMapper'], $deps['childMapper'], $deps['regMapper'],
-			$deps['moduleConfig'], $deps['settings'], $deps['audit'],
+			$deps['guardianMapper'], $deps['childMapper'], $deps['regMapper'], $deps['presaleAccessMapper'],
+			$deps['moduleConfig'], $deps['settings'], $deps['audit'], $deps['mailer'], $deps['logger'],
 		);
 	}
 
@@ -99,6 +106,26 @@ class FamilyServiceTest extends TestCase {
 		$this->assertNull($svc->verifyLookupToken($token, 1700000000 + FamilyService::LOOKUP_TOKEN_TTL + 10));
 	}
 
+	public function testLookupChallengeRoundtrip(): void {
+		$svc = $this->service();
+		$token = $svc->issueLookupChallenge(5, 2, 'ABCD2345', 1700000000);
+		$this->assertSame(['child_id' => 5, 'guardian_id' => 2], $svc->verifyLookupChallenge($token, 'abcd-2345', 1700000001));
+	}
+
+	public function testLookupChallengeRejectsWrongCodeAndTampering(): void {
+		$svc = $this->service();
+		$token = $svc->issueLookupChallenge(5, 2, 'ABCD2345', 1700000000);
+		$this->assertNull($svc->verifyLookupChallenge($token, 'WXYZ2345', 1700000001));
+		$this->assertNull($svc->verifyLookupChallenge($token . 'x', 'ABCD2345', 1700000001));
+		$this->assertNull($svc->verifyLookupChallenge($token, 'ABCD2345', 1700000000 + FamilyService::LOOKUP_CHALLENGE_TTL + 10));
+	}
+
+	public function testLookupCodeAlphabetAndLength(): void {
+		$code = $this->service()->newLookupCode();
+		$this->assertSame(8, strlen($code));
+		$this->assertMatchesRegularExpression('/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]+$/', $code);
+	}
+
 	public function testLookupFound(): void {
 		$cm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
 		$cm->method('findByLookup')->willReturn([$this->child(5, 2)]);
@@ -108,7 +135,60 @@ class FamilyServiceTest extends TestCase {
 		$r = $svc->lookup('Emma', 'Mustermann', '2014-03-02');
 		$this->assertTrue($r['found']);
 		$this->assertSame('m***@e***.org', $r['masked_email']);
-		$this->assertNotNull($r['lookup_token']);
+		$this->assertNotNull($r['challenge_token']);
+		$this->assertArrayNotHasKey('lookup_token', $r);
+	}
+
+
+	public function testLookupEmailsChallengeToStoredGuardianAddress(): void {
+		$cm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
+		$cm->method('findByLookup')->willReturn([$this->child(5, 2)]);
+		$gm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('find')->willReturn($this->guardian(2));
+		$message = $this->createMock(\OCP\Mail\IMessage::class);
+		$message->expects($this->once())->method('setTo')->with(['max@example.org' => 'Max Mustermann']);
+		$message->expects($this->once())->method('setPlainBody')->with($this->logicalAnd(
+			$this->stringContains('Code:'),
+			$this->stringContains('Emma'),
+			$this->logicalNot($this->stringContains('max@example.org')),
+		));
+		$mailer = $this->createMock(\OCP\Mail\IMailer::class);
+		$mailer->method('createMessage')->willReturn($message);
+		$mailer->expects($this->once())->method('send')->with($message);
+		$svc = $this->service(['childMapper' => $cm, 'guardianMapper' => $gm, 'mailer' => $mailer]);
+		$r = $svc->lookup('Emma', 'Mustermann', '2014-03-02');
+		$this->assertTrue($r['found']);
+		$this->assertStringNotContainsString('max@example.org', (string)$r['challenge_token']);
+	}
+
+	public function testLookupMailFailureDoesNotReturnChallenge(): void {
+		$cm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
+		$cm->method('findByLookup')->willReturn([$this->child(5, 2)]);
+		$gm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('find')->willReturn($this->guardian(2));
+		$message = $this->createMock(\OCP\Mail\IMessage::class);
+		$mailer = $this->createMock(\OCP\Mail\IMailer::class);
+		$mailer->method('createMessage')->willReturn($message);
+		$mailer->method('send')->willThrowException(new \RuntimeException('smtp down'));
+		$svc = $this->service(['childMapper' => $cm, 'guardianMapper' => $gm, 'mailer' => $mailer]);
+		$this->expectException(ApiException::class);
+		$this->expectExceptionMessage('verification email could not be sent');
+		$svc->lookup('Emma', 'Mustermann', '2014-03-02');
+	}
+
+	public function testLookupRejectedRecipientDoesNotReturnChallenge(): void {
+		$cm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
+		$cm->method('findByLookup')->willReturn([$this->child(5, 2)]);
+		$gm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('find')->willReturn($this->guardian(2));
+		$message = $this->createMock(\OCP\Mail\IMessage::class);
+		$mailer = $this->createMock(\OCP\Mail\IMailer::class);
+		$mailer->method('createMessage')->willReturn($message);
+		$mailer->method('send')->willReturn(['max@example.org']);
+		$svc = $this->service(['childMapper' => $cm, 'guardianMapper' => $gm, 'mailer' => $mailer]);
+		$this->expectException(ApiException::class);
+		$this->expectExceptionMessage('verification email could not be sent');
+		$svc->lookup('Emma', 'Mustermann', '2014-03-02');
 	}
 
 	public function testLookupSkipsWithoutConsent(): void {
@@ -246,12 +326,49 @@ class FamilyServiceTest extends TestCase {
 		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
 		$rm->method('findForChild')->willReturn([$reg]);
 		$rm->method('findForGuardian')->willReturn([]);
-		$svc = $this->service(['childMapper' => $cm, 'guardianMapper' => $gm, 'regMapper' => $rm]);
+		$am = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class);
+		$am->expects($this->once())->method('deleteForChild')->with(5);
+		$svc = $this->service(['childMapper' => $cm, 'guardianMapper' => $gm, 'regMapper' => $rm, 'presaleAccessMapper' => $am]);
 		$r = $svc->purgeDue(time());
 		$this->assertSame(['children' => 1, 'guardians' => 1], $r);
 		$this->assertSame('(gelöscht)', $reg->getName());
 		$this->assertNull($reg->getEmail());
 		$this->assertSame('{}', $reg->getData());
 		$this->assertNull($reg->getChildId());
+	}
+
+	public function testResolveFamilyRejectsOverlongGuardianPhone(): void {
+		$svc = $this->service();
+		$this->expectException(ApiException::class);
+		$svc->resolveFamily([
+			'child' => ['first_name' => 'Emma', 'last_name' => 'Mustermann', 'birthdate' => '2014-03-02'],
+			'guardian' => ['name' => 'Max Mustermann', 'phone' => str_repeat('1', 101)],
+		], '2027-08-01', time());
+	}
+
+	public function testResolveFamilyRejectsInvalidChildBirthdate(): void {
+		$gm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('insert')->willReturnCallback(static function ($g) { $g->setId(9); return $g; });
+		$svc = $this->service(['guardianMapper' => $gm]);
+		$this->expectException(ApiException::class);
+		$svc->resolveFamily([
+			'child' => ['first_name' => 'Emma', 'last_name' => 'Mustermann', 'birthdate' => '2014-02-30'],
+			'guardian' => ['name' => 'Max Mustermann'],
+		], '2027-08-01', time());
+	}
+
+	public function testResolveFamilyRejectsOverlongNormalizedChildName(): void {
+		$gm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('insert')->willReturnCallback(static function ($g) { $g->setId(9); return $g; });
+		$svc = $this->service(['guardianMapper' => $gm]);
+		$this->expectException(ApiException::class);
+		$svc->resolveFamily([
+			'child' => [
+				'first_name' => str_repeat('a', 200),
+				'last_name' => str_repeat('b', 100),
+				'birthdate' => '2014-03-02',
+			],
+			'guardian' => ['name' => 'Max Mustermann'],
+		], '2027-08-01', time());
 	}
 }
