@@ -5,7 +5,7 @@
 # publishes it in the Nextcloud app store.
 #
 # Security rules, please keep them when editing this file:
-# - Only tag pushes can publish. Never add pull_request_target or workflow_run.
+# - Only tag pushes can publish. Never add triggers that outside contributors can start.
 # - Secrets live in the "app-store" environment, not in the repository secrets.
 #   The environment only accepts v* tags and needs a manual approval, so no job
 #   sees a secret before that approval.
