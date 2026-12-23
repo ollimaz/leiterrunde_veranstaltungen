@@ -36,7 +36,7 @@ if (!interface_exists(\OCP\IConfig::class)) {
 }
 
 if (!interface_exists(\OCP\IRequest::class)) {
-	eval('namespace OCP; interface IRequest { public function getParams(): array; public function getHeader(string $name): string; }');
+	eval('namespace OCP; interface IRequest { public function getParams(): array; public function getParam(string $key, mixed $default = null): mixed; public function getHeader(string $name): string; }');
 }
 
 if (!class_exists(\OCP\AppFramework\Controller::class)) {
@@ -96,6 +96,10 @@ if (!class_exists(\OCP\AppFramework\Db\QBMapper::class)) {
 			public function update(Entity $entity): Entity { return $entity; }
 			public function delete(Entity $entity): Entity { return $entity; }
 		}');
+}
+
+if (!interface_exists(\OCP\Files\File::class)) {
+	eval('namespace OCP\Files; interface File { public function getContent(): string; public function getSize(bool $includeMounts = true): int|float; }');
 }
 
 spl_autoload_register(static function (string $class): void {

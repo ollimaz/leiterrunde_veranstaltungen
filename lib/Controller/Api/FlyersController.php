@@ -106,8 +106,10 @@ class FlyersController extends ApiController {
 			if (mb_strlen($note) > 500) {
 				throw new ApiException('Review note too long', 422);
 			}
+			$sha256 = $status === EventFlyer::STATUS_APPROVED ? $this->pdfChecksum($flyer) : null;
 			$before = $flyer->jsonSerialize();
 			$flyer->setStatus($status);
+			$flyer->setApprovedSha256($sha256);
 			$flyer->setReviewedBy($actor);
 			$flyer->setReviewedAt(time());
 			$flyer->setReviewNote($note !== '' ? $note : null);
@@ -157,6 +159,24 @@ class FlyersController extends ApiController {
 			$this->logger->error('Leiterrunde flyer download error: ' . $e->getMessage(), ['exception' => $e]);
 			return new JSONResponse(['error' => 'Not found'], 404);
 		}
+	}
+
+	/** Binds an approval to the current file content, so a later change is not published. */
+	private function pdfChecksum(EventFlyer $flyer): string {
+		try {
+			$file = $this->storage->get($flyer->getFileOwner(), $flyer->getFileId());
+			$tooLarge = $file->getSize() > DocumentStorageService::MAX_BYTES;
+			$pdf = $tooLarge ? '' : $file->getContent();
+		} catch (\Throwable) {
+			throw new ApiException('Flyer file could not be read', 422);
+		}
+		if ($tooLarge) {
+			throw new ApiException('File is larger than 20 MB', 422);
+		}
+		if (!str_starts_with($pdf, '%PDF-')) {
+			throw new ApiException('Flyer file is not a PDF', 422);
+		}
+		return hash('sha256', $pdf);
 	}
 
 	public function removeFile(EventFlyer $flyer): void {

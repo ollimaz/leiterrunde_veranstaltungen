@@ -333,6 +333,48 @@ Formularantworten, sondern nur die für den Plugin-seitigen Lebenszyklus
 notwendigen Statusdaten. `payment_ref` ist die von Nextcloud vergebene
 Zahlungsreferenz, falls bereits eine Zahlungsverpflichtung existiert.
 
+## Aktion `event_flyer`
+
+Read-only: WordPress holt den freigegebenen Flyer einer Veranstaltung ab.
+
+```json
+{
+	"action": "event_flyer",
+	"flyer": {
+		"event_id": "<remote event id>",
+		"known_sha256": "<Prüfsumme des vorhandenen Flyers oder leer>"
+	}
+}
+```
+
+Antwort, wenn kein Flyer freigegeben ist (die Website entfernt ihren):
+
+```json
+{"ok": true, "flyer": null}
+```
+
+Antwort, wenn die Website den aktuellen Flyer schon hat:
+
+```json
+{"ok": true, "flyer": {"sha256": "…", "size": 12345}}
+```
+
+Antwort mit neuem oder geändertem Flyer:
+
+```json
+{"ok": true, "flyer": {"sha256": "…", "size": 12345, "data": "<PDF, Base64>"}}
+```
+
+- Nur der neueste Flyer mit Status `approved` verlässt Nextcloud. Offene und
+  abgelehnte Flyer, Namen von Hochladenden oder Prüfenden und Speicherpfade
+  werden nie übertragen.
+- Die Freigabe gilt für genau den geprüften Inhalt (gespeicherte SHA-256). Wird
+  die Datei danach geändert, wird sie nicht mehr übertragen. Flyer ohne
+  gespeicherte Prüfsumme müssen erneut freigegeben werden.
+- Unbekannte oder leere `event_id` → `404`.
+- Die Website fragt kurz nach einem Event-Push und danach alle 15 Minuten,
+  weil eine Freigabe keinen Push auslöst.
+
 ## Bestehende Aktionen (unverändert)
 
 `payment` und `cancel` wie bisher; `registration`-Pflichtfelder und Semantik

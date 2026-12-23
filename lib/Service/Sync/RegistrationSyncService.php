@@ -32,6 +32,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		private FamilyService $families,
 		private RegistrationApprovalService $approval,
 		private MembershipService $memberships,
+		private FlyerSyncService $flyers,
 	) {
 	}
 
@@ -85,6 +86,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 			'guardian_verify' => $this->handleVerify($payload),
 			'registration', 'payment', 'cancel' => $this->handleRegistrationActions($action, $payload),
 			'registration_status' => $this->handleRegistrationStatus($payload),
+			'event_flyer' => $this->handleEventFlyer($payload),
 			default => throw new ApiException('unknown action', 400),
 		};
 	}
@@ -259,6 +261,20 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 			'payment_ref' => $r->getPaymentRef(),
 			'presale_access' => $this->approval->hasAccess($event, $r->getChildId()),
 		];
+	}
+
+	private function handleEventFlyer(array $payload): array {
+		$flyer = $payload['flyer'] ?? null;
+		if (!is_array($flyer)) {
+			throw new ApiException('Invalid sync payload', 400);
+		}
+		$remoteEventId = self::boundedString($flyer['event_id'] ?? '', 'event_id', 100);
+		$event = $remoteEventId === '' ? null : $this->eventMapper->findByRemoteId($remoteEventId);
+		if ($event === null) {
+			throw new ApiException('unknown event', 404);
+		}
+		$known = self::boundedString($flyer['known_sha256'] ?? '', 'known_sha256', 64);
+		return ['flyer' => $this->flyers->approvedFlyer($event->getId(), $known)];
 	}
 
 	private function handlePayment($event, ?Registration $r, array $reg): int {

@@ -448,7 +448,7 @@ async function flyerTab(c, e, api, canWrite, canApprove) {
 		rows.length ? h('div', { class: 'lr-cardsgrid' }, ...rows.map(f => {
 			const acts = [
 				h('a', { class: 'lr-btn secondary', href: OC.generateUrl('/apps/' + APP + '/api/flyers/' + f.id + '/file'), target: '_blank' }, _t('Open')),
-				canApprove && f.status !== 'approved' ? h('button', { class: 'lr-btn secondary', onclick: async () => {
+				canApprove && (f.status !== 'approved' || !f.approved_sha256) ? h('button', { class: 'lr-btn secondary', onclick: async () => {
 					try { await api('/flyers/' + f.id + '/approve', { method: 'POST', json: {} }); toast(_t('Flyer approved'), false); reload(); }
 					catch (er) { toast(er.message); }
 				} }, _t('Approve')) : null,
@@ -470,6 +470,7 @@ async function flyerTab(c, e, api, canWrite, canApprove) {
 				meta: [
 					_t('uploaded by {user}', { user: f.uploaded_by }) + ' · ' + formatDate(tsDate(f.uploaded_at)),
 					f.reviewed_by ? (f.status === 'approved' ? _t('approved by {user}', { user: f.reviewed_by }) : _t('rejected by {user}', { user: f.reviewed_by })) + ' · ' + formatDate(tsDate(f.reviewed_at)) : null,
+					f.status === 'approved' && !f.approved_sha256 ? _t('Must be approved again before it appears on the website') : null,
 					f.review_note || null,
 				].filter(Boolean),
 				actions: acts,

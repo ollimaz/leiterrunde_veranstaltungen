@@ -106,6 +106,41 @@ Requirements:
 - Preserve `presale.enabled`, `presale.until`, and `presale.verification_valid_days` verbatim. `presale.until` is inclusive.
 - Do not expose draft/non-published events publicly merely because the endpoint received them; only render events with the expected event metadata required by the form.
 
+## 4a. Event flyer
+
+An approval in Nextcloud does not trigger an event push. Fetch the flyer with the signed, read-only action `event_flyer` shortly after each event push and then every 15 minutes:
+
+```json
+{
+  "action": "event_flyer",
+  "flyer": {
+    "event_id": "<remote event id>",
+    "known_sha256": "<checksum of the stored flyer or empty>"
+  }
+}
+```
+
+Responses:
+
+```json
+{"ok": true, "flyer": null}
+```
+
+```json
+{"ok": true, "flyer": {"sha256": "...", "size": 12345}}
+```
+
+```json
+{"ok": true, "flyer": {"sha256": "...", "size": 12345, "data": "<PDF, Base64>"}}
+```
+
+- `flyer: null`: no approved flyer. Remove the stored flyer and its image.
+- No `data`: the stored flyer is still current. Keep it.
+- With `data`: decode strictly, then verify the SHA-256 checksum, the `%PDF` header and the 20 MB limit before storing. Discard the file if any check fails.
+- Show page 1 as an image with a link to the PDF.
+- On network or server errors keep the stored flyer; only an explicit `null` removes it.
+- Only the newest approved flyer is sent. Pending or rejected flyers, uploader/reviewer names and storage paths are never part of the response.
+
 ## 5. Public form flow
 
 Implement a shortcode/block, for example `[leiterrunde_anmeldung]`, that renders the current event registration form. The flow is deliberately multi-step.

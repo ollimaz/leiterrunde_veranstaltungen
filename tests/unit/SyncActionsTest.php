@@ -26,6 +26,7 @@ class SyncActionsTest extends TestCase {
 			'accessMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class),
 			'membershipMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper::class),
 			'memberships' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\MembershipService::class),
+			'flyers' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\Sync\FlyerSyncService::class),
 			'modules' => $this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class),
 			'families' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class),
 		];
@@ -37,7 +38,7 @@ class SyncActionsTest extends TestCase {
 			),
 		];
 		return new RegistrationSyncService(
-			$deps['eventMapper'], $deps['regMapper'], $deps['modules'], $deps['families'], $deps['approval'], $deps['memberships'],
+			$deps['eventMapper'], $deps['regMapper'], $deps['modules'], $deps['families'], $deps['approval'], $deps['memberships'], $deps['flyers'],
 		);
 	}
 
@@ -436,4 +437,44 @@ class SyncActionsTest extends TestCase {
 		$this->assertNull($r['membership_claim']);
 	}
 
+	public function testEventFlyerActionReturnsApprovedFlyer(): void {
+		$em = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
+		$em->method('findByRemoteId')->with('evt3')->willReturn($this->event());
+		$known = str_repeat('a', 64);
+		$flyer = ['sha256' => str_repeat('b', 64), 'size' => 8, 'data' => 'JVBERi0='];
+		$flyers = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\Sync\FlyerSyncService::class);
+		$flyers->expects($this->once())->method('approvedFlyer')->with(3, $known)->willReturn($flyer);
+		$svc = $this->service(['eventMapper' => $em, 'flyers' => $flyers]);
+
+		$this->assertSame(['flyer' => $flyer], $svc->handleV2([
+			'action' => 'event_flyer',
+			'flyer' => ['event_id' => 'evt3', 'known_sha256' => $known],
+		]));
+	}
+
+	public function testEventFlyerActionRejectsUnknownEvent(): void {
+		$em = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
+		$em->method('findByRemoteId')->willReturn(null);
+		$flyers = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\Sync\FlyerSyncService::class);
+		$flyers->expects($this->never())->method('approvedFlyer');
+		$svc = $this->service(['eventMapper' => $em, 'flyers' => $flyers]);
+		try {
+			$svc->handleV2(['action' => 'event_flyer', 'flyer' => ['event_id' => 'nope']]);
+			$this->fail('expected ApiException');
+		} catch (ApiException $e) {
+			$this->assertSame(404, $e->getStatus());
+		}
+	}
+
+	public function testEventFlyerActionRejectsEmptyEventId(): void {
+		$em = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
+		$em->expects($this->never())->method('findByRemoteId');
+		$svc = $this->service(['eventMapper' => $em]);
+		try {
+			$svc->handleV2(['action' => 'event_flyer', 'flyer' => ['event_id' => ' ']]);
+			$this->fail('expected ApiException');
+		} catch (ApiException $e) {
+			$this->assertSame(404, $e->getStatus());
+		}
+	}
 }

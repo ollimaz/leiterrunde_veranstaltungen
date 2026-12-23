@@ -34,6 +34,8 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setReviewedAt(?int $v)
  * @method ?string getReviewNote()
  * @method void setReviewNote(?string $v)
+ * @method ?string getApprovedSha256()
+ * @method void setApprovedSha256(?string $v)
  */
 class EventFlyer extends BaseEntity {
 	public const STATUS_PENDING = 'pending';
@@ -51,6 +53,8 @@ class EventFlyer extends BaseEntity {
 	protected ?string $reviewedBy = null;
 	protected ?int $reviewedAt = null;
 	protected ?string $reviewNote = null;
+	/** SHA-256 of the content that was approved; a file changed later no longer matches. */
+	protected ?string $approvedSha256 = null;
 
 	public function __construct() {
 		foreach (['eventId', 'fileId', 'uploadedAt', 'reviewedAt'] as $p) {
