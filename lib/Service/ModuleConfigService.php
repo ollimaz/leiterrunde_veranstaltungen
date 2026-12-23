@@ -47,6 +47,8 @@ class ModuleConfigService {
 			'default_reg_fields' => $this->get('default_reg_fields', '[]'),
 			'family_retention_months' => $this->get('family_retention_months', '24'),
 			'family_grace_days' => $this->get('family_grace_days', '90'),
+			'membership_groups' => $this->get('membership_groups'),
+			'membership_recheck_months' => $this->get('membership_recheck_months', '12'),
 		];
 	}
 }

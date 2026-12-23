@@ -16,6 +16,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\Child;
 use OCA\LeiterrundeVeranstaltungen\Db\ChildMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Guardian;
 use OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper;
+use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCP\Mail\IMailer;
@@ -51,6 +52,7 @@ class FamilyService {
 		private ChildMapper $childMapper,
 		private RegistrationMapper $regMapper,
 		private PresaleAccessMapper $presaleAccessMapper,
+		private MembershipVerificationMapper $membershipMapper,
 		private ModuleConfigService $moduleConfig,
 		private SettingsService $settings,
 		private AuditService $audit,
@@ -484,6 +486,7 @@ class FamilyService {
 				$this->anonymizeRegistration($reg);
 			}
 			$this->presaleAccessMapper->deleteForChild($child->getId());
+			$this->membershipMapper->deleteForChild($child->getId());
 			$this->childMapper->delete($child);
 			$this->audit->diff('child', $child->getId(), null, ['_action' => 'purged']);
 			$purgedChildren++;

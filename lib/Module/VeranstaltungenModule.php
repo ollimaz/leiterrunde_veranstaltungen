@@ -11,10 +11,14 @@ namespace OCA\LeiterrundeVeranstaltungen\Module;
 
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Module\CapabilityDefinition;
+use OCA\Leiterrunde\Module\DocumentType;
 use OCA\Leiterrunde\Module\IModule;
 use OCA\Leiterrunde\Module\OverviewTile;
 use OCA\Leiterrunde\Service\PermissionService;
+use OCA\LeiterrundeVeranstaltungen\Db\EventFlyerMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
+use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerification;
+use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCP\IUser;
 use OCP\IL10N;
@@ -26,6 +30,9 @@ class VeranstaltungenModule implements IModule, \OCA\Leiterrunde\Module\IEventCa
 		private RegistrationMapper $regMapper,
 		private \OCA\Leiterrunde\Service\AuditService $audit,
 		private ?IL10N $l10n = null,
+		private ?MembershipVerificationMapper $membershipMapper = null,
+		private ?EventFlyerMapper $flyerMapper = null,
+		private ?\OCA\LeiterrundeVeranstaltungen\Service\MembershipService $memberships = null,
 	) {
 	}
 
@@ -47,6 +54,7 @@ class VeranstaltungenModule implements IModule, \OCA\Leiterrunde\Module\IEventCa
 			new CapabilityDefinition('events.write', $this->l10n->t('Write events'), $this->l10n->t('Events'), ['vorstand', 'admin']),
 			new CapabilityDefinition('registrations.read', $this->l10n->t('Read registrations'), $this->l10n->t('Events'), ['vorstand', 'kasse', 'admin']),
 			new CapabilityDefinition('presale.verify', $this->l10n->t('Verify pre-sale access'), $this->l10n->t('Events'), ['vorstand', 'admin']),
+			new CapabilityDefinition('flyer.approve', $this->l10n->t('Approve event flyers'), $this->l10n->t('Events'), ['vorstand', 'admin']),
 			new CapabilityDefinition('families.read', $this->l10n->t('Read families'), $this->l10n->t('Events'), ['vorstand', 'admin']),
 			new CapabilityDefinition('families.write', $this->l10n->t('Write/delete families'), $this->l10n->t('Events'), ['admin']),
 		];
@@ -80,7 +88,11 @@ class VeranstaltungenModule implements IModule, \OCA\Leiterrunde\Module\IEventCa
 	}
 
 	public function getDocumentTypes(): array {
-		return [];
+		return [
+			new DocumentType('event_flyer', $this->l10n->t('Event flyers'),
+				'Leiterrunde/Veranstaltungen/Flyer/{jahr}/{id}',
+				['jahr', 'monat', 'datum', 'id']),
+		];
 	}
 
 	public function getOverviewTiles(IUser $user): array {
@@ -115,6 +127,25 @@ class VeranstaltungenModule implements IModule, \OCA\Leiterrunde\Module\IEventCa
 			if ($this->perm->has('events.write', $uid)) {
 				$items = array_map(static fn ($e) => ['label' => $e->getTitle(), 'sublabel' => $e->getLastSyncStatus()], $syncBad);
 				$tiles[] = new OverviewTile('events.syncerrors', $this->l10n->t('Sync errors'), count($syncBad) > 0 ? 'fail' : 'ok', count($syncBad), array_slice($items, 0, 5), '/apps/leiterrunde_veranstaltungen/#/liste');
+			}
+			if ($this->membershipMapper !== null && $this->memberships !== null && $this->perm->has('presale.verify', $uid)) {
+				$pending = 0;
+				$due = 0;
+				$dueItems = [];
+				foreach ($this->membershipMapper->findAll() as $m) {
+					if ($m->getStatus() === MembershipVerification::STATUS_PENDING) {
+						$pending++;
+					} elseif ($this->memberships->recheckDue($m)) {
+						$due++;
+						$dueItems[] = ['label' => $m->getGroupName(), 'sublabel' => date('Y-m-d', $m->getConfirmedAt() ?? $m->getVerifiedAt() ?? $m->getClaimedAt())];
+					}
+				}
+				$tiles[] = new OverviewTile('events.memberships.pending', $this->l10n->t('Membership claims'), $pending > 0 ? 'warn' : 'ok', $pending, [], '/apps/leiterrunde_veranstaltungen/#/mitgliedschaften');
+				$tiles[] = new OverviewTile('events.memberships.recheck', $this->l10n->t('Membership re-checks due'), $due > 0 ? 'warn' : 'ok', $due, array_slice($dueItems, 0, 5), '/apps/leiterrunde_veranstaltungen/#/mitgliedschaften');
+			}
+			if ($this->flyerMapper !== null && $this->perm->has('flyer.approve', $uid)) {
+				$pendingFlyers = $this->flyerMapper->findPending();
+				$tiles[] = new OverviewTile('events.flyers.pending', $this->l10n->t('Flyers awaiting approval'), count($pendingFlyers) > 0 ? 'warn' : 'ok', count($pendingFlyers), [], '/apps/leiterrunde_veranstaltungen/#/liste');
 			}
 		}
 		return $tiles;

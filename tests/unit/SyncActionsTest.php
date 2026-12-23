@@ -24,18 +24,20 @@ class SyncActionsTest extends TestCase {
 			'eventMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class),
 			'regMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class),
 			'accessMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class),
+			'membershipMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper::class),
+			'memberships' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\MembershipService::class),
 			'modules' => $this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class),
 			'families' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class),
 		];
 		$deps += [
 			'approval' => new RegistrationApprovalService(
-				$deps['regMapper'], $deps['eventMapper'], $deps['accessMapper'], $deps['modules'],
+				$deps['regMapper'], $deps['eventMapper'], $deps['accessMapper'], $deps['membershipMapper'], $deps['modules'],
 				$this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
 				$this->createStub(\Psr\Log\LoggerInterface::class),
 			),
 		];
 		return new RegistrationSyncService(
-			$deps['eventMapper'], $deps['regMapper'], $deps['modules'], $deps['families'], $deps['approval'],
+			$deps['eventMapper'], $deps['regMapper'], $deps['modules'], $deps['families'], $deps['approval'], $deps['memberships'],
 		);
 	}
 
@@ -342,4 +344,96 @@ class SyncActionsTest extends TestCase {
 		$this->expectException(ApiException::class);
 		$this->service()->handleV2(['action' => 'bogus']);
 	}
+
+	public function testRegistrationWithMembershipGroupCreatesClaim(): void {
+		$child = new Child();
+		$child->setId(7);
+		$guardian = new Guardian();
+		$guardian->setId(2);
+
+		$em = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
+		$em->method('findByRemoteId')->willReturn($this->event());
+		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
+		$rm->method('findByRemote')->willReturn(null);
+		$rm->method('insert')->willReturnCallback(function ($r) { $r->setId(88); return $r; });
+		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam->method('resolveFamily')
+			->willReturn(['child' => $child, 'guardian' => $guardian, 'email_match' => false, 'merge_token' => null]);
+		$modules = $this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class);
+		$modules->method('provider')->willReturn(null);
+		$memberships = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\MembershipService::class);
+		$memberships->expects($this->once())->method('claim')->with(7, 'Stamm A', 'sync')->willReturn('pending');
+		$svc = $this->service(['eventMapper' => $em, 'regMapper' => $rm, 'families' => $fam, 'modules' => $modules, 'memberships' => $memberships]);
+		$r = $svc->handleV2([
+			'action' => 'registration',
+			'registration' => [
+				'id' => 'wp-1', 'event_id' => 'evt3', 'name' => 'Emma M.', 'membership_group' => 'Stamm A',
+				'child' => ['first_name' => 'Emma', 'last_name' => 'M', 'birthdate' => '2014-03-02'],
+				'guardian' => ['name' => 'Max M'],
+			],
+		]);
+		$this->assertSame('pending', $r['membership_claim']);
+	}
+
+	public function testRegistrationWithoutMembershipGroupSkipsClaim(): void {
+		$child = new Child();
+		$child->setId(7);
+		$guardian = new Guardian();
+		$guardian->setId(2);
+
+		$em = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
+		$em->method('findByRemoteId')->willReturn($this->event());
+		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
+		$rm->method('findByRemote')->willReturn(null);
+		$rm->method('insert')->willReturnCallback(function ($r) { $r->setId(88); return $r; });
+		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam->method('resolveFamily')
+			->willReturn(['child' => $child, 'guardian' => $guardian, 'email_match' => false, 'merge_token' => null]);
+		$modules = $this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class);
+		$modules->method('provider')->willReturn(null);
+		$memberships = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\MembershipService::class);
+		$memberships->expects($this->never())->method('claim');
+		$svc = $this->service(['eventMapper' => $em, 'regMapper' => $rm, 'families' => $fam, 'modules' => $modules, 'memberships' => $memberships]);
+		$r = $svc->handleV2([
+			'action' => 'registration',
+			'registration' => [
+				'id' => 'wp-1', 'event_id' => 'evt3', 'name' => 'Emma M.',
+				'child' => ['first_name' => 'Emma', 'last_name' => 'M', 'birthdate' => '2014-03-02'],
+				'guardian' => ['name' => 'Max M'],
+			],
+		]);
+		$this->assertNull($r['membership_claim']);
+	}
+
+	public function testRegistrationIgnoresOversizedMembershipGroup(): void {
+		$child = new Child();
+		$child->setId(7);
+		$guardian = new Guardian();
+		$guardian->setId(2);
+
+		$em = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
+		$em->method('findByRemoteId')->willReturn($this->event());
+		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
+		$rm->method('findByRemote')->willReturn(null);
+		$rm->method('insert')->willReturnCallback(function ($r) { $r->setId(88); return $r; });
+		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam->method('resolveFamily')
+			->willReturn(['child' => $child, 'guardian' => $guardian, 'email_match' => false, 'merge_token' => null]);
+		$modules = $this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class);
+		$modules->method('provider')->willReturn(null);
+		$memberships = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\MembershipService::class);
+		$memberships->expects($this->never())->method('claim');
+		$svc = $this->service(['eventMapper' => $em, 'regMapper' => $rm, 'families' => $fam, 'modules' => $modules, 'memberships' => $memberships]);
+		$r = $svc->handleV2([
+			'action' => 'registration',
+			'registration' => [
+				'id' => 'wp-1', 'event_id' => 'evt3', 'name' => 'Emma M.', 'membership_group' => str_repeat('x', 2000),
+				'child' => ['first_name' => 'Emma', 'last_name' => 'M', 'birthdate' => '2014-03-02'],
+				'guardian' => ['name' => 'Max M'],
+			],
+		]);
+		$this->assertSame(88, $r['registration_id']);
+		$this->assertNull($r['membership_claim']);
+	}
+
 }

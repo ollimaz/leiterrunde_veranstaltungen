@@ -32,6 +32,10 @@ Provide an admin settings page with:
 - Sender name/email for lifecycle mails.
 - Optional trusted-proxy setting for rate-limit IP resolution.
 - Optional retention days for local registration notification data.
+- Membership group list (one per line): the group names offered in the
+  registration form's membership select. Must exactly match the Nextcloud
+  setting `membership_groups`; the server validates against its own list
+  and silently discards unknown group names.
 
 Store the secret only server-side. If it is stored in a WP option, mask it in the UI and do not include it in export/diagnostic output.
 
@@ -206,7 +210,8 @@ WordPress creates a unique registration id (for example `wp-<uuid4>`) and sends:
       "emergency_phone":"..."
     },
     "consent": true,
-    "lookup_token": "<only after successful family_verify>"
+    "lookup_token": "<only after successful family_verify>",
+    "membership_group": "<only when the attendee declares membership; exact group name>"
   }
 }
 ```
@@ -216,6 +221,13 @@ Important behavior:
 - Never send a browser-supplied `status` as authoritative. The plugin may omit `status` for new registrations. Nextcloud decides `active` versus `pending`.
 - Build the sync payload server-side from an explicit allowlist. Never forward the raw browser JSON object; in particular browsers must not control `status`, `payment_state`, `payment_ref`, internal ids, or extra keys.
 - `child` and `guardian` must either both be present or both absent; this plugin should normally send both.
+- Membership declaration: during pre-sale the form may show a checkbox like
+  “Die angemeldete Person ist Mitglied in einer dieser Gruppen” plus a select
+  built from the configured group list. Only include `membership_group` when the
+  attendee actually selects a group; never invent or default it. This is a
+  self-declaration only — it creates a verification request that a team member
+  must approve in Nextcloud. It never confirms the registration by itself.
+  Send it as a plain string (max 200 chars) chosen from the configured list.
 - Do not send a `lookup_token` that was not returned by `family_verify` in the current flow.
 - Handle validation errors without exposing internal details.
 
@@ -240,6 +252,13 @@ Interpretation:
 - `status:"active"` → registration is confirmed immediately. If `payment_ref` is present and payment is due, payment instructions may be shown/emailed.
 - `status:"pending"` → registration is received but not confirmed. Do not show payment instructions or a guaranteed place. Explain that approval happens automatically after `presale.until` or earlier if the team verifies the participant.
 - `presale_access` is informational only; `status` remains authoritative.
+- `membership_claim` (when a declaration was sent) is one of `pending`
+  (verification request recorded — a team member will check it), `verified`
+  (membership already verified, registration may be active immediately),
+  `invalid_group` (group unknown/discarded — configuration drift between
+  plugin and Nextcloud; log it), or `null` (no declaration processed).
+  When `pending`, the confirmation copy may say that the membership claim
+  is being checked and approval may happen earlier than the pre-sale end.
 - Store only the operational data needed for status polling and email notification: plugin registration id, remote event id, Nextcloud registration id, child display name, guardian email, status, payment state/reference, timestamps, and notification flags. Do not keep the full form payload in WordPress unless there is a documented operational need.
 
 ## 6. Pre-sale UX rules
@@ -376,6 +395,7 @@ At minimum, implement tests or a test harness for:
 4. `family_lookup` response handling for `found:false`, `found:"ambiguous"`, and challenge responses.
 5. `family_verify` success/failure behavior, including no pre-sale disclosure before verification.
 6. Registration payload construction: no attacker-controlled status, correct child/guardian shape, lookup token only after verification.
+6a. Membership declaration: `membership_group` is only sent when explicitly selected, matches the configured list exactly, and is never defaulted or invented.
 7. Pending registration does not trigger payment instructions.
 8. Cron polling sends confirmation exactly once after `pending` → `active`.
 9. Rate limiting by IP and challenge-token hash.
@@ -389,6 +409,9 @@ Before release, manually test against a real Nextcloud development instance:
 - Event with active pre-sale, unknown child: registration response is `pending`; no payment instruction is sent.
 - Same pending registration after `presale.until`: Nextcloud auto-activates it, WP cron observes it, confirmation email arrives exactly once.
 - Child granted pre-access in Nextcloud: lookup sends a code to the stored guardian address; correct code returns `presale_access:true`; registration is immediately `active`.
+- Membership declaration during pre-sale: response contains `membership_claim:"pending"` and registration is `pending` (no immediate activation); after a verifier approves the membership in Nextcloud, the next status poll returns `active`.
+- Membership declaration with a group not configured in Nextcloud: registration still succeeds, `membership_claim` is `invalid_group`, no verification request appears in Nextcloud.
+- Child with already verified membership: registration is immediately `active` during pre-sale even without any new declaration.
 - Wrong/tampered/expired code fails with generic error.
 - Revoked/expired pre-access does not activate a new registration during pre-sale.
 - Pre-access granted after a pending registration: polling or subsequent status check observes activation and sends confirmation once.

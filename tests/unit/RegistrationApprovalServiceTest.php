@@ -48,7 +48,7 @@ class RegistrationApprovalServiceTest extends TestCase {
 		$audit = $this->createMock(\OCA\Leiterrunde\Service\AuditService::class);
 		$audit->expects($this->once())->method('diff')->with('registration', 88);
 
-		$service = new RegistrationApprovalService($regMapper, $eventMapper, $accessMapper, $modules, $audit, $this->createStub(\Psr\Log\LoggerInterface::class));
+		$service = new RegistrationApprovalService($regMapper, $eventMapper, $accessMapper, $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper::class), $modules, $audit, $this->createStub(\Psr\Log\LoggerInterface::class));
 		$this->assertSame([88], $service->approveDue($now));
 		$this->assertSame('active', $registration->getStatus());
 		$this->assertSame('EVT3-REGwp-9', $registration->getPaymentRef());
@@ -63,6 +63,7 @@ class RegistrationApprovalServiceTest extends TestCase {
 			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class),
 			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class),
 			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class),
+			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper::class),
 			$this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class),
 			$this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
 			$this->createStub(\Psr\Log\LoggerInterface::class),
@@ -101,6 +102,7 @@ class RegistrationApprovalServiceTest extends TestCase {
 			$regMapper,
 			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class),
 			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class),
+			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper::class),
 			$modules,
 			$this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
 			$this->createStub(\Psr\Log\LoggerInterface::class),
@@ -150,6 +152,7 @@ class RegistrationApprovalServiceTest extends TestCase {
 			$regMapper,
 			$eventMapper,
 			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class),
+			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper::class),
 			$modules,
 			$this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
 			$logger,
@@ -182,6 +185,7 @@ class RegistrationApprovalServiceTest extends TestCase {
 			$regMapper,
 			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class),
 			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class),
+			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper::class),
 			$modules,
 			$this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
 			$this->createStub(\Psr\Log\LoggerInterface::class),
@@ -193,6 +197,99 @@ class RegistrationApprovalServiceTest extends TestCase {
 		} catch (\RuntimeException) {
 		}
 		$this->assertSame('pending', $registration->getStatus());
+	}
+
+
+	public function testHasAccessWithVerifiedMembershipWithoutEventGrant(): void {
+		$event = new Event();
+		$event->setId(3);
+		$membership = new \OCA\LeiterrundeVeranstaltungen\Db\MembershipVerification();
+		$membership->setChildId(7);
+		$membership->setStatus(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerification::STATUS_VERIFIED);
+		$membershipMapper = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper::class);
+		$membershipMapper->method('findForChild')->with(7)->willReturn($membership);
+		$accessMapper = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class);
+		$accessMapper->method('findActive')->willReturn(null);
+		$service = new RegistrationApprovalService(
+			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class),
+			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class),
+			$accessMapper,
+			$membershipMapper,
+			$this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class),
+			$this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
+			$this->createStub(\Psr\Log\LoggerInterface::class),
+		);
+		$this->assertTrue($service->hasAccess($event, 7));
+	}
+
+	public function testHasAccessFalseWithPendingMembership(): void {
+		$event = new Event();
+		$event->setId(3);
+		$membership = new \OCA\LeiterrundeVeranstaltungen\Db\MembershipVerification();
+		$membership->setChildId(7);
+		$membership->setStatus(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerification::STATUS_PENDING);
+		$membershipMapper = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper::class);
+		$membershipMapper->method('findForChild')->with(7)->willReturn($membership);
+		$accessMapper = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class);
+		$accessMapper->method('findActive')->willReturn(null);
+		$service = new RegistrationApprovalService(
+			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class),
+			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class),
+			$accessMapper,
+			$membershipMapper,
+			$this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class),
+			$this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
+			$this->createStub(\Psr\Log\LoggerInterface::class),
+		);
+		$this->assertFalse($service->hasAccess($event, 7));
+	}
+
+	public function testActivatePendingForChildGlobalAcrossEvents(): void {
+		$event = new Event();
+		$event->setId(3);
+		$event->setTitle('Zeltlager');
+		$event->setStartDate('2027-07-01');
+		$otherEvent = new Event();
+		$otherEvent->setId(4);
+		$otherEvent->setTitle('Gruppenstunde');
+		$otherEvent->setStartDate('2027-07-02');
+
+		$matchA = new Registration();
+		$matchA->setId(88);
+		$matchA->setEventId(3);
+		$matchA->setChildId(7);
+		$matchA->setStatus('pending');
+		$matchB = new Registration();
+		$matchB->setId(89);
+		$matchB->setEventId(4);
+		$matchB->setChildId(7);
+		$matchB->setStatus('pending');
+		$alreadyActive = new Registration();
+		$alreadyActive->setId(90);
+		$alreadyActive->setEventId(3);
+		$alreadyActive->setChildId(7);
+		$alreadyActive->setStatus('active');
+
+		$regMapper = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
+		$regMapper->method('findForChild')->with(7)->willReturn([$matchA, $matchB, $alreadyActive]);
+		$regMapper->method('update')->willReturnCallback(static fn ($r) => $r);
+		$eventMapper = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
+		$eventMapper->method('find')->willReturnCallback(static fn (int $id) => $id === 3 ? $event : $otherEvent);
+		$modules = $this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class);
+		$modules->method('provider')->willReturn(null);
+		$service = new RegistrationApprovalService(
+			$regMapper,
+			$eventMapper,
+			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class),
+			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper::class),
+			$modules,
+			$this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
+			$this->createStub(\Psr\Log\LoggerInterface::class),
+		);
+
+		$this->assertSame([88, 89], $service->activatePendingForChildGlobal(7));
+		$this->assertSame('active', $matchA->getStatus());
+		$this->assertSame('active', $matchB->getStatus());
 	}
 
 }

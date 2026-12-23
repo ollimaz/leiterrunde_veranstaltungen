@@ -11,6 +11,7 @@ const NAV = [
 	{ route: '#/termine', label: _t('Termine'), cap: 'events.read', icon: 'clock' },
 	{ route: '#/anmeldungen', label: _t('Registrations'), cap: 'registrations.read', icon: 'clipboard' },
 	{ route: '#/familien', label: _t('Families'), cap: 'families.read', icon: 'people' },
+	{ route: '#/mitgliedschaften', label: _t('Memberships'), cap: 'presale.verify', icon: 'people' },
 	{ route: '#/templates', label: _t('Templates'), cap: 'events.write', section: _t('Administration'), icon: 'list' },
 ];
 
@@ -155,6 +156,7 @@ async function viewDetail(v, ME, { api, coreApi }) {
 		[_t('Budget'), (c) => calcTab(c, e, canWrite, api)],
 		[_t('Registrations'), (c) => regsTab(c, e, api, canWrite, canVerifyPresale)],
 	];
+	defs.push([_t('Flyer'), (c) => flyerTab(c, e, api, canWrite, !!ME.caps['flyer.approve'])]);
 	if (ME.caps['presale.verify']) defs.push([_t('Pre-sale access'), (c) => presaleTab(c, e, api)]);
 	for (const [n, fn] of defs) tabs.append(h('button', { onclick: () => show(n, fn) }, n));
 	const del = async () => {
@@ -419,6 +421,142 @@ async function regsTab(c, e, api, canWrite, canVerifyPresale) {
 		: emptyState(_t('No registrations.')));
 }
 
+
+
+/* ---- Flyers ---- */
+
+const flyerBadge = (f) => h('span', { class: 'lr-badge ' + (f.status === 'approved' ? 'ok' : (f.status === 'rejected' ? 'cancelled' : 'warn')) },
+	f.status === 'approved' ? _t('Approved') : (f.status === 'rejected' ? _t('Rejected') : _t('Pending approval')));
+
+async function flyerTab(c, e, api, canWrite, canApprove) {
+	let rows = [];
+	try { rows = await api('/events/' + e.id + '/flyers'); }
+	catch { put(c, h('p', {}, _t('No access to flyers.'))); return; }
+	const reload = () => flyerTab(c, e, api, canWrite, canApprove);
+	const fileIn = h('input', { type: 'file', accept: '.pdf,application/pdf', style: 'display:none', onchange: async () => {
+		if (!fileIn.files[0]) return;
+		const fd = new FormData();
+		fd.append('file', fileIn.files[0]);
+		try { await api('/events/' + e.id + '/flyers', { method: 'POST', body: fd }); toast(_t('Flyer uploaded — awaiting approval'), false); reload(); }
+		catch (er) { toast(er.message); }
+	} });
+	const upBtn = h('button', { class: 'lr-btn', onclick: () => fileIn.click() }, _t('Upload PDF flyer'));
+	put(c,
+		h('div', { class: 'lr-callout' }, h('strong', {}, _t('Event flyers')), ' ',
+			_t('PDF flyers are visible after a reviewer approves them.')),
+		canWrite ? h('div', { class: 'lr-formactions' }, upBtn, fileIn) : null,
+		rows.length ? h('div', { class: 'lr-cardsgrid' }, ...rows.map(f => {
+			const acts = [
+				h('a', { class: 'lr-btn secondary', href: OC.generateUrl('/apps/' + APP + '/api/flyers/' + f.id + '/file'), target: '_blank' }, _t('Open')),
+				canApprove && f.status !== 'approved' ? h('button', { class: 'lr-btn secondary', onclick: async () => {
+					try { await api('/flyers/' + f.id + '/approve', { method: 'POST', json: {} }); toast(_t('Flyer approved'), false); reload(); }
+					catch (er) { toast(er.message); }
+				} }, _t('Approve')) : null,
+				canApprove && f.status !== 'rejected' ? h('button', { class: 'lr-btn secondary', onclick: async () => {
+					const note = prompt(_t('Reason for rejection (optional):')) ;
+					if (note === null) return;
+					try { await api('/flyers/' + f.id + '/reject', { method: 'POST', json: { note } }); toast(_t('Flyer rejected'), false); reload(); }
+					catch (er) { toast(er.message); }
+				} }, _t('Reject')) : null,
+				canWrite ? h('button', { class: 'lr-btn secondary', onclick: async () => {
+					if (!confirm(_t('Delete flyer "{name}"?', { name: f.orig_name || f.file_name }))) return;
+					try { await api('/flyers/' + f.id, { method: 'DELETE' }); toast(_t('Deleted'), false); reload(); }
+					catch (er) { toast(er.message); }
+				} }, _t('Delete')) : null,
+			].filter(Boolean);
+			return itemCard({
+				title: f.orig_name || f.file_name,
+				trailing: flyerBadge(f),
+				meta: [
+					_t('uploaded by {user}', { user: f.uploaded_by }) + ' · ' + formatDate(tsDate(f.uploaded_at)),
+					f.reviewed_by ? (f.status === 'approved' ? _t('approved by {user}', { user: f.reviewed_by }) : _t('rejected by {user}', { user: f.reviewed_by })) + ' · ' + formatDate(tsDate(f.reviewed_at)) : null,
+					f.review_note || null,
+				].filter(Boolean),
+				actions: acts,
+			});
+		})) : emptyState(_t('No flyers yet.')));
+}
+
+/* ---- Memberships ---- */
+
+const MEMBER_LABELS = {
+	pending: _t('Pending verification'),
+	verified: _t('Verified'),
+	rejected: _t('Rejected'),
+	revoked: _t('Revoked'),
+};
+const memberBadge = (m) => h('span', { class: 'lr-badge ' + (m.status === 'verified' ? 'ok' : (m.status === 'pending' ? 'warn' : 'cancelled')) }, MEMBER_LABELS[m.status] || m.status);
+
+async function viewMitgliedschaften(v, ME, { api }) {
+	const data = await api('/memberships');
+	const reload = () => viewMitgliedschaften(v, ME, { api });
+	const act = async (m, action, confirmText) => {
+		if (confirmText && !confirm(confirmText)) return;
+		try { await api('/memberships/' + m.id + '/' + action, { method: 'POST', json: {} }); toast(_t('Saved'), false); reload(); }
+		catch (er) { toast(er.message); }
+	};
+	const card = (m) => {
+		const acts = [
+			m.status === 'pending' ? h('button', { class: 'lr-btn secondary', onclick: () => act(m, 'verify') }, _t('Verify membership')) : null,
+			m.status === 'pending' ? h('button', { class: 'lr-btn secondary', onclick: () => act(m, 'reject') }, _t('Reject')) : null,
+			m.status === 'verified' && m.recheck_due ? h('button', { class: 'lr-btn secondary', onclick: () => act(m, 'confirm') }, _t('Confirm still member')) : null,
+			m.status === 'verified' ? h('button', { class: 'lr-btn secondary', onclick: () => act(m, 'revoke', _t('Revoke membership for {name}? Use this when the person left the group.', { name: m.child_name || '#' + m.child_id })) }, _t('Revoke')) : null,
+			['rejected', 'revoked'].includes(m.status) ? h('button', { class: 'lr-btn secondary', onclick: () => act(m, 'verify') }, _t('Verify anyway')) : null,
+		].filter(Boolean);
+		return itemCard({
+			title: (m.child_name || _t('Child #{id}', { id: m.child_id })) + ' — ' + m.group_name,
+			trailing: h('span', {}, memberBadge(m), m.recheck_due ? ' ' : null, m.recheck_due ? h('span', { class: 'lr-badge warn' }, _t('Re-check due')) : null),
+			meta: [
+				m.birthdate ? formatDate(m.birthdate) : null,
+				_t('claimed') + ' ' + formatDate(tsDate(m.claimed_at)) + (m.claim_source === 'sync' ? ' · ' + _t('via registration form') : ''),
+				m.verified_at ? _t('verified by {user}', { user: m.verified_by }) + ' · ' + formatDate(tsDate(m.verified_at)) : null,
+				m.confirmed_at && m.status === 'verified' ? _t('last confirmed') + ' ' + formatDate(tsDate(m.confirmed_at)) : null,
+				m.rejected_at ? _t('rejected by {user}', { user: m.rejected_by }) + ' · ' + formatDate(tsDate(m.rejected_at)) : null,
+				m.revoked_at ? _t('revoked by {user}', { user: m.revoked_by }) + ' · ' + formatDate(tsDate(m.revoked_at)) : null,
+			].filter(Boolean),
+			actions: acts.length ? acts : null,
+		});
+	};
+	const all = data.memberships || [];
+	const pending = all.filter(m => m.status === 'pending');
+	const verified = all.filter(m => m.status === 'verified');
+	const closed = all.filter(m => ['rejected', 'revoked'].includes(m.status));
+	const sections = [];
+	if (ME.caps['settings.manage']) {
+		const groupsTa = h('textarea', { rows: 4, class: 'lr-mono' }, (data.groups || []).join('\n'));
+		const recheckIn = h('input', { type: 'number', min: 1, max: 120, value: data.recheck_months || 12 });
+		sections.push(h('details', { class: 'lr-callout' },
+			h('summary', {}, h('strong', {}, _t('Membership settings'))),
+			h('div', { class: 'lr-form lr-formgrid' },
+				h('div', { class: 'lr-f col-8' }, h('label', { class: 'lr-flabel' }, _t('Membership groups (one per line)')), groupsTa),
+				h('div', { class: 'lr-f col-4' }, h('label', { class: 'lr-flabel' }, _t('Re-check reminder (months)')), recheckIn),
+				formActions(h('button', { class: 'lr-btn', onclick: async () => {
+					try {
+						await api('/settings', { method: 'PUT', json: { membership_groups: groupsTa.value, membership_recheck_months: recheckIn.value ? +recheckIn.value : 12 } });
+						toast(_t('Saved'), false); reload();
+					} catch (er) { toast(er.message); }
+				} }, _t('Save'))))));
+	}
+	sections.push(
+		lrFigures([
+			{ label: _t('Pending claims'), value: pending.length, state: pending.length ? 'warn' : 'ok' },
+			{ label: _t('Verified members'), value: verified.length, state: 'ok' },
+			{ label: _t('Re-checks due'), value: verified.filter(m => m.recheck_due).length, state: verified.some(m => m.recheck_due) ? 'warn' : 'ok' },
+		]),
+		h('h3', { class: 'lr-subhead' }, _t('Pending claims')),
+		pending.length ? h('div', { class: 'lr-cardsgrid' }, ...pending.map(card)) : emptyState(_t('No pending claims.')),
+		h('h3', { class: 'lr-subhead' }, _t('Verified members')),
+		verified.length ? h('div', { class: 'lr-cardsgrid' }, ...verified.map(card)) : emptyState(_t('No verified members yet.')),
+	);
+	if (closed.length) {
+		sections.push(h('details', {}, h('summary', {}, _t('Rejected and revoked')), h('div', { class: 'lr-cardsgrid' }, ...closed.map(card))));
+	}
+	put(v, lrPageHeader({
+		kicker: _t('Leiterrunde · Events'),
+		title: _t('Memberships'),
+		lede: _t('Verified members receive pre-sale access on every pre-sale event. Verification never expires — confirm members again when the re-check is due or revoke when someone leaves their group.'),
+	}), ...sections);
+}
 
 /* ---- Timeline / deadlines / subsidies ---- */
 
@@ -1156,6 +1294,7 @@ mountApp({
 		'#/termin-neu': viewTerminNeu,
 		'#/termin': viewTermin,
 		'#/anmeldungen': viewAnmeldungen,
+		'#/mitgliedschaften': viewMitgliedschaften,
 		'#/familien': viewFamilien,
 		'#/familie': viewFamilie,
 	},

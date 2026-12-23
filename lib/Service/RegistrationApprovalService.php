@@ -14,7 +14,9 @@ use OCA\Leiterrunde\Module\ModuleRegistry;
 use OCA\Leiterrunde\Service\AuditService;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
+use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerification;
 use OCA\LeiterrundeVeranstaltungen\Db\PresaleAccess;
+use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Registration;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
@@ -25,6 +27,7 @@ class RegistrationApprovalService {
 		private RegistrationMapper $regMapper,
 		private EventMapper $eventMapper,
 		private PresaleAccessMapper $accessMapper,
+		private MembershipVerificationMapper $membershipMapper,
 		private ModuleRegistry $modules,
 		private AuditService $audit,
 		private LoggerInterface $logger,
@@ -47,7 +50,14 @@ class RegistrationApprovalService {
 	}
 
 	public function hasAccess(Event $event, ?int $childId, ?int $now = null): bool {
-		return $this->validAccess($event, $childId, $now) !== null;
+		if ($childId === null) {
+			return false;
+		}
+		if ($this->validAccess($event, $childId, $now) !== null) {
+			return true;
+		}
+		$membership = $this->membershipMapper->findForChild($childId);
+		return $membership !== null && $membership->getStatus() === MembershipVerification::STATUS_VERIFIED;
 	}
 
 	public function statusForNewRegistration(Event $event, ?int $childId, ?int $now = null): string {
@@ -77,6 +87,34 @@ class RegistrationApprovalService {
 			}
 			$r->setStatus('active');
 		}
+	}
+
+	/** @return int[] registration ids activated for a globally verified child across all events */
+	public function activatePendingForChildGlobal(int $childId): array {
+		$ids = [];
+		foreach ($this->regMapper->findForChild($childId) as $r) {
+			if ($r->getStatus() !== 'pending') {
+				continue;
+			}
+			try {
+				$event = $this->eventMapper->find($r->getEventId());
+			} catch (\Throwable) {
+				continue;
+			}
+			$before = $r->jsonSerialize();
+			try {
+				$r = $this->activate($r, $event);
+			} catch (\Throwable $e) {
+				$this->logger->warning('Leiterrunde membership activation failed for registration {id}', [
+					'id' => $r->getId(),
+					'exception' => $e::class,
+				]);
+				continue;
+			}
+			$this->audit->diff('registration', $r->getId(), $before, ['_action' => 'membership_verified']);
+			$ids[] = $r->getId();
+		}
+		return $ids;
 	}
 
 	/** @return int[] registration ids activated for a newly verified child */

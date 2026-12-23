@@ -129,6 +129,15 @@ müssen gemeinsam kommen.
   darf serialisiert höchstens 16 KiB umfassen. Bei neuen Registrierungen ist
   ein nicht-leeres `name`-Feld Pflicht. Verletzungen liefern `422` statt
   Datenbankfehlern oder still abgeschnittener Stammdaten.
+- `membership_group` (optional, String max. 200 Zeichen): Mitgliedschafts-
+  Selbstauskunft der angemeldeten Person („Ich bin Mitglied in Gruppe …").
+  Der Wert muss exakt einer serverseitig konfigurierten Gruppe
+  (Einstellung `membership_groups`) entsprechen. Die Selbstauskunft gewährt
+  **niemals** selbstständig Zugang — sie erzeugt nur eine `pending`-
+  Verifikationsanfrage, die ein berechtigter Mensch prüfen muss. Ungültige
+  oder unbekannte Gruppen werden verworfen, ohne die Registrierung
+  abzulehnen; die Antwort zeigt das Ergebnis in `membership_claim`
+  (`pending` | `verified` | `invalid_group` | `null`).
 
 Antwort:
 
@@ -225,6 +234,48 @@ Sicherheitsentscheidungen sind:
   Verwendung des Pre-Access. Ebenso bleibt eine während gültigem Pre-Access
   bestätigte Anmeldung aktiv, wenn die Verifizierung später zeitlich abläuft.
 
+### Mitgliedschafts-Verifizierung (global, ohne Ablauf)
+
+Zusätzlich zum je-Veranstaltung-Pre-Access gibt es eine **globale
+Mitgliedschafts-Verifizierung** pro Kind. Design-Entscheidungen:
+
+- **Niemals selbstschaltend.** Die Selbstauskunft im Formular
+  (`membership_group`) erzeugt ausschließlich eine `pending`-Anfrage.
+  Zugang entsteht erst, wenn ein Mensch mit `presale.verify` die
+  Mitgliedschaft verifiziert. Damit unterscheidet sie sich vom früher
+  verworfenen „globalen verifiziert-Schalter": Der Verifizierungsakt ist
+  eine bewusste, auditierbare Entscheidung einer berechtigten Person,
+  keine Ableitung aus Formularangaben.
+- **Pro Kind, nicht pro Familie** — wie bisher kein impliziter
+  Geschwister-Zugang.
+- **Kein Ablauf.** Mitgliedschaften enden praktisch nie von selbst; die
+  Verifizierung ist daher unbefristet. Statt automatischer Abläufe gibt es
+  eine passive Nachprüfungs-Erinnerung: Nach `membership_recheck_months`
+  (Standard 12, konfigurierbar) seit Verifizierung bzw. letzter Bestätigung
+  erscheint die Mitgliedschaft in der Übersicht als „Nachprüfung fällig"
+  und im Dashboard-Tile. Verifizierende können dann **bestätigen** (setzt
+  den Intervall zurück) oder **widerrufen** (z.B. wenn jemand die Gruppe
+  verlassen hat). Widerruf ist wie beim Pre-Access nicht retroaktiv für
+  bereits bestätigte Anmeldungen.
+- **Wirkung.** Ein verifiziertes Kind erhält bei **jeder** Veranstaltung
+  mit aktivem Vorverkauf sofort `active`; die Zuordnung passiert über den
+  bestehenden Kind-Datensatz, nicht über Namen. Beim Verifizieren werden
+  alle wartenden Anmeldungen des Kindes (veranstaltungsübergreifend)
+  aktiviert.
+- **Ablehnung und erneute Anfrage.** Eine abgelehnte oder widerrufene
+  Mitgliedschaft kann erneut beantragt werden (z.B. bei erneutem
+  Gruppenbeitritt) — sie landet erneut als `pending` beim Prüfer, niemals
+  automatisch als verifiziert. Pro Kind existiert genau ein Datensatz;
+  erneute Selbstauskünfte aktualisieren nur die offene Anfrage.
+- **Konfigurierbare Gruppen.** Die Gruppenliste (`membership_groups`,
+  eine pro Zeile, max. 50 Einträge à 200 Zeichen) wird über die Einstellungen
+  gepflegt. Das WordPress-Plugin soll dieselbe Liste als Auswahl anbieten
+  (Plugin-Einstellung), damit keine Tippfehler-Gruppen entstehen; der
+  Server validiert trotzdem gegen seine eigene Liste.
+- **Datenminimierung.** Gespeichert werden nur Kind-Verknüpfung,
+  Gruppenname, Status und handelnde Benutzerkennungen. Family-Purge und
+  DSGVO-Löschung entfernen die Zeilen mit.
+
 ### Verifikations-Erweiterung für Pre-Access
 
 `family_verify` kann optional die Remote-Event-ID enthalten. Erst nach der
@@ -245,7 +296,7 @@ Die `registration`-Antwort enthält zusätzlich `status` und `presale_access`:
 
 ```json
 {"ok": true, "registration_id": 88, "status": "pending", "presale_access": false,
- "payment_ref": null}
+ "payment_ref": null, "membership_claim": "pending"}
 ```
 
 - `active` = sofort bestätigt (normaler Verkauf, Vorverkauf mit gültigem

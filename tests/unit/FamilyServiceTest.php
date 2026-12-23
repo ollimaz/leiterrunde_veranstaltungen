@@ -36,11 +36,12 @@ class FamilyServiceTest extends TestCase {
 			'childMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class),
 			'regMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class),
 			'presaleAccessMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class),
+			'membershipMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper::class),
 			'audit' => $this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
 			'logger' => $this->createMock(\Psr\Log\LoggerInterface::class),
 		];
 		return new FamilyService(
-			$deps['guardianMapper'], $deps['childMapper'], $deps['regMapper'], $deps['presaleAccessMapper'],
+			$deps['guardianMapper'], $deps['childMapper'], $deps['regMapper'], $deps['presaleAccessMapper'], $deps['membershipMapper'],
 			$deps['moduleConfig'], $deps['settings'], $deps['audit'], $deps['mailer'], $deps['logger'],
 		);
 	}

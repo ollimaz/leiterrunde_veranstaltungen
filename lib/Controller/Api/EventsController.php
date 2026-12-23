@@ -14,6 +14,7 @@ use OCA\Leiterrunde\AppInfo\Application;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCA\LeiterrundeVeranstaltungen\Db\EventCost;
 use OCA\LeiterrundeVeranstaltungen\Db\EventCostMapper;
+use OCA\LeiterrundeVeranstaltungen\Db\EventFlyerMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMilestone;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMilestoneMapper;
@@ -45,6 +46,8 @@ class EventsController extends ApiController {
 		private EventTeamMapper $teamMapper,
 		private \OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper $regMapper,
 		private \OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper $presaleAccessMapper,
+		private EventFlyerMapper $flyerMapper,
+		private \OCA\Leiterrunde\Service\DocumentStorageService $flyerStorage,
 		private EventCostMapper $costMapper,
 		private EventMilestoneMapper $milestoneMapper,
 		private PersonMapper $personMapper,
@@ -187,6 +190,14 @@ class EventsController extends ApiController {
 			$event = $this->mapper->find($id);
 			$this->milestoneMapper->deleteForEvent($id);
 			$this->presaleAccessMapper->deleteForEvent($id);
+			foreach ($this->flyerMapper->findForEvent($id) as $flyer) {
+				try {
+					$this->flyerStorage->get($flyer->getFileOwner(), $flyer->getFileId())->delete();
+				} catch (\Throwable) {
+					// file already gone — the metadata rows are removed regardless
+				}
+			}
+			$this->flyerMapper->deleteForEvent($id);
 			$this->mapper->delete($event);
 			$this->audit->diff('event', $id, null, ['_action' => 'deleted']);
 			return ['ok' => true];

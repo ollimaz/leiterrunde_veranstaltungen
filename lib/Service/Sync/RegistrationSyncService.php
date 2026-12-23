@@ -16,6 +16,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\Registration;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\FamilyService;
+use OCA\LeiterrundeVeranstaltungen\Service\MembershipService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
 
 use OCA\Leiterrunde\Exception\ApiException;
@@ -30,6 +31,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		private ModuleRegistry $modules,
 		private FamilyService $families,
 		private RegistrationApprovalService $approval,
+		private MembershipService $memberships,
 	) {
 	}
 
@@ -124,7 +126,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 				throw new ApiException('unknown event', 404);
 			}
 			$access = $this->approval->validAccess($event, $ids['child_id']);
-			$result['presale_access'] = $access !== null;
+			$result['presale_access'] = $this->approval->hasAccess($event, $ids['child_id']);
 			$result['presale_expires_at'] = $access?->getExpiresAt();
 		}
 		return $result;
@@ -212,8 +214,16 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		if ($r->getStatus() === 'active' && $event->getFee() !== null && (float)$event->getFee() > 0) {
 			$this->approval->ensureObligation($event, $r);
 		}
+		$membershipClaim = null;
+		if (isset($reg['membership_group']) && $r->getChildId() !== null
+			&& (is_string($reg['membership_group']) || is_numeric($reg['membership_group']))
+			&& strlen((string)$reg['membership_group']) <= 1024) {
+			$group = trim((string)$reg['membership_group']);
+			$membershipClaim = $group === '' ? null : $this->memberships->claim($r->getChildId(), $group, 'sync');
+		}
 		return [
 			'registration_id' => $r->getId(),
+			'membership_claim' => $membershipClaim,
 			'status' => $r->getStatus(),
 			'presale_access' => $this->approval->hasAccess($event, $r->getChildId()),
 			'payment_ref' => $r->getPaymentRef(),

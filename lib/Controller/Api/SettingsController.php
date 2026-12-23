@@ -59,6 +59,14 @@ class SettingsController extends ApiController {
 						throw new ApiException('Invalid value for setting: ' . $k, 422);
 					}
 					$this->config->set($k, (string)(int)$v);
+				} elseif ($k === 'membership_groups') {
+					\OCA\LeiterrundeVeranstaltungen\Service\MembershipService::validateGroupList((string)$v);
+					$this->config->set($k, (string)$v);
+				} elseif ($k === 'membership_recheck_months') {
+					if (!is_numeric($v) || (int)$v < 1 || (int)$v > 120) {
+						throw new ApiException('Invalid value for setting: ' . $k, 422);
+					}
+					$this->config->set($k, (string)(int)$v);
 				} else {
 					throw new ApiException('Unbekannte Einstellung: ' . $k, 400);
 				}
