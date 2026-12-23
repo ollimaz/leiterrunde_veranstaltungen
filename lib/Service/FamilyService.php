@@ -356,10 +356,11 @@ class FamilyService {
 	/**
 	 * Familienzuordnung bei eingehender Registrierung.
 	 * Token-Treffer → bestehende Datensätze + Guardian-Aktualisierung.
+	 * Weiteres Kind einer gemeinsamen Buchung ($bookingGuardianId) → gleiche Familie.
 	 * Sonst → neuer Guardian + Kind; E-Mail-Kollision liefert merge_token.
 	 * @return array{child: ?Child, guardian: ?Guardian, email_match: bool, merge_token: ?string}
 	 */
-	public function resolveFamily(array $reg, ?string $eventEnd, int $now): array {
+	public function resolveFamily(array $reg, ?string $eventEnd, int $now, ?int $bookingGuardianId = null): array {
 		$token = isset($reg['lookup_token']) ? trim((string)$reg['lookup_token']) : '';
 		if ($token !== '') {
 			$ids = $this->verifyLookupToken($token, $now);
@@ -395,6 +396,22 @@ class FamilyService {
 			throw new ApiException('child and guardian must be sent together', 422);
 		}
 
+		if ($bookingGuardianId !== null) {
+			try {
+				$guardian = $this->guardianMapper->find($bookingGuardianId);
+			} catch (\Throwable) {
+				$guardian = null;
+			}
+			if ($guardian !== null) {
+				$child = $this->findChildOf($guardian, $childData);
+				if ($child === null) {
+					$child = $this->createChild($childData, $guardian, $eventEnd, $now);
+					$this->audit->diff('child', $child->getId(), null, ['_action' => 'created']);
+				}
+				return ['child' => $child, 'guardian' => $guardian, 'email_match' => false, 'merge_token' => null];
+			}
+		}
+
 		$guardian = $this->createGuardian($guardianData, $childData, $reg, $now);
 		$child = $this->createChild($childData, $guardian, $eventEnd, $now);
 		$this->audit->diff('guardian', $guardian->getId(), null, ['_action' => 'created']);
@@ -413,6 +430,41 @@ class FamilyService {
 		return ['child' => $child, 'guardian' => $guardian, 'email_match' => $emailMatch, 'merge_token' => $mergeToken];
 	}
 
+	/** Kind einer Familie anhand von Name und Geburtsdatum. */
+	private function findChildOf(Guardian $guardian, array $d): ?Child {
+		$norm = self::normalizeName((string)($d['first_name'] ?? ''), (string)($d['last_name'] ?? ''));
+		foreach ($this->childMapper->findForGuardian($guardian->getId()) as $c) {
+			if ($c->getNameNorm() === $norm && $c->getBirthdate() === ($d['birthdate'] ?? null)) {
+				return $c;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Angemeldetes Kind, ohne etwas anzulegen: über das Lookup-Token oder die Formulardaten.
+	 * @return array{child_id: ?int, guardian_id: ?int, first_name: string, last_name: string, birthdate: ?string}
+	 */
+	public function peekChild(array $reg, int $now): array {
+		$token = isset($reg['lookup_token']) ? trim((string)$reg['lookup_token']) : '';
+		if ($token !== '') {
+			$ids = $this->verifyLookupToken($token, $now);
+			if ($ids === null) {
+				throw new ApiException('invalid lookup token', 422);
+			}
+			try {
+				$child = $this->childMapper->find($ids['child_id']);
+			} catch (\Throwable) {
+				throw new ApiException('lookup token references unknown family', 422);
+			}
+			return ['child_id' => $child->getId(), 'guardian_id' => $child->getGuardianId(),
+				'first_name' => $child->getFirstName(), 'last_name' => $child->getLastName(), 'birthdate' => $child->getBirthdate()];
+		}
+		$d = is_array($reg['child'] ?? null) ? $reg['child'] : [];
+		$str = static fn (string $k): string => is_scalar($d[$k] ?? null) ? trim((string)$d[$k]) : '';
+		return ['child_id' => null, 'guardian_id' => null, 'first_name' => $str('first_name'), 'last_name' => $str('last_name'), 'birthdate' => $str('birthdate') ?: null];
+	}
+
 	/** Merge-Verify: provisorischen Guardian in den bestehenden überführen. */
 	public function mergeGuardians(int $childId, int $provisionalGid, int $existingGid): array {
 		try {
@@ -425,10 +477,16 @@ class FamilyService {
 		if ($child->getGuardianId() !== $from->getId()) {
 			throw new ApiException('merge token mismatch', 422);
 		}
-		$child->setGuardianId($into->getId());
-		$child->setLinkState(Child::LINK_CONFIRMED);
-		$child->setUpdatedAt(time());
-		$this->childMapper->update($child);
+		// Alle Kinder umhängen: eine gemeinsame Buchung kann mehrere enthalten.
+		foreach ([$child, ...$this->childMapper->findForGuardian($from->getId())] as $c) {
+			if ($c->getId() === $child->getId() && $c !== $child) {
+				continue;
+			}
+			$c->setGuardianId($into->getId());
+			$c->setLinkState(Child::LINK_CONFIRMED);
+			$c->setUpdatedAt(time());
+			$this->childMapper->update($c);
+		}
 		foreach ($this->regMapper->findForGuardian($from->getId()) as $reg) {
 			$reg->setGuardianId($into->getId());
 			$reg->setUpdatedAt(time());

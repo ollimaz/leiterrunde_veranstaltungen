@@ -14,6 +14,7 @@ use OCA\Leiterrunde\AppInfo\Application;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
+use OCA\LeiterrundeVeranstaltungen\Service\TicketService;
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Module\IObligationProvider;
 use OCA\Leiterrunde\Module\ModuleRegistry;
@@ -50,12 +51,23 @@ class RegistrationsController extends ApiController {
 	}
 
 	#[NoAdminRequired]
-	public function update(int $id, ?string $status = null, ?string $payment_state = null): JSONResponse {
-		return $this->wrap(function () use ($id, $status, $payment_state) {
+	public function update(int $id, ?string $status = null, ?string $payment_state = null, ?string $ticket_id = null): JSONResponse {
+		return $this->wrap(function () use ($id, $status, $payment_state, $ticket_id) {
 			$this->perm->require('registrations.read');
 			$this->perm->require('events.write');
 			$r = $this->mapper->find($id);
 			$before = $r->jsonSerialize();
+			if ($ticket_id !== null) {
+				$event = $this->eventMapper->find($r->getEventId());
+				$ticket = TicketService::find($event, $ticket_id);
+				if ($ticket === null) {
+					throw new ApiException('Unknown ticket type', 422);
+				}
+				$this->approval->applyTicket($r, $ticket);
+				if ($r->getStatus() === 'active') {
+					$this->approval->ensureObligation($event, $r);
+				}
+			}
 			if ($status !== null) {
 				if (!in_array($status, ['active', 'cancelled', 'pending'], true)) {
 					throw new ApiException('Invalid status', 422);

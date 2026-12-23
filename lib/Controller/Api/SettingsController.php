@@ -28,6 +28,7 @@ class SettingsController extends ApiController {
 		private PermissionService $perm,
 		private ModuleConfigService $config,
 		private SettingsService $coreSettings,
+		private \OCA\LeiterrundeVeranstaltungen\Db\EventMapper $eventMapper,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -61,7 +62,10 @@ class SettingsController extends ApiController {
 					$this->config->set($k, (string)(int)$v);
 				} elseif ($k === 'membership_groups') {
 					\OCA\LeiterrundeVeranstaltungen\Service\MembershipService::validateGroupList((string)$v);
-					$this->config->set($k, (string)$v);
+					if ($this->config->get($k) !== (string)$v) {
+						$this->config->set($k, (string)$v);
+						$this->eventMapper->markPublishedForSync();
+					}
 				} elseif ($k === 'membership_recheck_months') {
 					if (!is_numeric($v) || (int)$v < 1 || (int)$v > 120) {
 						throw new ApiException('Invalid value for setting: ' . $k, 422);

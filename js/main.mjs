@@ -28,6 +28,28 @@ const registrationBadge = (r) => r.status === 'pending'
 	? h('span', { class: 'lr-badge pending' }, _t('Pending approval'))
 	: badge(r.status === 'active' ? 'aktiv' : 'cancelled');
 
+/* ---- Registration state and ticket types ---- */
+
+const toLocalInput = (ts) => { if (!ts) return ''; const d = new Date(ts * 1000); return localDate(d) + 'T' + d.toTimeString().slice(0, 5); };
+const fromLocalInput = (v) => (v ? Math.floor(new Date(v).getTime() / 1000) : null);
+const formatDateTime = (ts) => formatDate(tsDate(ts)) + ', ' + new Date(ts * 1000).toTimeString().slice(0, 5);
+const TICKET_LABELS = { regular: _t('Regular'), sibling: _t('Additional sibling'), member: _t('Member') };
+const ticketName = (r) => r.ticket_label || r.label || TICKET_LABELS[r.ticket_id || r.id] || TICKET_LABELS.regular;
+const eventTickets = (e) => { try { return JSON.parse(e.tickets || '[]') || []; } catch { return []; } };
+const GROUP_OWN = '@own';
+const groupName = (g) => (g === GROUP_OWN ? _t('Own association') : g);
+const actorName = (u) => (u === '@member-list' ? _t('member list') : u);
+
+/** [badge class, short label, explanation] of the registration right now. */
+function registrationState(e, taken) {
+	if (e.status !== 'published') return ['missing', _t('Not published'), _t('Publish the event so that the website can accept registrations.')];
+	if (e.reg_paused_at) return ['warn', _t('Paused'), _t('Paused since {time}. The website accepts no registrations.', { time: formatDateTime(e.reg_paused_at) })];
+	if (e.reg_start_at && e.reg_start_at * 1000 > Date.now()) return ['info', _t('Not open yet'), _t('Opens on {time}.', { time: formatDateTime(e.reg_start_at) })];
+	if (e.reg_deadline && e.reg_deadline < localDate()) return ['cancelled', _t('Closed'), _t('The registration deadline was {date}.', { date: formatDate(e.reg_deadline) })];
+	if (e.capacity && taken >= e.capacity) return ['warn', _t('Full'), _t('All {cap} places are taken.', { cap: e.capacity })];
+	return ['ok', _t('Open'), e.reg_deadline ? _t('Open until {date}.', { date: formatDate(e.reg_deadline) }) : _t('Open without a deadline.')];
+}
+
 async function viewListe(v, ME, { api }) {
 	const events = await api('/events');
 	const canWrite = ME.caps['events.write'];
@@ -59,16 +81,11 @@ async function viewListe(v, ME, { api }) {
 
 function eventForm(v, ME, { api }) {
 	const titleI = h('input', {}), start = h('input', { type: 'date' }), end = h('input', { type: 'date' }),
-		loc = h('input', {}), fee = h('input', { type: 'number', step: '0.01' }), cap = h('input', { type: 'number' }),
-		dl = h('input', { type: 'date' }), desc = h('textarea', { rows: 3 });
-	const fields = h('textarea', { rows: 5 });
-	const presaleEnabled = h('input', { type: 'checkbox' });
-	const presaleUntil = h('input', { type: 'date' });
-	const verificationDays = h('input', { type: 'number', min: 1, max: 3650, value: 30 });
+		loc = h('input', {}), desc = h('textarea', { rows: 3 });
 	const templateSel = h('select', {}, h('option', { value: '' }, _t('No template')));
 	const templateHint = h('p', { class: 'lr-small lr-muted' }, _t('Template defaults are applied automatically. Explicitly entered values win.'));
 	let templates = [];
-	let endAuto = false, deadlineAuto = false;
+	let endAuto = false, defaultFields = '[]';
 	const addDays = (dateStr, days) => {
 		const d = new Date(dateStr + 'T00:00:00');
 		d.setDate(d.getDate() + days);
@@ -94,10 +111,6 @@ function eventForm(v, ME, { api }) {
 			titleI.value = tpl.title_suggestion.replace('%Y', ref.slice(0, 4)).replace('%m', ref.slice(5, 7));
 		}
 		if (startDate && tpl.duration_days !== null) { end.value = addDays(startDate, tpl.duration_days); endAuto = true; }
-		if (startDate && tpl.reg_deadline_offset !== null) { dl.value = addDays(startDate, tpl.reg_deadline_offset); deadlineAuto = true; }
-		cap.value = tpl.capacity ?? '';
-		fee.value = tpl.fee ?? '';
-		fields.value = JSON.stringify(tpl.reg_fields || [], null, 2);
 		if (!silent) toast(_t('Template applied'), false);
 	};
 	api('/events/templates').then(ts => {
@@ -106,29 +119,24 @@ function eventForm(v, ME, { api }) {
 	}).catch(() => {});
 	templateSel.addEventListener('change', () => { showTemplateHint(); applyTemplate(true); });
 	end.addEventListener('input', () => { endAuto = false; });
-	dl.addEventListener('input', () => { deadlineAuto = false; });
 	start.addEventListener('change', () => {
 		const tpl = selectedTemplate();
 		if (!tpl || !start.value) return;
 		if ((endAuto || !end.value) && tpl.duration_days !== null) end.value = addDays(start.value, tpl.duration_days);
-		if ((deadlineAuto || !dl.value) && tpl.reg_deadline_offset !== null) dl.value = addDays(start.value, tpl.reg_deadline_offset);
 	});
-	api('/settings').then(s => { if (!fields.value) fields.value = s.default_reg_fields || '[]'; });
+	api('/settings').then(s => { defaultFields = s.default_reg_fields || '[]'; }).catch(() => {});
 	const templateControl = h('span', {}, templateSel, ' ', h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => applyTemplate(false) }, _t('Apply')));
 	const form = h('div', { class: 'lr-form lr-formgrid' },
 		field(_t('Template'), templateControl, 6), field(_t('Template defaults'), templateHint, 6),
 		field(_t('Title'), titleI, 8), field(_t('Location'), loc, 4),
 		field(_t('Start'), start, 3), field(_t('End'), end, 3),
-		field(_t('Registration deadline'), dl, 3), field(_t('Capacity'), cap, 3),
-		field(_t('Fee (EUR)'), fee, 3),
-		h('div', { class: 'lr-f col-3' }, h('label', { class: 'lr-flabel' }, _t('Pre-sale')), checkField(_t('Enable verified pre-access'), presaleEnabled)),
-		field(_t('Pre-sale end'), presaleUntil, 3),
-		field(_t('Verification validity (days)'), verificationDays, 3),
-		field(_t('Registration fields (JSON)'), fields, 12),
 		field(_t('Description'), desc, 12),
+		h('p', { class: 'lr-f col-12 lr-small lr-muted' }, _t('Prices, places, deadlines and pre-sale follow in the next step, in the "Registrations" tab.')),
 		formActions(h('button', { class: 'lr-btn', onclick: async () => {
 			try {
-				const e = await api('/events', { method: 'POST', json: { title: titleI.value, start_date: start.value, template: templateSel.value || null, end_date: end.value || null, location: loc.value || null, fee: fee.value ? +fee.value : null, capacity: cap.value ? +cap.value : null, reg_deadline: dl.value || null, reg_fields: fields.value, description: desc.value || null, presale_enabled: presaleEnabled.checked, presale_until: presaleUntil.value || null, verification_valid_days: verificationDays.value ? +verificationDays.value : 30 } });
+				const json = { title: titleI.value, start_date: start.value, template: templateSel.value || null, end_date: end.value || null, location: loc.value || null, description: desc.value || null };
+				if (!json.template) json.reg_fields = defaultFields;
+				const e = await api('/events', { method: 'POST', json });
 				draft.clear(); toast(_t('Created'), false); location.hash = '#/detail/' + e.id;
 			} catch (e) { toast(e.message); }
 		} }, _t('Create')),
@@ -157,7 +165,6 @@ async function viewDetail(v, ME, { api, coreApi }) {
 		[_t('Registrations'), (c) => regsTab(c, e, api, canWrite, canVerifyPresale)],
 	];
 	defs.push([_t('Flyer'), (c) => flyerTab(c, e, api, canWrite, !!ME.caps['flyer.approve'])]);
-	if (ME.caps['presale.verify']) defs.push([_t('Pre-sale access'), (c) => presaleTab(c, e, api)]);
 	for (const [n, fn] of defs) tabs.append(h('button', { onclick: () => show(n, fn) }, n));
 	const del = async () => {
 		if (!confirm(_t('Delete event "{title}"? This cannot be undone.', { title: e.title }))) return;
@@ -195,10 +202,6 @@ async function dataTab(c, e, canWrite, api) {
 		put(c, h('dl', { class: 'lr-facts' }, ...[
 			[_t('Title'), e.title], [_t('Location'), e.location],
 			[_t('Start'), formatDate(e.start_date)], [_t('End'), formatDate(e.end_date)],
-			[_t('Registration deadline'), formatDate(e.reg_deadline)],
-			[_t('Capacity'), e.capacity], [_t('Fee'), e.fee !== null && e.fee !== undefined ? formatMoney(e.fee) : null],
-			[_t('Pre-sale'), e.presale_enabled ? _t('Enabled until {date}', { date: formatDate(e.presale_until) }) : _t('Disabled')],
-			e.presale_enabled ? [_t('Verification validity'), _n('%n day', '%n days', e.verification_valid_days || 30)] : null,
 			[_t('Description'), e.description],
 		].filter(r => r && r[1] !== null && r[1] !== undefined && r[1] !== '').flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])));
 		return;
@@ -209,40 +212,21 @@ async function dataTab(c, e, canWrite, api) {
 		inputs[k] = h('input', { value: e[k] ?? '', type: type || 'text' });
 		return h('div', { class: 'lr-f col-' + span }, h('label', { class: 'lr-flabel' }, l), inputs[k]);
 	};
-	const feeWrap = wrap('fee', _t('Fee'), 3);
-	const suggested = h('span', { class: 'lr-muted lr-small' });
-	feeWrap.append(suggested);
 	form.append(wrap('title', _t('Title'), 8), wrap('location', _t('Location'), 4),
-		wrap('start_date', _t('Start'), 3, 'date'), wrap('end_date', _t('End'), 3, 'date'),
-		wrap('reg_deadline', _t('Registration deadline'), 3, 'date'), wrap('capacity', _t('Capacity'), 3),
-		feeWrap);
-	inputs.presale_enabled = h('input', { type: 'checkbox' });
-	inputs.presale_enabled.checked = !!e.presale_enabled;
-	form.append(
-		h('div', { class: 'lr-f col-3' }, h('label', { class: 'lr-flabel' }, _t('Pre-sale')), checkField(_t('Enable verified pre-access'), inputs.presale_enabled)),
-		wrap('presale_until', _t('Pre-sale end'), 3, 'date'),
-		wrap('verification_valid_days', _t('Verification validity (days)'), 3, 'number'));
-	api('/events/' + e.id + '/calculation').then(cal => {
-		suggested.textContent = cal.suggested_fee !== null ? _t('Suggestion from budget: ') + formatMoney(cal.suggested_fee) : '';
-	}).catch(() => {});
+		wrap('start_date', _t('Start'), 3, 'date'), wrap('end_date', _t('End'), 3, 'date'));
 	const desc = h('textarea', { rows: 3 }, e.description || '');
-	const rf = h('textarea', { rows: 5, class: 'lr-mono' }, e.reg_fields || '[]');
-	form.append(h('div', { class: 'lr-f col-12' }, h('label', { class: 'lr-flabel' }, _t('Description')), desc),
-		h('div', { class: 'lr-f col-12' }, h('label', { class: 'lr-flabel' }, _t('Registration fields (JSON)')), rf));
+	form.append(h('div', { class: 'lr-f col-12' }, h('label', { class: 'lr-flabel' }, _t('Description')), desc));
 	{
 		form.append(formActions(h('button', { class: 'lr-btn', onclick: async () => {
 			try {
 				const r = await api('/events/' + e.id, { method: 'PUT', json: {
 					title: inputs.title.value, start_date: inputs.start_date.value,
 					end_date: inputs.end_date.value || null, location: inputs.location.value || null,
-					fee: inputs.fee.value ? +inputs.fee.value : null, capacity: inputs.capacity.value ? +inputs.capacity.value : null,
-					reg_deadline: inputs.reg_deadline.value || null, reg_fields: rf.value, description: desc.value || null,
-					presale_enabled: inputs.presale_enabled.checked, presale_until: inputs.presale_until.value || null,
-					verification_valid_days: inputs.verification_valid_days.value ? +inputs.verification_valid_days.value : 30,
+					description: desc.value || null,
 				}});
 				if (r.sync_result && !r.sync_result.ok) toast(_t('Saved, sync error: ') + r.sync_result.error);
 				else toast(_t('Saved'), false);
-				c.textContent = ''; dataTab(c, await api('/events/' + e.id), canWrite, api);
+				Object.assign(e, r); dataTab(c, e, canWrite, api);
 			} catch (err) { toast(err.message); }
 		} }, _t('Save'))));
 	}
@@ -344,16 +328,12 @@ async function presaleTab(c, e, api) {
 		field(_t('Verification expires'), expiry, 3),
 		formActions(grantBtn));
 	put(c,
-		h('div', { class: 'lr-callout' }, h('strong', {}, presaleBadge(e) || _t('Pre-sale disabled')), ' ',
-			e.presale_enabled
-				? _t('Verified children register immediately. Other registrations stay pending until the pre-sale ends.')
-				: _t('Enable pre-sale in the event details to use verified early access.')),
 		lrFigures([
 			{ label: _t('Verified active'), value: activeCount, state: activeCount ? 'ok' : 'missing' },
 			{ label: _t('Verifications expired'), value: expiredCount, state: expiredCount ? 'warn' : 'ok' },
 			{ label: _t('Verification validity'), value: _n('%n day', '%n days', e.verification_valid_days || 30) },
 		]),
-		e.presale_enabled ? grantForm : null,
+		grantForm,
 		rows.length ? h('div', { class: 'lr-cardsgrid' }, ...rows.map(r => {
 			const state = r.effective_state;
 			const trailing = h('span', { class: 'lr-badge ' + (state === 'active' ? 'ok' : 'cancelled') },
@@ -376,17 +356,144 @@ async function presaleTab(c, e, api) {
 		})) : emptyState(_t('No verifications yet.')));
 }
 
+/** Status line with the pause switch. */
+function registrationStatus(e, taken, canWrite, api, reload) {
+	const [cls, label, text] = registrationState(e, taken);
+	const toggle = async (ev) => {
+		ev.target.disabled = true;
+		try {
+			const r = await api('/events/' + e.id, { method: 'PUT', json: { reg_paused: !e.reg_paused_at } });
+			Object.assign(e, r);
+			if (r.sync_result && !r.sync_result.ok) toast(_t('Saved, sync error: ') + r.sync_result.error);
+			else toast(e.reg_paused_at ? _t('Registration paused') : _t('Registration resumed'), false);
+			reload();
+		} catch (er) { toast(er.message); ev.target.disabled = false; }
+	};
+	return h('div', { class: 'lr-regstate' },
+		h('span', { class: 'lr-badge ' + cls }, label),
+		h('span', { class: 'lr-regstate-text' }, text),
+		canWrite ? h('button', { class: 'lr-btn ' + (e.reg_paused_at ? '' : 'secondary'), type: 'button', onclick: toggle },
+			e.reg_paused_at ? _t('Resume registration') : _t('Pause registration')) : null);
+}
+
+/** Everything that controls the registration: period, places, prices, pre-sale, form fields. */
+function registrationSettings(e, api, reload) {
+	const input = (type, value, extra = {}) => h('input', { type, value: value ?? '', ...extra });
+	const money = (value) => input('number', value, { step: '0.01', min: '0', inputmode: 'decimal' });
+	const start = input('datetime-local', toLocalInput(e.reg_start_at));
+	const deadline = input('date', e.reg_deadline);
+	const capacity = input('number', e.capacity, { min: '1' });
+	const fee = money(e.fee);
+	const suggested = h('span', { class: 'lr-muted lr-small' });
+	api('/events/' + e.id + '/calculation').then(cal => {
+		if (cal.suggested_fee !== null) suggested.textContent = _t('Suggestion from budget: ') + formatMoney(cal.suggested_fee);
+	}).catch(() => {});
+
+	const tickets = eventTickets(e);
+	const reduced = (id, title, hint) => {
+		const t = tickets.find(x => x.id === id);
+		const on = h('input', { type: 'checkbox' });
+		on.checked = !!t;
+		const price = money(t ? t.price : '');
+		const apply = () => { price.disabled = !on.checked; };
+		on.addEventListener('change', () => { apply(); if (on.checked) price.focus(); });
+		apply();
+		return {
+			el: h('div', { class: 'lr-ticket' }, h('div', { class: 'lr-ticket-name' }, checkField(title, on), h('span', { class: 'lr-small lr-muted' }, hint)),
+				h('label', { class: 'lr-ticket-price' }, h('span', {}, _t('Price (EUR)')), price)),
+			collect: () => {
+				if (!on.checked) return null;
+				if (price.value === '') throw new Error(_t('Please enter a price for "{ticket}"', { ticket: title }));
+				return { id, label: '', price: +price.value };
+			},
+		};
+	};
+	const sibling = reduced('sibling', _t('Additional sibling'), _t('Applies from the second child of a family.'));
+	const member = reduced('member', _t('Member'), _t('Only with a confirmed member number.'));
+	const extraRows = h('div', {});
+	const addExtra = (t = {}) => {
+		const label = input('text', t.label, { maxlength: 100, placeholder: _t('e.g. day guest') });
+		const price = money(t.price);
+		const row = h('div', { class: 'lr-ticket' },
+			h('label', { class: 'lr-ticket-name' }, h('span', { class: 'lr-small lr-muted' }, _t('Further ticket type')), label),
+			h('label', { class: 'lr-ticket-price' }, h('span', {}, _t('Price (EUR)')), price),
+			h('button', { class: 'lr-btn quiet', type: 'button', onclick: () => row.remove() }, _t('Remove')));
+		row._collect = () => {
+			if (!label.value.trim() && price.value === '') return null;
+			if (!label.value.trim() || price.value === '') throw new Error(_t('Every ticket type needs a name and a price'));
+			return { id: t.id, label: label.value.trim(), price: +price.value };
+		};
+		extraRows.append(row);
+		return label;
+	};
+	tickets.filter(t => !['sibling', 'member'].includes(t.id)).forEach(addExtra);
+
+	const presaleOn = h('input', { type: 'checkbox' });
+	presaleOn.checked = !!e.presale_enabled;
+	const presaleUntil = input('date', e.presale_until);
+	const validDays = input('number', e.verification_valid_days || 30, { min: 1, max: 3650 });
+	const presaleFields = h('div', { class: 'lr-formgrid lr-f col-12' },
+		field(_t('Pre-sale end'), presaleUntil, 6), field(_t('Verification validity (days)'), validDays, 6));
+	const applyPresale = () => { presaleFields.style.display = presaleOn.checked ? '' : 'none'; };
+	presaleOn.addEventListener('change', applyPresale);
+	applyPresale();
+
+	const fields = h('textarea', { rows: 8, class: 'lr-mono' }, e.reg_fields || '[]');
+	const save = async () => {
+		try {
+			const list = [sibling.collect(), member.collect(), ...[...extraRows.children].map(r => r._collect())].filter(Boolean);
+			if (list.length && fee.value === '') throw new Error(_t('Please enter the regular price first'));
+			const r = await api('/events/' + e.id, { method: 'PUT', json: {
+				reg_start_at: fromLocalInput(start.value), reg_deadline: deadline.value || null,
+				capacity: capacity.value ? +capacity.value : null, fee: fee.value === '' ? null : +fee.value, tickets: list,
+				presale_enabled: presaleOn.checked, presale_until: presaleUntil.value || null,
+				verification_valid_days: validDays.value ? +validDays.value : 30, reg_fields: fields.value,
+			} });
+			Object.assign(e, r);
+			if (r.sync_result && !r.sync_result.ok) toast(_t('Saved, sync error: ') + r.sync_result.error);
+			else toast(_t('Saved'), false);
+			reload();
+		} catch (er) { toast(er.message); }
+	};
+	const group = (title, ...children) => h('section', { class: 'lr-settings-group' }, h('h4', {}, title), ...children);
+	return h('div', { class: 'lr-settings' },
+		group(_t('Period and places'), h('div', { class: 'lr-formgrid' },
+			field(_t('Registration opens'), start, 5, _t('Leave empty to open immediately.')),
+			field(_t('Registration deadline'), deadline, 4), field(_t('Capacity'), capacity, 3))),
+		group(_t('Prices'),
+			h('div', { class: 'lr-ticket' }, h('div', { class: 'lr-ticket-name' }, h('strong', {}, TICKET_LABELS.regular), suggested),
+				h('label', { class: 'lr-ticket-price' }, h('span', {}, _t('Price (EUR)')), fee)),
+			sibling.el, member.el, extraRows,
+			h('button', { class: 'lr-btn quiet', type: 'button', onclick: () => addExtra().focus() }, _t('Add further ticket type'))),
+		group(_t('Pre-sale'), checkField(_t('Members register first'), presaleOn),
+			h('p', { class: 'lr-small lr-muted' }, _t('Until the pre-sale ends, confirmed members get a place at once. Everyone else is put on hold until then.')),
+			presaleFields),
+		h('details', { class: 'lr-settings-group' }, h('summary', {}, _t('Form fields (advanced)')), field(_t('Registration fields (JSON)'), fields, 12)),
+		formActions(h('button', { class: 'lr-btn', type: 'button', onclick: save }, _t('Save'))));
+}
+
 async function regsTab(c, e, api, canWrite, canVerifyPresale) {
-	let rows = [];
-	try { rows = await api('/registrations?event_id=' + e.id); }
-	catch { put(c, h('p', {}, _t('No access to registrations.'))); return; }
+	let rows = null;
+	try { rows = await api('/registrations?event_id=' + e.id); } catch { /* the settings stay usable without access to the list */ }
 	const reload = () => regsTab(c, e, api, canWrite, canVerifyPresale);
 	const canApprove = canWrite && canVerifyPresale;
 	const patch = async (r, body) => {
 		try { await api('/registrations/' + r.id, { method: 'PUT', json: body }); toast(_t('Saved'), false); reload(); }
 		catch (er) { toast(er.message); reload(); }
 	};
-	put(c, rows.length ? h('div', {},
+	const taken = (rows || []).filter(r => r.status !== 'cancelled').length;
+	const top = [registrationStatus(e, taken, canWrite, api, reload)];
+	if (canWrite) top.push(h('details', { class: 'lr-panel', ...(rows && rows.length ? {} : { open: true }) },
+		h('summary', {}, _t('Settings')), registrationSettings(e, api, reload)));
+	if (canVerifyPresale && e.presale_enabled) {
+		const box = h('div', {});
+		const panel = h('details', { class: 'lr-panel' }, h('summary', {}, _t('Pre-sale access for single children')), box);
+		panel.addEventListener('toggle', () => { if (panel.open && !box.childNodes.length) presaleTab(box, e, api).catch(er => toast(er.message)); });
+		top.push(panel);
+	}
+	if (rows === null) { put(c, ...top, h('p', {}, _t('No access to registrations.'))); return; }
+	const offered = [{ id: 'regular' }, ...eventTickets(e)];
+	put(c, ...top, rows.length ? h('div', {},
 		lrFigures([
 			{ label: _t('Registrations'), value: rows.length },
 			{ label: BADGE_LABELS.paid, value: rows.filter(r => r.payment_state === 'paid').length, state: 'ok' },
@@ -400,6 +507,9 @@ async function regsTab(c, e, api, canWrite, canVerifyPresale) {
 				r.payment_state !== 'open' ? { label: _t('Mark open'), onclick: () => patch(r, { payment_state: 'open' }) } : null,
 				r.status !== 'cancelled' || canApprove ? { label: r.status === 'cancelled' ? _t('Reactivate registration') : _t('Cancel registration'),
 					onclick: () => patch(r, { status: r.status === 'cancelled' ? 'active' : 'cancelled' }) } : null,
+				...(r.status === 'cancelled' ? [] : offered.filter(t => t.id !== (r.ticket_id || 'regular')).map(t => ({
+					label: _t('Change ticket to {ticket}', { ticket: ticketName(t) }), onclick: () => patch(r, { ticket_id: t.id }),
+				}))),
 				{ label: _t('Delete'), danger: true, onclick: async () => {
 					if (!confirm(_t('Delete registration for {name}?', { name: r.name }))) return;
 					try { await api('/registrations/' + r.id, { method: 'DELETE' }); toast(_t('Deleted'), false); reload(); }
@@ -414,7 +524,8 @@ async function regsTab(c, e, api, canWrite, canVerifyPresale) {
 			return itemCard({
 				title: r.name,
 				trailing: registrationBadge(r),
-				meta: [badge(r.payment_state), r.email, r.payment_ref, r.obligation_id ? _t('Obligation') + ' #' + r.obligation_id : null].filter(Boolean),
+				meta: [badge(r.payment_state), offered.length > 1 || (r.ticket_id && r.ticket_id !== 'regular') ? ticketName(r) : null,
+					r.price !== null && r.price !== undefined ? formatMoney(r.price) : null, r.email, r.payment_ref, r.obligation_id ? _t('Obligation') + ' #' + r.obligation_id : null].filter(Boolean),
 				actions: acts.length ? acts : null,
 			});
 		})))
@@ -488,8 +599,57 @@ const MEMBER_LABELS = {
 };
 const memberBadge = (m) => h('span', { class: 'lr-badge ' + (m.status === 'verified' ? 'ok' : (m.status === 'pending' ? 'warn' : 'cancelled')) }, MEMBER_LABELS[m.status] || m.status);
 
+/** Own member list: paste or upload, then numbers from the form are confirmed automatically. */
+function memberListPanel(members, api, reload) {
+	const text = h('textarea', { rows: 6, class: 'lr-mono', placeholder: '1024;Mia;Muster;2014-03-02' });
+	const replace = h('input', { type: 'checkbox' });
+	replace.checked = true;
+	const file = h('input', { type: 'file', accept: '.csv,.txt,text/csv,text/plain', style: 'display:none', onchange: async () => {
+		if (!file.files[0]) return;
+		const buf = await file.files[0].arrayBuffer();
+		try { text.value = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+		catch { text.value = new TextDecoder('windows-1252').decode(buf); } // Excel on Windows
+		file.value = '';
+	} });
+	const submit = async () => {
+		if (replace.checked && members.length && !confirm(_t('Replace the whole member list? Members that are no longer on it lose their member status.'))) return;
+		try {
+			const r = await api('/members/import', { method: 'POST', json: { text: text.value, replace: replace.checked } });
+			toast(_n('%n member imported', '%n members imported', r.imported), false);
+			reload();
+		} catch (er) { toast(er.message); }
+	};
+	const search = h('input', { type: 'search', placeholder: _t('Search members …') });
+	const list = h('div', {});
+	const LIMIT = 50;
+	const draw = () => {
+		const q = search.value.trim().toLowerCase();
+		const hits = members.filter(m => !q || [m.member_number, m.first_name, m.last_name].join(' ').toLowerCase().includes(q));
+		put(list, h('table', { class: 'lr-table' },
+			h('thead', {}, h('tr', {}, h('th', {}, _t('Number')), h('th', {}, _t('Name')), h('th', {}, _t('Birthdate')), h('th', {}, ''))),
+			h('tbody', {}, ...hits.slice(0, LIMIT).map(m => h('tr', {},
+				h('td', {}, m.member_number), h('td', {}, m.first_name + ' ' + m.last_name), h('td', {}, m.birthdate ? formatDate(m.birthdate) : ''),
+				h('td', { class: 'lr-actions' }, h('button', { class: 'lr-btn quiet', type: 'button', onclick: async () => {
+					if (!confirm(_t('Remove {name} from the member list?', { name: m.first_name + ' ' + m.last_name }))) return;
+					try { await api('/members/' + m.id, { method: 'DELETE' }); reload(); } catch (er) { toast(er.message); }
+				} }, _t('Remove'))))))),
+			hits.length > LIMIT ? h('p', { class: 'lr-small lr-muted' }, _t('{shown} of {total} members shown. Search to find the others.', { shown: LIMIT, total: hits.length })) : null);
+	};
+	search.addEventListener('input', draw);
+	draw();
+	return h('details', { class: 'lr-panel', ...(members.length ? {} : { open: true }) },
+		h('summary', {}, _t('Own member list'), ' ', h('span', { class: 'lr-muted' }, '(' + members.length + ')')),
+		h('p', { class: 'lr-small lr-muted' }, _t('If number and name in the form match this list, the membership is confirmed at once. Members of partner associations appear below as pending claims.')),
+		members.length ? h('div', {}, search, list) : null,
+		h('div', { class: 'lr-form lr-formgrid' },
+			field(_t('Import members'), text, 12, _t('One member per line: number; first name; last name; birthdate (optional). You can also paste rows from a spreadsheet.')),
+			h('div', { class: 'lr-f col-12' }, checkField(_t('Replace the existing list'), replace)),
+			formActions(h('button', { class: 'lr-btn', type: 'button', onclick: submit }, _t('Import')),
+				h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => file.click() }, _t('Choose CSV file')), file)));
+}
+
 async function viewMitgliedschaften(v, ME, { api }) {
-	const data = await api('/memberships');
+	const [data, members] = await Promise.all([api('/memberships'), api('/members')]);
 	const reload = () => viewMitgliedschaften(v, ME, { api });
 	const act = async (m, action, confirmText) => {
 		if (confirmText && !confirm(confirmText)) return;
@@ -505,15 +665,16 @@ async function viewMitgliedschaften(v, ME, { api }) {
 			['rejected', 'revoked'].includes(m.status) ? h('button', { class: 'lr-btn secondary', onclick: () => act(m, 'verify') }, _t('Verify anyway')) : null,
 		].filter(Boolean);
 		return itemCard({
-			title: (m.child_name || _t('Child #{id}', { id: m.child_id })) + ' — ' + m.group_name,
+			title: (m.child_name || _t('Child #{id}', { id: m.child_id })) + ' · ' + groupName(m.group_name),
 			trailing: h('span', {}, memberBadge(m), m.recheck_due ? ' ' : null, m.recheck_due ? h('span', { class: 'lr-badge warn' }, _t('Re-check due')) : null),
 			meta: [
+				m.member_number ? _t('Member no. {number}', { number: m.member_number }) : null,
 				m.birthdate ? formatDate(m.birthdate) : null,
-				_t('claimed') + ' ' + formatDate(tsDate(m.claimed_at)) + (m.claim_source === 'sync' ? ' · ' + _t('via registration form') : ''),
-				m.verified_at ? _t('verified by {user}', { user: m.verified_by }) + ' · ' + formatDate(tsDate(m.verified_at)) : null,
+				_t('claimed') + ' ' + formatDate(tsDate(m.claimed_at)) + (['sync', 'list'].includes(m.claim_source) ? ' · ' + _t('via registration form') : ''),
+				m.verified_at ? _t('verified by {user}', { user: actorName(m.verified_by) }) + ' · ' + formatDate(tsDate(m.verified_at)) : null,
 				m.confirmed_at && m.status === 'verified' ? _t('last confirmed') + ' ' + formatDate(tsDate(m.confirmed_at)) : null,
 				m.rejected_at ? _t('rejected by {user}', { user: m.rejected_by }) + ' · ' + formatDate(tsDate(m.rejected_at)) : null,
-				m.revoked_at ? _t('revoked by {user}', { user: m.revoked_by }) + ' · ' + formatDate(tsDate(m.revoked_at)) : null,
+				m.revoked_at ? _t('revoked by {user}', { user: actorName(m.revoked_by) }) + ' · ' + formatDate(tsDate(m.revoked_at)) : null,
 			].filter(Boolean),
 			actions: acts.length ? acts : null,
 		});
@@ -522,14 +683,15 @@ async function viewMitgliedschaften(v, ME, { api }) {
 	const pending = all.filter(m => m.status === 'pending');
 	const verified = all.filter(m => m.status === 'verified');
 	const closed = all.filter(m => ['rejected', 'revoked'].includes(m.status));
+	const settings = [];
 	const sections = [];
 	if (ME.caps['settings.manage']) {
 		const groupsTa = h('textarea', { rows: 4, class: 'lr-mono' }, (data.groups || []).join('\n'));
 		const recheckIn = h('input', { type: 'number', min: 1, max: 120, value: data.recheck_months || 12 });
-		sections.push(h('details', { class: 'lr-callout' },
-			h('summary', {}, h('strong', {}, _t('Membership settings'))),
+		settings.push(h('details', { class: 'lr-panel' },
+			h('summary', {}, _t('Partner associations')),
 			h('div', { class: 'lr-form lr-formgrid' },
-				h('div', { class: 'lr-f col-8' }, h('label', { class: 'lr-flabel' }, _t('Membership groups (one per line)')), groupsTa),
+				h('div', { class: 'lr-f col-8' }, h('label', { class: 'lr-flabel' }, _t('Partner associations (one per line)')), groupsTa),
 				h('div', { class: 'lr-f col-4' }, h('label', { class: 'lr-flabel' }, _t('Re-check reminder (months)')), recheckIn),
 				formActions(h('button', { class: 'lr-btn', onclick: async () => {
 					try {
@@ -549,13 +711,14 @@ async function viewMitgliedschaften(v, ME, { api }) {
 		h('h3', { class: 'lr-subhead' }, _t('Verified members')),
 		verified.length ? h('div', { class: 'lr-cardsgrid' }, ...verified.map(card)) : emptyState(_t('No verified members yet.')),
 	);
+	sections.push(memberListPanel(members, api, reload), ...settings);
 	if (closed.length) {
 		sections.push(h('details', {}, h('summary', {}, _t('Rejected and revoked')), h('div', { class: 'lr-cardsgrid' }, ...closed.map(card))));
 	}
 	put(v, lrPageHeader({
 		kicker: _t('Leiterrunde · Events'),
 		title: _t('Memberships'),
-		lede: _t('Verified members receive pre-sale access on every pre-sale event. Verification never expires — confirm members again when the re-check is due or revoke when someone leaves their group.'),
+		lede: _t('Confirmed members get the member price and register first during a pre-sale.'),
 	}), ...sections);
 }
 

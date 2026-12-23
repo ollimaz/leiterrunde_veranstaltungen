@@ -346,6 +346,24 @@ class FamilyServiceTest extends TestCase {
 		$this->assertSame(2, $reg->getGuardianId());
 	}
 
+	public function testMergeMovesSiblingsOfTheSameBooking(): void {
+		$child = $this->child(7, 9);
+		$sibling = $this->child(8, 9);
+		$from = $this->guardian(9);
+		$into = $this->guardian(2);
+		$cm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
+		$cm->method('find')->willReturn($child);
+		$cm->method('findForGuardian')->with(9)->willReturn([$this->child(7, 9), $sibling]);
+		$cm->expects($this->exactly(2))->method('update');
+		$gm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('find')->willReturnCallback(fn ($id) => match ($id) { 9 => $from, 2 => $into });
+		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
+		$rm->method('findForGuardian')->willReturn([]);
+		$this->service(['childMapper' => $cm, 'guardianMapper' => $gm, 'regMapper' => $rm])->mergeGuardians(7, 9, 2);
+		$this->assertSame(2, $child->getGuardianId());
+		$this->assertSame(2, $sibling->getGuardianId());
+	}
+
 	/**
 	 * Führt Familie 9 in Familie 2 zusammen.
 	 * @return array{0: Guardian, 1: string} bestehende Familie und Audit-Aktion

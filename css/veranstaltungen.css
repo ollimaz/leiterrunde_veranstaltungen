@@ -131,3 +131,93 @@
 		grid-template-columns: 1fr;
 	}
 }
+
+/* ---- registration tab ---- */
+
+.lr .lr-regstate {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	margin-bottom: 14px;
+	padding: 12px 16px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-container, 12px);
+}
+
+.lr .lr-regstate-text {
+	flex: 1 1 220px;
+}
+
+.lr .lr-panel {
+	margin-bottom: 14px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-container, 12px);
+}
+
+.lr .lr-panel > summary {
+	padding: 12px 16px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.lr .lr-panel > :not(summary) {
+	margin-inline: 16px;
+}
+
+.lr .lr-panel > :last-child:not(summary) {
+	margin-bottom: 16px;
+}
+
+.lr .lr-settings-group {
+	margin-bottom: 22px;
+}
+
+.lr .lr-settings-group > h4 {
+	margin: 0 0 8px;
+	font-weight: 600;
+}
+
+.lr .lr-settings-group > summary {
+	margin-bottom: 8px;
+	cursor: pointer;
+}
+
+.lr .lr-ticket {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 20px;
+	max-width: 640px;
+	padding: 8px 0;
+	border-bottom: 1px solid var(--color-border);
+}
+
+.lr .lr-ticket-name {
+	display: flex;
+	flex: 1 1 240px;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.lr .lr-ticket-price {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.lr .lr-ticket-price input {
+	width: 110px;
+	margin: 0;
+}
+
+.lr .lr-cardsgrid + .lr-panel,
+.lr .lr-panel .lr-form {
+	margin-top: 22px;
+}
+
+.lr .lr-settings input[type="datetime-local"] {
+	width: 100%;
+	max-width: none;
+	margin: 0;
+}

@@ -38,6 +38,14 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setChildId(?int $v)
  * @method ?int getGuardianId()
  * @method void setGuardianId(?int $v)
+ * @method ?string getTicketId()
+ * @method void setTicketId(?string $v)
+ * @method ?string getTicketLabel()
+ * @method void setTicketLabel(?string $v)
+ * @method ?string getPrice()
+ * @method void setPrice(?string $v)
+ * @method ?string getBookingId()
+ * @method void setBookingId(?string $v)
  * @method int getCreatedAt()
  * @method void setCreatedAt(int $v)
  * @method int getUpdatedAt()
@@ -57,6 +65,10 @@ class Registration extends BaseEntity {
 	protected ?int $obligationId = null;
 	protected ?int $childId = null;
 	protected ?int $guardianId = null;
+	protected ?string $ticketId = null;
+	protected ?string $ticketLabel = null;
+	protected ?string $price = null;
+	protected ?string $bookingId = null;
 	protected int $createdAt = 0;
 	protected int $updatedAt = 0;
 

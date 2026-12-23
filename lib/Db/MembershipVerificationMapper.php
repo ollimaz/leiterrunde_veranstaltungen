@@ -48,6 +48,15 @@ class MembershipVerificationMapper extends QBMapper {
 		return $this->findEntities($qb);
 	}
 
+	/** @return MembershipVerification[] memberships that were confirmed by the own member list */
+	public function findVerifiedByList(): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->eq('status', $qb->createNamedParameter(MembershipVerification::STATUS_VERIFIED)))
+			->andWhere($qb->expr()->eq('verified_by', $qb->createNamedParameter(MembershipVerification::VERIFIED_BY_LIST)));
+		return $this->findEntities($qb);
+	}
+
 	public function deleteForChild(int $childId): void {
 		$qb = $this->db->getQueryBuilder();
 		$qb->delete($this->getTableName())

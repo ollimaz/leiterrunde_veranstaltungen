@@ -54,4 +54,13 @@ class EventMapper extends QBMapper {
 			->where($qb->expr()->eq('sync_pending', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)));
 		return $this->findEntities($qb);
 	}
+
+	/** Push all published events again with the next SyncRetryJob run. */
+	public function markPublishedForSync(): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('sync_pending', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL))
+			->where($qb->expr()->eq('status', $qb->createNamedParameter('published')));
+		$qb->executeStatement();
+	}
 }

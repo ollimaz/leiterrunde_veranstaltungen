@@ -28,6 +28,8 @@ use OCA\Leiterrunde\Service\SettingsService;
 use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventMilestoneService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventTemplateService;
+use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
+use OCA\LeiterrundeVeranstaltungen\Service\TicketService;
 use OCA\Leiterrunde\Module\ITrainingCheckProvider;
 use OCA\Leiterrunde\Module\ModuleRegistry;
 use OCP\AppFramework\Http;
@@ -96,12 +98,15 @@ class EventsController extends ApiController {
 		?bool $presale_enabled = null,
 		?string $presale_until = null,
 		?int $verification_valid_days = null,
+		?int $reg_start_at = null,
+		?bool $reg_paused = null,
+		?array $tickets = null,
 	): JSONResponse {
-		return $this->wrap(function () use ($title, $start_date, $template, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days) {
+		return $this->wrap(function () use ($title, $start_date, $template, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets) {
 			$this->perm->require('events.write');
 			$e = new Event();
 			$provided = array_filter(
-				compact('title', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'presale_enabled', 'presale_until', 'verification_valid_days'),
+				compact('title', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets'),
 				static fn ($v) => $v !== null
 			);
 			if ($template !== null && $template !== '') {
@@ -150,13 +155,16 @@ class EventsController extends ApiController {
 		?bool $presale_enabled = null,
 		?string $presale_until = null,
 		?int $verification_valid_days = null,
+		?int $reg_start_at = null,
+		?bool $reg_paused = null,
+		?array $tickets = null,
 	): JSONResponse {
-		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days) {
+		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets) {
 			$this->perm->require('events.write');
 			$e = $this->mapper->find($id);
 			$before = $e->jsonSerialize();
 			$params = $this->request->getParams();
-			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days');
+			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets');
 			foreach (array_keys($data) as $k) {
 				if (!array_key_exists($k, $params)) {
 					unset($data[$k]);
@@ -509,11 +517,9 @@ class EventsController extends ApiController {
 			}
 			$created = 0;
 			foreach ($this->mapper->findAll() as $event) {
-				if ($event->getFee() === null || (float)$event->getFee() <= 0) {
-					continue;
-				}
 				foreach ($this->regMapper->findForEvent($event->getId()) as $r) {
-					if ($r->getStatus() !== 'active' || $r->getObligationId() !== null) {
+					$price = RegistrationApprovalService::price($event, $r);
+					if ($r->getStatus() !== 'active' || $r->getObligationId() !== null || $price <= 0) {
 						continue;
 					}
 					$ref = $r->getPaymentRef();
@@ -523,7 +529,7 @@ class EventsController extends ApiController {
 					}
 					$oid = $provider->ensure(
 						$ref, $r->getName(), 'Teilnahmebeitrag: ' . $event->getTitle(),
-						number_format((float)$event->getFee(), 2, '.', ''),
+						number_format($price, 2, '.', ''),
 						$event->getRegDeadline() ?? $event->getStartDate(),
 						$r->getId(), null
 					);
@@ -659,6 +665,23 @@ class EventsController extends ApiController {
 				throw new ApiException('Invalid verification validity', 422);
 			}
 			$e->setVerificationValidDays($days);
+		}
+		if (array_key_exists('reg_start_at', $data)) {
+			$v = $data['reg_start_at'];
+			if ($v !== null && ($v < 0 || $v > 4102444800)) {
+				throw new ApiException('Invalid registration start', 422);
+			}
+			$e->setRegStartAt($v);
+		}
+		if (array_key_exists('reg_paused', $data) && $data['reg_paused'] !== null) {
+			$e->setRegPausedAt($data['reg_paused'] ? ($e->getRegPausedAt() ?? time()) : null);
+		}
+		if (array_key_exists('tickets', $data)) {
+			$e->setTickets((string)json_encode(TicketService::validate($data['tickets']), JSON_UNESCAPED_UNICODE));
+		}
+		if ($e->getRegStartAt() !== null && $e->getRegDeadline() !== null
+			&& $e->getRegStartAt() >= (int)strtotime($e->getRegDeadline() . ' +2 days')) {
+			throw new ApiException('Registration would start after its deadline', 422);
 		}
 		if ($e->getPresaleEnabled() && ($e->getPresaleUntil() === null || $e->getPresaleUntil() === '')) {
 			throw new ApiException('Pre-sale end date required', 422);

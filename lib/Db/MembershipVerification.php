@@ -16,6 +16,8 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setChildId(int $v)
  * @method string getGroupName()
  * @method void setGroupName(string $v)
+ * @method ?string getMemberNumber()
+ * @method void setMemberNumber(?string $v)
  * @method string getStatus()
  * @method void setStatus(string $v)
  * @method string getClaimSource()
@@ -38,6 +40,10 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setRevokedAt(?int $v)
  */
 class MembershipVerification extends BaseEntity {
+	/** group_name and verified_by of memberships confirmed by the own member list */
+	public const GROUP_OWN = '@own';
+	public const VERIFIED_BY_LIST = '@member-list';
+
 	public const STATUS_PENDING = 'pending';
 	public const STATUS_VERIFIED = 'verified';
 	public const STATUS_REJECTED = 'rejected';
@@ -45,6 +51,7 @@ class MembershipVerification extends BaseEntity {
 
 	protected int $childId = 0;
 	protected string $groupName = '';
+	protected ?string $memberNumber = null;
 	protected string $status = self::STATUS_PENDING;
 	protected string $claimSource = 'sync';
 	protected int $claimedAt = 0;

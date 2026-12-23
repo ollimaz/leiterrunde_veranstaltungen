@@ -30,6 +30,12 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setRegDeadline(?string $v)
  * @method ?string getRegFields()
  * @method void setRegFields(?string $v)
+ * @method ?int getRegStartAt()
+ * @method void setRegStartAt(?int $v)
+ * @method ?int getRegPausedAt()
+ * @method void setRegPausedAt(?int $v)
+ * @method ?string getTickets()
+ * @method void setTickets(?string $v)
  * @method string getStatus()
  * @method void setStatus(string $v)
  * @method string getEventType()
@@ -65,6 +71,9 @@ class Event extends BaseEntity {
 	protected ?int $capacity = null;
 	protected ?string $regDeadline = null;
 	protected ?string $regFields = null;
+	protected ?int $regStartAt = null;
+	protected ?int $regPausedAt = null;
+	protected ?string $tickets = null;
 	protected string $status = 'draft';
 	protected string $eventType = 'custom';
 	protected ?string $audience = null;
@@ -79,7 +88,7 @@ class Event extends BaseEntity {
 	protected int $updatedAt = 0;
 
 	public function __construct() {
-		foreach (['capacity', 'lastPushedAt', 'createdAt', 'updatedAt'] as $p) {
+		foreach (['capacity', 'regStartAt', 'regPausedAt', 'lastPushedAt', 'createdAt', 'updatedAt'] as $p) {
 			$this->addType($p, 'integer');
 		}
 		$this->addType('syncPending', 'boolean');

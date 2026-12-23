@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\LeiterrundeVeranstaltungen\Db;
 
+use OCA\LeiterrundeVeranstaltungen\Service\TicketService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\QBMapper;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -60,6 +61,16 @@ class RegistrationMapper extends QBMapper {
 		return $this->findEntities($qb);
 	}
 
+	/** @return Registration[] registrations that were made together, oldest first */
+	public function findForBooking(int $eventId, string $bookingId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->eq('event_id', $qb->createNamedParameter($eventId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('booking_id', $qb->createNamedParameter($bookingId)))
+			->orderBy('id', 'ASC');
+		return $this->findEntities($qb);
+	}
+
 	/**
 	 * Pending registrations whose event no longer has an active pre-sale.
 	 * @return Registration[]
@@ -73,6 +84,11 @@ class RegistrationMapper extends QBMapper {
 				$qb->expr()->eq('e.presale_enabled', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)),
 				$qb->expr()->isNull('e.presale_until'),
 				$qb->expr()->lt('e.presale_until', $qb->createNamedParameter($currentDate))
+			))
+			// Member tickets wait for the membership decision, not for the end of the pre-sale.
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->isNull('r.ticket_id'),
+				$qb->expr()->neq('r.ticket_id', $qb->createNamedParameter(TicketService::MEMBER))
 			))
 			->orderBy('r.id', 'ASC')
 			->setMaxResults($limit);

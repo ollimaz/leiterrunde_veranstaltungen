@@ -6,6 +6,11 @@ Copy the text below into the coding agent or use it as the implementation specif
 
 Build a production-ready WordPress plugin named `leiterrunde-anmeldung`. It is the public registration frontend for events managed in the Nextcloud apps `leiterrunde` and `leiterrunde_veranstaltungen`. Nextcloud is authoritative for event data, family linkage, pre-sale access, registration status, and payment references. WordPress renders forms, sends user-facing lifecycle emails, and proxies signed sync calls. Never let the browser talk directly to Nextcloud.
 
+> Since app version 0.0.13 the protocol also covers registration start, pause,
+> ticket types, member numbers and sibling bookings. `docs/sync-protocol.md` is
+> authoritative where this prompt differs. The partner association list now
+> comes with the event push, not from a plugin setting.
+
 ## 1. Technology and project constraints
 
 - WordPress plugin, PHP >= 8.1, no Composer dependency unless strictly necessary.

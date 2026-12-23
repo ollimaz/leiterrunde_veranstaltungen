@@ -23,6 +23,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper;
 class MembershipService {
 	public const MAX_GROUPS = 50;
 	public const MAX_GROUP_LEN = 200;
+	public const MAX_NUMBER_LEN = 50;
 
 	public function __construct(
 		private MembershipVerificationMapper $mapper,
@@ -78,7 +79,7 @@ class MembershipService {
 	 * 'verified' (already verified), 'pending' (new or refreshed claim) or
 	 * 'invalid_group' (rejected input — never stored).
 	 */
-	public function claim(int $childId, string $group, string $source = 'sync', ?int $now = null): string {
+	public function claim(int $childId, string $group, string $source = 'sync', ?int $now = null, ?string $number = null): string {
 		$group = trim($group);
 		if ($group === '' || mb_strlen($group) > self::MAX_GROUP_LEN || !$this->isValidGroup($group)) {
 			return 'invalid_group';
@@ -94,12 +95,52 @@ class MembershipService {
 			$row->setChildId($childId);
 		}
 		$row->setGroupName($group);
+		$row->setMemberNumber($number === null || trim($number) === '' ? null : mb_substr(trim($number), 0, self::MAX_NUMBER_LEN));
 		$row->setStatus(MembershipVerification::STATUS_PENDING);
 		$row->setClaimSource(mb_substr($source, 0, 20));
 		$row->setClaimedAt($now);
 		$row = $row->getId() === null ? $this->mapper->insert($row) : $this->mapper->update($row);
 		$this->audit->diff('membership_verification', $row->getId(), $before, $row->jsonSerialize());
 		return 'pending';
+	}
+
+	/**
+	 * Confirm a membership whose number was found on the own member list.
+	 * A membership that a person has already confirmed stays as it is.
+	 */
+	public function verifyByList(int $childId, string $number, ?int $now = null): void {
+		if ($this->isVerified($childId)) {
+			return;
+		}
+		$now ??= time();
+		$row = $this->mapper->findForChild($childId);
+		if ($row === null) {
+			$row = new MembershipVerification();
+			$row->setChildId($childId);
+		}
+		$row->setGroupName(MembershipVerification::GROUP_OWN);
+		$row->setMemberNumber(mb_substr(trim($number), 0, self::MAX_NUMBER_LEN));
+		$row->setClaimSource('list');
+		$row->setClaimedAt($now);
+		if ($row->getId() === null) {
+			$row = $this->mapper->insert($row);
+		}
+		$this->verify($row, MembershipVerification::VERIFIED_BY_LIST, $now);
+	}
+
+	/**
+	 * End list-based memberships whose number has left the member list.
+	 * @param callable(string): bool $stillListed
+	 */
+	public function revokeListed(callable $stillListed): int {
+		$n = 0;
+		foreach ($this->mapper->findVerifiedByList() as $row) {
+			if (!$stillListed((string)$row->getMemberNumber())) {
+				$this->revoke($row, MembershipVerification::VERIFIED_BY_LIST);
+				$n++;
+			}
+		}
+		return $n;
 	}
 
 	public function verify(MembershipVerification $row, string $actor, ?int $now = null): MembershipVerification {
@@ -129,6 +170,7 @@ class MembershipService {
 		$row->setRejectedAt($now ?? time());
 		$row = $this->mapper->update($row);
 		$this->audit->diff('membership_verification', $row->getId(), $before, $row->jsonSerialize());
+		$this->approval->membershipRejected($row->getChildId());
 		return $row;
 	}
 

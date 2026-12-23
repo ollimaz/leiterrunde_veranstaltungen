@@ -27,6 +27,7 @@ class SyncActionsTest extends TestCase {
 			'membershipMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper::class),
 			'memberships' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\MembershipService::class),
 			'flyers' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\Sync\FlyerSyncService::class),
+			'memberList' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\MemberListService::class),
 			'modules' => $this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class),
 			'families' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class),
 		];
@@ -38,7 +39,7 @@ class SyncActionsTest extends TestCase {
 			),
 		];
 		return new RegistrationSyncService(
-			$deps['eventMapper'], $deps['regMapper'], $deps['modules'], $deps['families'], $deps['approval'], $deps['memberships'], $deps['flyers'],
+			$deps['eventMapper'], $deps['regMapper'], $deps['modules'], $deps['families'], $deps['approval'], $deps['memberships'], $deps['flyers'], $deps['memberList'],
 		);
 	}
 

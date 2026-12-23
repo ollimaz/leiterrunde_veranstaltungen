@@ -84,6 +84,25 @@ Antwort:
   mitgesendet wurde. Vor erfolgreicher Code-Bestätigung gibt das Protokoll
   bewusst nicht preis, ob das Kind Pre-Access hat.
 
+- `member: true` = die Mitgliedschaft dieser Person ist schon bestätigt.
+  `sibling_registered: true` = ein Geschwisterkind ist für diese Veranstaltung
+  schon angemeldet (nur mit `event_id`).
+
+## Aktion `member_check`
+
+Prüft eine Mitgliedsnummer gegen die eigene Mitgliederliste.
+
+```json
+{"action": "member_check",
+ "member": {"number": "4711", "first_name": "Emma", "last_name": "Mustermann", "birthdate": "2014-03-02"}}
+→ {"ok": true, "valid": true}
+```
+
+- Nummer und Name müssen passen, das Geburtsdatum nur, wenn es in der Liste
+  steht. Die Antwort sagt nicht, was falsch war.
+- Das Plugin muss Versuche je IP und je Nummer begrenzen.
+- Die Prüfung ist nur eine Auskunft. Bei `registration` wird erneut geprüft.
+
 ## Aktion `registration` (erweitert)
 
 Bestehendes Format plus optionaler Familien-Block. `child` und `guardian`
@@ -138,6 +157,22 @@ müssen gemeinsam kommen.
   oder unbekannte Gruppen werden verworfen, ohne die Registrierung
   abzulehnen; die Antwort zeigt das Ergebnis in `membership_claim`
   (`pending` | `verified` | `invalid_group` | `null`).
+- Tickets, Mitgliedsnummer und gemeinsame Buchung (alle optional):
+
+  | Feld | Bedeutung |
+  | --- | --- |
+  | `ticket` | `regular`, `sibling`, `member` oder die Kennung eines weiteren Tickets. Fehlt es, gilt `regular`. |
+  | `member_number` | Mit `membership_group`: Nummer im Partnerverein, das Team bestätigt. Ohne: Nummer aus der eigenen Liste, gilt sofort. |
+  | `booking_id` | Verbindet gemeinsam angemeldete Geschwister. Sie landen in derselben Familie. |
+  | `accepted_at` | Unix-Zeit der Annahme auf der Website. Eine verspätete Übertragung bleibt gültig, auch wenn inzwischen pausiert wurde. |
+
+  Ablehnungen ohne Speicherung: `409 registration not open`,
+  `422 unknown ticket`, `422 member number not confirmed`,
+  `422 sibling ticket not available`.
+- Die Antwort (auch bei `registration_status`) enthält `ticket`, `price` und
+  `awaiting_membership`. Der Preis ist verbindlich. Lehnt das Team eine
+  Mitgliedschaft ab, wechselt die Anmeldung auf den Geschwister- oder
+  regulären Preis.
 
 Antwort:
 
@@ -269,8 +304,7 @@ Mitgliedschafts-Verifizierung** pro Kind. Design-Entscheidungen:
   erneute Selbstauskünfte aktualisieren nur die offene Anfrage.
 - **Konfigurierbare Gruppen.** Die Gruppenliste (`membership_groups`,
   eine pro Zeile, max. 50 Einträge à 200 Zeichen) wird über die Einstellungen
-  gepflegt. Das WordPress-Plugin soll dieselbe Liste als Auswahl anbieten
-  (Plugin-Einstellung), damit keine Tippfehler-Gruppen entstehen; der
+  gepflegt und mit dem Event-Push an das Plugin übertragen; der
   Server validiert trotzdem gegen seine eigene Liste.
 - **Datenminimierung.** Gespeichert werden nur Kind-Verknüpfung,
   Gruppenname, Status und handelnde Benutzerkennungen. Family-Purge und
@@ -398,6 +432,19 @@ Beim Publish wird zusätzlich `event_type` (Template-Id, z.B.
 	}
 }
 ```
+
+Dazu kommen Anmeldestart, Pause, Preise und Mitgliederprüfung:
+
+```json
+{
+	"registration": {"starts_at": 1798743600, "paused": false},
+	"tickets": [{"id": "sibling", "label": "Weiteres Geschwisterkind", "price": 20.0},
+	            {"id": "member", "label": "Mitglied", "price": 15.0}],
+	"membership": {"own_list": true, "groups": ["Partnerverein"]}
+}
+```
+
+`fee` ist der reguläre Preis. `starts_at: null` heißt sofort offen.
 
 `presale.until` ist einschließlich des genannten Tages aktiv. Das Formular kann
 damit Hinweise zum Vorverkauf und zur späteren Freigabe anzeigen; die

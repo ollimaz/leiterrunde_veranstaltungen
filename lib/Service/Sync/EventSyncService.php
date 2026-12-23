@@ -13,7 +13,10 @@ use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Service\SettingsService;
+use OCA\LeiterrundeVeranstaltungen\Service\MemberListService;
+use OCA\LeiterrundeVeranstaltungen\Service\MembershipService;
 use OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService;
+use OCA\LeiterrundeVeranstaltungen\Service\TicketService;
 use OCA\Leiterrunde\Service\Sync\Signer;
 use OCP\Http\Client\IClientService;
 use Psr\Log\LoggerInterface;
@@ -25,6 +28,8 @@ class EventSyncService {
 		private SettingsService $settings,
 		private ModuleConfigService $moduleConfig,
 		private LoggerInterface $logger,
+		private MembershipService $memberships,
+		private MemberListService $memberList,
 	) {
 	}
 
@@ -58,6 +63,19 @@ class EventSyncService {
 				'enabled' => $event->getPresaleEnabled(),
 				'until' => $event->getPresaleUntil(),
 				'verification_valid_days' => $event->getVerificationValidDays(),
+			],
+			'registration' => [
+				'starts_at' => $event->getRegStartAt(),
+				'paused' => $event->getRegPausedAt() !== null,
+			],
+			'tickets' => array_map(
+				static fn (array $t) => ['id' => $t['id'], 'label' => $t['label'], 'price' => round((float)$t['price'], 2)],
+				TicketService::configured($event)
+			),
+			// Whether a member number can be checked, and the partner associations whose members the team confirms.
+			'membership' => [
+				'own_list' => $this->memberList->hasMembers(),
+				'groups' => $this->memberships->groups(),
 			],
 		];
 		$rawJson = (string)json_encode($payload, JSON_UNESCAPED_SLASHES);
