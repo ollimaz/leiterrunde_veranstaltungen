@@ -222,10 +222,157 @@
 	margin: 0;
 }
 
-/* Details of a registration */
+/* ---- List of registrations ---- */
+
+.lr .lr-regstate-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.lr .lr-places {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-top: 8px;
+}
+
+.lr .lr-places-bar {
+	flex: 0 1 220px;
+	height: 6px;
+	overflow: hidden;
+	border-radius: 3px;
+	background: var(--color-background-dark);
+}
+
+.lr .lr-places-bar i {
+	display: block;
+	height: 100%;
+	background: var(--color-primary-element);
+}
+
+.lr .lr-panel-open {
+	padding-top: 16px;
+}
+
+.lr .lr-reg-tools {
+	margin-top: 22px;
+}
+
+.lr .lr-reg-section h4 {
+	margin: 22px 0 8px;
+	font-weight: 600;
+}
+
+.lr .lr-reglist,
+.lr .lr-reg-all .lr-cardsgrid {
+	display: block;
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-container, 12px);
+	list-style: none;
+}
+
+.lr .lr-reg-all .lr-cardsgrid:empty {
+	display: none;
+}
+
+.lr .lr-reg {
+	list-style: none;
+}
+
+.lr .lr-reg + .lr-reg {
+	border-top: 1px solid var(--color-border);
+}
+
+.lr .lr-reg-head {
+	display: flex;
+	align-items: center;
+	gap: 4px 12px;
+	padding-inline-end: 12px;
+}
+
+.lr .lr-reg-head:hover {
+	background: var(--color-background-hover);
+}
+
+.lr .lr-reg-toggle {
+	position: relative;
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	align-items: flex-start;
+	min-width: 0;
+	min-height: 0;
+	margin: 0;
+	padding: 10px 8px 10px 36px;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	color: inherit;
+	font-weight: 400;
+	text-align: start;
+	cursor: pointer;
+}
+
+.lr .lr-reg-toggle::before {
+	content: '';
+	position: absolute;
+	inset-inline-start: 16px;
+	top: 19px;
+	width: 7px;
+	height: 7px;
+	border: solid var(--color-text-maxcontrast);
+	border-width: 0 2px 2px 0;
+	transform: rotate(-45deg);
+}
+
+.lr .lr-reg-toggle[aria-expanded='true']::before {
+	transform: rotate(45deg);
+}
+
+.lr .lr-reg-toggle:focus-visible {
+	outline: 2px solid var(--color-primary-element);
+	outline-offset: -2px;
+}
+
+.lr .lr-reg-name {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.lr .lr-reg.is-cancelled .lr-reg-name {
+	color: var(--color-text-maxcontrast);
+	text-decoration: line-through;
+}
+
+.lr .lr-reg-side {
+	display: flex;
+	flex: 0 0 auto;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+.lr .lr-reg-amount {
+	font-variant-numeric: tabular-nums;
+}
+
+.lr .lr-reg-body {
+	padding: 4px 16px 16px 36px;
+}
+
+.lr .lr-reg-groups {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+	gap: 4px 32px;
+}
+
 .lr .lr-reg-group h5 {
 	margin: 12px 0 0;
-	font-size: var(--font-size-small);
 	font-weight: 600;
 }
 
@@ -237,7 +384,99 @@
 	overflow-wrap: anywhere;
 }
 
-/* An open card must not stretch its neighbours. */
-.lr .lr-cardsgrid:has(.lr-pcard-more[open]) {
-	align-items: start;
+@media (max-width: 800px) {
+	.lr .lr-reg-head {
+		display: block;
+		padding-inline-end: 0;
+	}
+
+	.lr .lr-reg-toggle {
+		width: 100%;
+	}
+
+	.lr .lr-reg-side {
+		justify-content: flex-start;
+		padding: 0 12px 12px 36px;
+	}
+}
+
+/* ---------- event header ---------- */
+
+.lr .lr-eventhead .lr-pagehead {
+	align-items: center;
+	margin-bottom: 12px;
+}
+
+.lr .lr-eventhead .lr-overline {
+	font-size: var(--font-size-small);
+	font-weight: 500;
+	letter-spacing: 0;
+	text-transform: none;
+}
+
+.lr .lr-eventback {
+	color: var(--color-text-maxcontrast);
+	text-decoration: none;
+}
+
+.lr .lr-eventback:hover,
+.lr .lr-eventback:focus-visible {
+	color: var(--color-main-text);
+	text-decoration: underline;
+}
+
+.lr .lr-eventhead .lr-display {
+	overflow-wrap: anywhere;
+}
+
+.lr .lr-eventerror {
+	margin: 0 0 12px;
+	color: var(--color-error-text);
+	font-size: var(--font-size-small);
+	overflow-wrap: anywhere;
+}
+
+.lr .lr-tabs {
+	overflow-x: auto;
+	scrollbar-width: thin;
+}
+
+.lr .lr-tabs button {
+	flex: 0 0 auto;
+}
+
+/* ---------- pre-sale exceptions ---------- */
+
+.lr .lr-exceptions-panel > summary {
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.lr ul.lr-exceptions {
+	max-width: 560px;
+	margin: 8px 0;
+	padding: 0;
+	list-style: none;
+}
+
+.lr .lr-exceptions li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 2px 0;
+	border-bottom: 1px solid var(--color-border);
+}
+
+.lr .lr-exception-add {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 8px;
+}
+
+.lr .lr-exception-add select {
+	flex: 1 1 240px;
+	max-width: 400px;
+	margin: 0;
 }

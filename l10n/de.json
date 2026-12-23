@@ -1,5 +1,17 @@
 {
   "translations": {
+    "Exceptions for single children": "Ausnahmen für einzelne Kinder",
+    "For children who are not members but should still get a place at once during the pre-sale. Members do not need this. If the child is already registered, click “Approve now” in the list instead.": "Für Kinder, die kein Mitglied sind und trotzdem schon im Vorverkauf sofort einen Platz bekommen sollen. Mitglieder brauchen das nicht. Ist das Kind schon angemeldet, klicke stattdessen in der Liste auf „Jetzt freigeben“.",
+    "Exception added": "Ausnahme hinzugefügt",
+    "Exception removed": "Ausnahme entfernt",
+    "Remove the exception for {name}?": "Ausnahme für {name} entfernen?",
+    "Add exception": "Ausnahme hinzufügen",
+    "There is no child to choose from. You can choose children from “Families” who are not registered for this event yet.": "Zurzeit steht kein Kind zur Auswahl. Auswählen kannst du Kinder aus „Familien“, die für diese Veranstaltung noch nicht angemeldet sind.",
+    "Sending failed": "Übertragung fehlgeschlagen",
+    "Changes not sent yet": "Änderungen noch nicht übertragen",
+    "On the website": "Auf der Website",
+    "Last sent on {time}": "Zuletzt übertragen am {time}",
+    "Send again": "Erneut übertragen",
     "No access to registrations.": "Kein Zugriff auf Anmeldungen.",
     "Create": "Anlegen",
     "Not published": "Nicht veröffentlicht",
@@ -533,14 +545,20 @@
     "Ticket": "Ticket",
     "Price": "Preis",
     "Payment reference": "Verwendungszweck",
-    "Show details": "Alle Angaben",
     "Open family": "Familie öffnen",
     "Minimum age": "Mindestalter",
     "Maximum age": "Höchstalter",
     "Age range": "Alter",
     "Age": "Alter",
     "Outside the age range": "Alter passt nicht",
-    "The age on the first day of the event counts. Anyone younger or older sees a note in the form but can still register. You see the note on the registration.": "Es zählt das Alter am ersten Tag der Veranstaltung. Wer jünger oder älter ist, sieht im Formular einen Hinweis und kann sich trotzdem anmelden. Du siehst den Hinweis an der Anmeldung."
+    "The age on the first day of the event counts. Anyone younger or older sees a note in the form but can still register. You see the note on the registration.": "Es zählt das Alter am ersten Tag der Veranstaltung. Wer jünger oder älter ist, sieht im Formular einen Hinweis und kann sich trotzdem anmelden. Du siehst den Hinweis an der Anmeldung.",
+    "Unpaid": "Nicht bezahlt",
+    "Confirmed": "Dabei",
+    "Cancelled registrations": "Storniert",
+    "Nothing found.": "Nichts gefunden.",
+    "Filter": "Filter",
+    "Actions for {name}": "Aktionen für {name}",
+    "Open event": "Veranstaltung öffnen"
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }
