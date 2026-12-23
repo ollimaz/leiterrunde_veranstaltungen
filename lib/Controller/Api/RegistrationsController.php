@@ -77,6 +77,9 @@ class RegistrationsController extends ApiController {
 					if ($r->getStatus() !== 'active') {
 						$this->perm->require('presale.verify');
 					}
+					if ($r->getStatus() === RegistrationApprovalService::WAITLISTED && $this->approval->awaitsMembership($r)) {
+						throw new ApiException('Decide on the membership first: the price depends on it', 422);
+					}
 					$r = $this->approval->activate($r, $event);
 				} else {
 					$r->setStatus($status);

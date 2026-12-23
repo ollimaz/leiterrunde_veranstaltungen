@@ -436,7 +436,6 @@
     "Closed": "Beendet",
     "The registration deadline was {date}.": "Anmeldeschluss war am {date}.",
     "Full": "Ausgebucht",
-    "All {cap} places are taken.": "Alle {cap} Plätze sind vergeben.",
     "Open until {date}.": "Offen bis {date}.",
     "Open without a deadline.": "Offen ohne Anmeldeschluss.",
     "Prices, places, deadlines and pre-sale follow in the next step, in the \"Registrations\" tab.": "Preise, Plätze, Fristen und Vorverkauf stellst du danach im Reiter „Anmeldungen“ ein.",
@@ -505,7 +504,15 @@
     "Duplicate ticket type": "Ticketart doppelt vorhanden",
     "Unknown ticket type": "Unbekannte Ticketart",
     "Invalid registration start": "Ungültiger Anmeldestart",
-    "Registration would start after its deadline": "Der Anmeldestart liegt nach dem Anmeldeschluss"
+    "Registration would start after its deadline": "Der Anmeldestart liegt nach dem Anmeldeschluss",
+    "Waiting list": "Warteliste",
+    "Places free": "Plätze frei",
+    "Move up": "Nachrücken lassen",
+    "No. {n} on the waiting list": "Nr. {n} auf der Warteliste",
+    "All {cap} places are taken. New registrations go on the waiting list.": "Alle {cap} Plätze sind vergeben. Neue Anmeldungen kommen auf die Warteliste.",
+    "{free} places are free and {waiting} are on the waiting list. Move them up in the list below. Until then, new registrations also go on the waiting list.": "Freie Plätze: {free}, auf der Warteliste: {waiting}. Lass sie unten in der Liste nachrücken. Bis dahin kommen auch neue Anmeldungen auf die Warteliste.",
+    "All {cap} places are taken. Give {name} a place anyway?": "Alle {cap} Plätze sind vergeben. {name} trotzdem einen Platz geben?",
+    "Decide on the membership first: the price depends on it": "Entscheide zuerst über die Mitgliedschaft: Davon hängt der Preis ab"
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

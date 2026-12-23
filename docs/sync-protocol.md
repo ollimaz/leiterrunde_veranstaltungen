@@ -367,6 +367,43 @@ Formularantworten, sondern nur die für den Plugin-seitigen Lebenszyklus
 notwendigen Statusdaten. `payment_ref` ist die von Nextcloud vergebene
 Zahlungsreferenz, falls bereits eine Zahlungsverpflichtung existiert.
 
+## Plätze und Warteliste
+
+Hat eine Veranstaltung eine Kapazität, vergibt Nextcloud die Plätze. Sind alle
+vergeben, kommt eine neue Anmeldung auf die Warteliste. Die Antworten auf
+`registration` und `registration_status` enthalten dafür:
+
+```json
+{"status": "pending", "waitlisted": true, "places": {"free": 0, "waitlist": true}}
+```
+
+- `waitlisted: true` = auf der Warteliste: kein Platz, nichts zu bezahlen. Der
+  `status` bleibt `pending`, damit ältere Plugins keinen Platz zusagen.
+- `places` beschreibt, was die nächste Anmeldung bekäme. `free` ist `null` ohne
+  Kapazität. `places` steht auch in der Antwort auf `event_flyer`.
+- Einen Platz belegen bestätigte Anmeldungen und, außerhalb des Vorverkaufs,
+  Anmeldungen, deren Mitgliedschaft noch geprüft wird. Vorgemerkte ohne Zugang
+  bekommen nach dem Vorverkauf der Reihe nach, was übrig ist; der Rest kommt auf
+  die Warteliste.
+- Das Team lässt nachrücken (`status` wird `active`). Solange jemand wartet,
+  kommen auch bei freien Plätzen neue Anmeldungen auf die Warteliste.
+- Geschwister werden einzeln entschieden.
+
+## Löschung einer Veranstaltung (Nextcloud an Website)
+
+Wird eine veröffentlichte Veranstaltung gelöscht, meldet Nextcloud das sofort an
+denselben Endpunkt wie den Event-Push, mit derselben Signatur:
+
+```json
+{"id": 12, "deleted": true}
+```
+
+Die Website blendet die Veranstaltung aus und antwortet `{"ok": true}`, auch wenn
+sie die `id` nicht kennt. Ist sie nicht erreichbar, versucht der
+`SyncRetryJob` es bis zu 7 Tage lang erneut. Antwortet sie mit 422 (älteres
+Plugin ohne diese Meldung), entfällt der erneute Versuch. Unabhängig davon
+bemerkt die Website Löschungen über `event_flyer` (`404 unknown event`).
+
 ## Aktion `event_flyer`
 
 Read-only: WordPress holt den freigegebenen Flyer einer Veranstaltung ab.

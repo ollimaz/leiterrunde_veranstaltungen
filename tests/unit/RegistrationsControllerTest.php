@@ -58,6 +58,7 @@ class RegistrationsControllerTest extends TestCase {
 		return [
 			'pending' => ['pending'],
 			'cancelled' => ['cancelled'],
+			'waitlisted' => ['waitlisted'],
 		];
 	}
 }

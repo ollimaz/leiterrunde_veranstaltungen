@@ -98,6 +98,10 @@ if (!class_exists(\OCP\AppFramework\Db\QBMapper::class)) {
 		}');
 }
 
+if (!interface_exists(\OCP\Http\Client\IClientService::class)) {
+	eval('namespace OCP\Http\Client; interface IResponse { public function getBody(); public function getStatusCode(): int; } interface IClient { public function post(string $uri, array $options = []): IResponse; } interface IClientService { public function newClient(): IClient; }');
+}
+
 if (!interface_exists(\OCP\Files\File::class)) {
 	eval('namespace OCP\Files; interface File { public function getContent(): string; public function getSize(bool $includeMounts = true): int|float; }');
 }

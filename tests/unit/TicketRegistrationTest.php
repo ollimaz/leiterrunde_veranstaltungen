@@ -65,6 +65,11 @@ class TicketRegistrationTest extends TestCase {
 		$regs->method('findByRemote')->willReturn(null);
 		$filter = fn (callable $f) => array_values(array_filter($this->regs, $f));
 		$regs->method('findForBooking')->willReturnCallback(fn ($e, $b) => $filter(fn ($r) => $r->getBookingId() === $b));
+		$regs->method('findForEvent')->willReturnCallback(fn () => array_reverse($this->regs));
+		$events->method('locked')->willReturnCallback(function ($id, callable $fn) {
+			$this->locks++;
+			return $fn();
+		});
 		$regs->method('findForGuardian')->willReturnCallback(fn ($g) => $filter(fn ($r) => $r->getGuardianId() === $g));
 		$regs->method('findForChild')->willReturnCallback(fn ($c) => $filter(fn ($r) => $r->getChildId() === $c));
 
@@ -118,6 +123,8 @@ class TicketRegistrationTest extends TestCase {
 		]]);
 	}
 
+	private int $locks = 0;
+
 	private function assertRefused(int $status, array $extra): void {
 		$before = count($this->regs);
 		try {
@@ -168,6 +175,38 @@ class TicketRegistrationTest extends TestCase {
 		$this->regs[0]->setStatus('cancelled');
 		$this->regs[1]->setStatus('cancelled');
 		$this->assertRefused(422, ['ticket' => 'sibling', 'booking_id' => 'b1']);
+	}
+
+	public function testFullEventPutsFurtherRegistrationsOnTheWaitingList(): void {
+		$this->event->setCapacity(2);
+		$a = $this->register(['booking_id' => 'b1']);
+		$this->assertSame(['active', false, ['free' => 1, 'waitlist' => false]], [$a['status'], $a['waitlisted'], $a['places']]);
+		$b = $this->register(['booking_id' => 'b2']);
+		$this->assertSame(['active', ['free' => 0, 'waitlist' => true]], [$b['status'], $b['places']]);
+		$c = $this->register(['booking_id' => 'b2', 'ticket' => 'sibling'], 'Tom');
+		// "pending" keeps older plugins from promising a place.
+		$this->assertSame(['pending', true, null], [$c['status'], $c['waitlisted'], $c['payment_ref']]);
+		$this->assertSame('waitlisted', $this->regs[2]->getStatus());
+		$this->assertSame([1, 2], array_keys($this->claims), 'no payment claim on the waiting list');
+		$this->assertSame(3, $this->locks);
+
+		// A place becomes free: whoever comes now does not overtake the waiting list.
+		$this->regs[0]->setStatus('cancelled');
+		$this->assertTrue($this->register()['waitlisted']);
+	}
+
+	public function testMemberClaimHoldsAPlaceUntilItIsDecided(): void {
+		$this->event->setCapacity(1);
+		$claim = ['ticket' => 'member', 'member_number' => '9', 'membership_group' => 'KLJB'];
+		$a = $this->register($claim);
+		$this->assertSame(['pending', false, true], [$a['status'], $a['waitlisted'], $a['awaiting_membership']]);
+		$b = $this->register($claim, 'Tom');
+		$this->assertSame([true, true], [$b['waitlisted'], $b['awaiting_membership']]);
+
+		$this->memberships->reject($this->memberRows[$this->regs[1]->getChildId()], 'team');
+		$this->assertSame(['waitlisted', 'regular'], [$this->regs[1]->getStatus(), $this->regs[1]->getTicketId()]);
+		$this->memberships->reject($this->memberRows[$this->regs[0]->getChildId()], 'team');
+		$this->assertSame(['active', 'regular'], [$this->regs[0]->getStatus(), $this->regs[0]->getTicketId()]);
 	}
 
 	public function testUnknownTicket(): void {

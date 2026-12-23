@@ -47,6 +47,27 @@ class EventMapper extends QBMapper {
 		}
 	}
 
+	/**
+	 * Run $fn while no other request can change the places of this event.
+	 * The update changes nothing but locks the row, so that two families
+	 * registering at the same moment cannot both get the last place.
+	 */
+	public function locked(int $id, callable $fn): mixed {
+		$this->db->beginTransaction();
+		try {
+			$qb = $this->db->getQueryBuilder();
+			$qb->update($this->getTableName())->set('id', 'id')
+				->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
+			$qb->executeStatement();
+			$result = $fn();
+			$this->db->commit();
+			return $result;
+		} catch (\Throwable $e) {
+			$this->db->rollBack();
+			throw $e;
+		}
+	}
+
 	/** @return Event[] */
 	public function findSyncPending(): array {
 		$qb = $this->db->getQueryBuilder();

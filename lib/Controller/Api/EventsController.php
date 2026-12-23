@@ -208,6 +208,7 @@ class EventsController extends ApiController {
 			$this->flyerMapper->deleteForEvent($id);
 			$this->mapper->delete($event);
 			$this->audit->diff('event', $id, null, ['_action' => 'deleted']);
+			$this->syncService->announceDeletion($event);
 			return ['ok' => true];
 		});
 	}

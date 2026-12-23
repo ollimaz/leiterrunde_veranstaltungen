@@ -239,9 +239,11 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		$membershipClaim = $isNew
 			? $this->recordMembership($r->getChildId(), $plan)
 			: $this->recordMembership($r->getChildId(), ['number' => '', 'group' => self::membershipGroup($reg), 'listed' => false]);
-		$this->approval->applySyncStatus($r, $event, isset($reg['status']) ? (string)$reg['status'] : null, $isNew);
-		$r->setUpdatedAt(time());
-		$r = $r->getId() === null ? $this->regMapper->insert($r) : $this->regMapper->update($r);
+		$r = $this->approval->withPlaces($event, function () use ($r, $event, $reg, $isNew): Registration {
+			$this->approval->applySyncStatus($r, $event, isset($reg['status']) ? (string)$reg['status'] : null, $isNew);
+			$r->setUpdatedAt(time());
+			return $r->getId() === null ? $this->regMapper->insert($r) : $this->regMapper->update($r);
+		});
 
 		if ($r->getStatus() === 'active') {
 			$this->approval->ensureObligation($event, $r);
@@ -249,7 +251,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		return [
 			'registration_id' => $r->getId(),
 			'membership_claim' => $membershipClaim,
-			'status' => $r->getStatus(),
+			...$this->statusInfo($event, $r),
 			...$this->ticketInfo($event, $r),
 			'presale_access' => $this->approval->hasAccess($event, $r->getChildId()),
 			'payment_ref' => $r->getPaymentRef(),
@@ -260,11 +262,24 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		];
 	}
 
+	/**
+	 * The waiting list travels as "pending" with a flag: a website that does
+	 * not know the flag still promises no place and asks for no payment.
+	 */
+	private function statusInfo(Event $event, Registration $r): array {
+		$waitlisted = $r->getStatus() === RegistrationApprovalService::WAITLISTED;
+		return [
+			'status' => $waitlisted ? 'pending' : $r->getStatus(),
+			'waitlisted' => $waitlisted,
+			'places' => $this->approval->places($event),
+		];
+	}
+
 	private function ticketInfo(Event $event, Registration $r): array {
 		return [
 			'ticket' => $r->getTicketId() ?? TicketService::REGULAR,
 			'price' => round(RegistrationApprovalService::price($event, $r), 2),
-			'awaiting_membership' => $r->getStatus() === 'pending' && $this->approval->awaitsMembership($r),
+			'awaiting_membership' => in_array($r->getStatus(), ['pending', RegistrationApprovalService::WAITLISTED], true) && $this->approval->awaitsMembership($r),
 		];
 	}
 
@@ -359,7 +374,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		}
 		return [
 			'registration_id' => $r->getId(),
-			'status' => $r->getStatus(),
+			...$this->statusInfo($event, $r),
 			...$this->ticketInfo($event, $r),
 			'payment_state' => $r->getPaymentState(),
 			'payment_ref' => $r->getPaymentRef(),
@@ -378,7 +393,10 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 			throw new ApiException('unknown event', 404);
 		}
 		$known = self::boundedString($flyer['known_sha256'] ?? '', 'known_sha256', 64);
-		return ['flyer' => $this->flyers->approvedFlyer($event->getId(), $known)];
+		return [
+			'flyer' => $this->flyers->approvedFlyer($event->getId(), $known),
+			'places' => $this->approval->places($event),
+		];
 	}
 
 	private function handlePayment($event, ?Registration $r, array $reg): int {

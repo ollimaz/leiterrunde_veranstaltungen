@@ -447,7 +447,7 @@ class SyncActionsTest extends TestCase {
 		$flyers->expects($this->once())->method('approvedFlyer')->with(3, $known)->willReturn($flyer);
 		$svc = $this->service(['eventMapper' => $em, 'flyers' => $flyers]);
 
-		$this->assertSame(['flyer' => $flyer], $svc->handleV2([
+		$this->assertSame(['flyer' => $flyer, 'places' => ['free' => null, 'waitlist' => false]], $svc->handleV2([
 			'action' => 'event_flyer',
 			'flyer' => ['event_id' => 'evt3', 'known_sha256' => $known],
 		]));

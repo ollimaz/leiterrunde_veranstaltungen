@@ -22,6 +22,10 @@ use OCP\Http\Client\IClientService;
 use Psr\Log\LoggerInterface;
 
 class EventSyncService {
+	/** Deletions WordPress has not confirmed yet: JSON {event id: unix time of the deletion}. */
+	private const DELETIONS = 'pending_deletions';
+	private const DELETION_MAX_AGE = 7 * 86400;
+
 	public function __construct(
 		private EventMapper $eventMapper,
 		private IClientService $clientService,
@@ -102,6 +106,65 @@ class EventSyncService {
 		}
 	}
 
+	/**
+	 * Tell the website that an event was deleted, so it disappears there at once.
+	 * Never throws: the deletion in Nextcloud must not depend on the website.
+	 */
+	public function announceDeletion(Event $event): void {
+		if ($event->getStatus() !== 'published' && $event->getRemoteId() === null && !$event->getSyncPending()) {
+			return; // never sent to the website
+		}
+		try {
+			$pending = $this->pendingDeletions();
+			$pending[$event->getId()] = time();
+			$this->savePendingDeletions($pending);
+			$this->sendDeletions();
+		} catch (\Throwable $e) {
+			$this->logger->warning('Leiterrunde Sync (deletion): ' . $e->getMessage());
+		}
+	}
+
+	/** Send all open deletions; what fails stays queued for SyncRetryJob. */
+	private function sendDeletions(): void {
+		$pending = $this->pendingDeletions();
+		$remoteUrl = rtrim($this->moduleConfig->get('remote_url'), '/');
+		$secret = $this->settings->get('shared_secret');
+		if ($pending === [] || $remoteUrl === '' || $secret === '') {
+			return;
+		}
+		$client = new SyncClient($this->clientService, new Signer($secret));
+		foreach ($pending as $id => $since) {
+			$code = 0;
+			try {
+				$code = $client->post(
+					$remoteUrl . '/wp-json/leiterrunde-anmeldung/v1/event',
+					(string)json_encode(['id' => (int)$id, 'deleted' => true])
+				)['code'];
+			} catch (\Throwable $e) {
+				$code = (int)$e->getCode(); // the HTTP client throws on 4xx and 5xx
+				$this->logger->warning('Leiterrunde Sync (deletion): ' . $e->getMessage());
+			}
+			// 422: an older plugin that does not know deletions. It notices them by polling.
+			if (($code >= 200 && $code < 300) || $code === 422 || $since < time() - self::DELETION_MAX_AGE) {
+				unset($pending[$id]);
+				$this->savePendingDeletions($pending);
+			} elseif ($code === 0) {
+				return; // website unreachable, do not wait for every single timeout
+			}
+		}
+	}
+
+	/** @return array<int, int> */
+	private function pendingDeletions(): array {
+		$pending = json_decode($this->moduleConfig->get(self::DELETIONS, '{}'), true);
+		return is_array($pending) ? array_map('intval', $pending) : [];
+	}
+
+	/** @param array<int, int> $pending */
+	private function savePendingDeletions(array $pending): void {
+		$this->moduleConfig->set(self::DELETIONS, (string)json_encode((object)$pending));
+	}
+
 	private function fail(Event $event, string $message): array {
 		$event->setLastSyncStatus('error: ' . $message);
 		$event->setSyncPending(true);
@@ -110,9 +173,14 @@ class EventSyncService {
 		return ['ok' => false, 'error' => $message];
 	}
 
-	/** Retry all sync_pending events (called by SyncRetryJob). */
+	/** Retry open deletions and all sync_pending events (called by SyncRetryJob). */
 	public function retryPending(): int {
 		$n = 0;
+		try {
+			$this->sendDeletions();
+		} catch (\Throwable $e) {
+			$this->logger->warning('Leiterrunde SyncRetry (deletion): ' . $e->getMessage());
+		}
 		foreach ($this->eventMapper->findSyncPending() as $event) {
 			try {
 				$this->push($event);

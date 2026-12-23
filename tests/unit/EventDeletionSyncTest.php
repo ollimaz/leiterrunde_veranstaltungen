@@ -1,0 +1,123 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Leiterrunde
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\LeiterrundeVeranstaltungen\Tests\Unit;
+
+use OCA\Leiterrunde\Service\SettingsService;
+use OCA\Leiterrunde\Service\Sync\Signer;
+use OCA\LeiterrundeVeranstaltungen\Db\Event;
+use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
+use OCA\LeiterrundeVeranstaltungen\Service\MemberListService;
+use OCA\LeiterrundeVeranstaltungen\Service\MembershipService;
+use OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService;
+use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
+use OCP\Http\Client\IClient;
+use OCP\Http\Client\IClientService;
+use OCP\Http\Client\IResponse;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+
+class EventDeletionSyncTest extends TestCase {
+	/** @var array<string, string> */
+	private array $config = ['remote_url' => 'https://web.example/'];
+	/** @var array<int, array{url: string, options: array}> */
+	private array $sent = [];
+	/** HTTP status of the website; 0 = unreachable. The Nextcloud client throws from 400 on. */
+	private int $code = 200;
+
+	private function service(): EventSyncService {
+		$config = $this->createStub(ModuleConfigService::class);
+		$config->method('get')->willReturnCallback(fn (string $key, string $default = ''): string => $this->config[$key] ?? $default);
+		$config->method('set')->willReturnCallback(function (string $key, string $value): void {
+			$this->config[$key] = $value;
+		});
+		$settings = $this->createStub(SettingsService::class);
+		$settings->method('get')->willReturn('geheim');
+		$client = $this->createStub(IClient::class);
+		$client->method('post')->willReturnCallback(function (string $url, array $options): IResponse {
+			$this->sent[] = ['url' => $url, 'options' => $options];
+			if ($this->code === 0 || $this->code >= 400) {
+				throw new \RuntimeException('http', $this->code);
+			}
+			$response = $this->createStub(IResponse::class);
+			$response->method('getStatusCode')->willReturn($this->code);
+			$response->method('getBody')->willReturn('{"ok":true}');
+			return $response;
+		});
+		$clients = $this->createStub(IClientService::class);
+		$clients->method('newClient')->willReturn($client);
+		$events = $this->createStub(EventMapper::class);
+		$events->method('findSyncPending')->willReturn([]);
+		return new EventSyncService($events, $clients, $settings, $config, $this->createStub(LoggerInterface::class), $this->createStub(MembershipService::class), $this->createStub(MemberListService::class));
+	}
+
+	private function event(int $id, string $status = 'published', ?string $remoteId = 'evt-1'): Event {
+		$event = new Event();
+		$event->setId($id);
+		$event->setStatus($status);
+		$event->setRemoteId($remoteId);
+		return $event;
+	}
+
+	private function queued(): array {
+		return array_keys(json_decode($this->config['pending_deletions'] ?? '{}', true));
+	}
+
+	public function testDeletionIsSignedAndSentAtOnce(): void {
+		$this->service()->announceDeletion($this->event(12));
+		$this->assertCount(1, $this->sent);
+		$this->assertSame('https://web.example/wp-json/leiterrunde-anmeldung/v1/event', $this->sent[0]['url']);
+		$o = $this->sent[0]['options'];
+		$this->assertSame('{"id":12,"deleted":true}', $o['body']);
+		$this->assertSame((new Signer('geheim'))->sign($o['body'], (int)$o['headers']['X-LR-Timestamp']), $o['headers']['X-LR-Signature']);
+		$this->assertSame([], $this->queued());
+	}
+
+	public function testEventThatWasNeverSentIsNotAnnounced(): void {
+		$this->service()->announceDeletion($this->event(12, 'draft', null));
+		$this->assertSame([], $this->sent);
+	}
+
+	public function testDraftThatWasOnlineIsAnnounced(): void {
+		$this->service()->announceDeletion($this->event(12, 'draft'));
+		$this->assertCount(1, $this->sent);
+	}
+
+	public function testUnreachableWebsiteDoesNotBreakTheDeletionAndIsRetried(): void {
+		$service = $this->service();
+		$this->code = 0;
+		$service->announceDeletion($this->event(12));
+		$service->announceDeletion($this->event(13));
+		$this->assertCount(2, $this->sent, 'one attempt per deletion');
+		$this->assertSame([12, 13], $this->queued());
+		$this->code = 503;
+		$service->retryPending();
+		$this->assertSame([12, 13], $this->queued());
+		$this->code = 200;
+		$service->retryPending();
+		$this->assertSame([], $this->queued());
+		$n = count($this->sent);
+		$service->retryPending();
+		$this->assertCount($n, $this->sent);
+	}
+
+	public function testOlderPluginIsNotAskedAgain(): void {
+		$this->code = 422;
+		$this->service()->announceDeletion($this->event(12));
+		$this->assertSame([], $this->queued());
+	}
+
+	public function testGivesUpAfterAWeek(): void {
+		$this->config['pending_deletions'] = json_encode([12 => time() - 8 * 86400]);
+		$this->code = 503;
+		$this->service()->retryPending();
+		$this->assertCount(1, $this->sent);
+		$this->assertSame([], $this->queued());
+	}
+}

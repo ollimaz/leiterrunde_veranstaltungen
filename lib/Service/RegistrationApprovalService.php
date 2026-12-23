@@ -23,6 +23,9 @@ use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use Psr\Log\LoggerInterface;
 
 class RegistrationApprovalService {
+	/** Registered, but all places were taken. Holds no place and owes nothing. */
+	public const WAITLISTED = 'waitlisted';
+
 	public function __construct(
 		private RegistrationMapper $regMapper,
 		private EventMapper $eventMapper,
@@ -68,6 +71,58 @@ class RegistrationApprovalService {
 	/** The member price is only final once the membership is confirmed. */
 	public function awaitsMembership(Registration $r): bool {
 		return $r->getTicketId() === TicketService::MEMBER && !$this->isVerifiedMember($r->getChildId());
+	}
+
+	/** Run $fn while the places of this event cannot change; events without a limit need no lock. */
+	public function withPlaces(Event $event, callable $fn): mixed {
+		return $event->getCapacity() === null ? $fn() : $this->eventMapper->locked($event->getId(), $fn);
+	}
+
+	/**
+	 * Places taken in the eyes of $r (null: a registration that comes next).
+	 * Confirmed registrations take a place. Pending ones do too, except during
+	 * the pre-sale: there they wait behind the members and get what is left.
+	 */
+	private function takenPlaces(Event $event, ?Registration $r, ?int $now): int {
+		$presale = $this->isPresaleActive($event, $now);
+		$taken = 0;
+		foreach ($this->regMapper->findForEvent($event->getId()) as $o) {
+			$earlier = $r?->getId() === null || $o->getId() < $r->getId();
+			if ($r?->getId() !== null && $o->getId() === $r->getId()) {
+				continue;
+			}
+			if ($o->getStatus() === 'active' || ($o->getStatus() === 'pending' && !$presale && $earlier)) {
+				$taken++;
+			}
+		}
+		return $taken;
+	}
+
+	private function waitlistBefore(Event $event, ?Registration $r): bool {
+		foreach ($this->regMapper->findForEvent($event->getId()) as $o) {
+			if ($o->getStatus() === self::WAITLISTED && ($r?->getId() === null || $o->getId() < $r->getId())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** A free place goes to nobody who registered after someone on the waiting list. */
+	private function hasPlace(Event $event, Registration $r, ?int $now): bool {
+		return $event->getCapacity() === null
+			|| ($this->takenPlaces($event, $r, $now) < $event->getCapacity() && !$this->waitlistBefore($event, $r));
+	}
+
+	/**
+	 * What the next registration would get, for the notice on the website.
+	 * @return array{free: ?int, waitlist: bool} free is null without a limit
+	 */
+	public function places(Event $event, ?int $now = null): array {
+		if ($event->getCapacity() === null) {
+			return ['free' => null, 'waitlist' => false];
+		}
+		$free = $this->waitlistBefore($event, null) ? 0 : max(0, $event->getCapacity() - $this->takenPlaces($event, null, $now));
+		return ['free' => $free, 'waitlist' => $free === 0];
 	}
 
 	/**
@@ -118,7 +173,7 @@ class RegistrationApprovalService {
 	 */
 	public function membershipRejected(int $childId): void {
 		foreach ($this->regMapper->findForChild($childId) as $r) {
-			if ($r->getStatus() !== 'pending' || $r->getTicketId() !== TicketService::MEMBER) {
+			if (!in_array($r->getStatus(), ['pending', self::WAITLISTED], true) || $r->getTicketId() !== TicketService::MEMBER) {
 				continue;
 			}
 			try {
@@ -132,8 +187,8 @@ class RegistrationApprovalService {
 			$this->applyTicket($r, $ticket ?? TicketService::find($event, TicketService::REGULAR));
 			$r->setUpdatedAt(time());
 			$r = $this->regMapper->update($r);
-			if ($this->statusForNewRegistration($event, $childId) === 'active') {
-				$r = $this->activate($r, $event);
+			if ($r->getStatus() === 'pending' && $this->statusForNewRegistration($event, $childId) === 'active') {
+				$r = $this->admit($r, $event);
 			}
 			$this->audit->diff('registration', $r->getId(), $before, ['_action' => 'membership_rejected']);
 		}
@@ -148,25 +203,41 @@ class RegistrationApprovalService {
 
 	/**
 	 * Apply the remote lifecycle state without letting the form bypass the
-	 * server-side pre-sale decision.
+	 * server-side pre-sale decision or the number of places. Call it within
+	 * withPlaces(), together with storing the registration.
 	 */
 	public function applySyncStatus(Registration $r, Event $event, ?string $incomingStatus, bool $isNew, ?int $now = null): void {
 		if ($isNew) {
 			$r->setStatus($this->awaitsMembership($r) ? 'pending' : $this->statusForNewRegistration($event, $r->getChildId(), $now));
+			if (!$this->hasPlace($event, $r, $now)) {
+				$r->setStatus(self::WAITLISTED);
+			}
 			return;
 		}
 		if ($incomingStatus === 'cancelled') {
 			$r->setStatus('cancelled');
 			return;
 		}
-		if ($incomingStatus === 'active') {
+		if ($incomingStatus === 'active' && !in_array($r->getStatus(), ['active', self::WAITLISTED], true)) {
 			if ($r->getStatus() === 'pending' && ($this->awaitsMembership($r)
 				|| ($this->isPresaleActive($event, $now) && !$this->hasAccess($event, $r->getChildId(), $now)))) {
 				$r->setStatus('pending');
 				return;
 			}
-			$r->setStatus('active');
+			$r->setStatus($this->hasPlace($event, $r, $now) ? 'active' : self::WAITLISTED);
 		}
+	}
+
+	/** Confirm a pending registration if there is still a place, otherwise put it on the waiting list. */
+	private function admit(Registration $r, Event $event, ?int $now = null): Registration {
+		return $this->withPlaces($event, function () use ($r, $event, $now): Registration {
+			if ($this->hasPlace($event, $r, $now)) {
+				return $this->activate($r, $event);
+			}
+			$r->setStatus(self::WAITLISTED);
+			$r->setUpdatedAt(time());
+			return $this->regMapper->update($r);
+		});
 	}
 
 	/** @return int[] registration ids activated for a globally verified child across all events */
@@ -183,7 +254,7 @@ class RegistrationApprovalService {
 			}
 			$before = $r->jsonSerialize();
 			try {
-				$r = $this->activate($r, $event);
+				$r = $this->admit($r, $event);
 			} catch (\Throwable $e) {
 				$this->logger->warning('Leiterrunde membership activation failed for registration {id}', [
 					'id' => $r->getId(),
@@ -192,7 +263,9 @@ class RegistrationApprovalService {
 				continue;
 			}
 			$this->audit->diff('registration', $r->getId(), $before, ['_action' => 'membership_verified']);
-			$ids[] = $r->getId();
+			if ($r->getStatus() === 'active') {
+				$ids[] = $r->getId();
+			}
 		}
 		return $ids;
 	}
@@ -205,13 +278,16 @@ class RegistrationApprovalService {
 				continue;
 			}
 			$before = $r->jsonSerialize();
-			$r = $this->activate($r, $event);
+			$r = $this->admit($r, $event);
 			$this->audit->diff('registration', $r->getId(), $before, ['_action' => 'presale_verified']);
-			$ids[] = $r->getId();
+			if ($r->getStatus() === 'active') {
+				$ids[] = $r->getId();
+			}
 		}
 		return $ids;
 	}
 
+	/** Confirm without looking at the places: the team decides who moves up. */
 	public function activate(Registration $r, Event $event): Registration {
 		$this->ensureObligation($event, $r);
 		if ($r->getStatus() !== 'active') {
@@ -234,7 +310,7 @@ class RegistrationApprovalService {
 			}
 			$before = $r->jsonSerialize();
 			try {
-				$r = $this->activate($r, $event);
+				$r = $this->admit($r, $event, $now);
 			} catch (\Throwable $e) {
 				$this->logger->warning('Leiterrunde auto-approval failed for registration {id}', [
 					'id' => $r->getId(),
@@ -242,8 +318,10 @@ class RegistrationApprovalService {
 				]);
 				continue;
 			}
-			$this->audit->diff('registration', $r->getId(), $before, ['_action' => 'auto_approved']);
-			$ids[] = $r->getId();
+			$this->audit->diff('registration', $r->getId(), $before, ['_action' => $r->getStatus() === 'active' ? 'auto_approved' : 'waitlisted']);
+			if ($r->getStatus() === 'active') {
+				$ids[] = $r->getId();
+			}
 		}
 		return $ids;
 	}

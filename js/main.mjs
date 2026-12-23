@@ -24,8 +24,8 @@ const presaleBadge = (e) => {
 	return h('span', { class: 'lr-badge ' + (active ? 'info' : 'warn') },
 		active ? _t('Pre-sale until {date}', { date: formatDate(e.presale_until) }) : _t('Pre-sale ended'));
 };
-const registrationBadge = (r) => r.status === 'pending'
-	? h('span', { class: 'lr-badge pending' }, _t('Pending approval'))
+const registrationBadge = (r) => r.status === 'pending' || r.status === 'waitlisted'
+	? h('span', { class: 'lr-badge pending' }, r.status === 'pending' ? _t('Pending approval') : _t('Waiting list'))
 	: badge(r.status === 'active' ? 'aktiv' : 'cancelled');
 
 /* ---- Registration state and ticket types ---- */
@@ -40,13 +40,17 @@ const GROUP_OWN = '@own';
 const groupName = (g) => (g === GROUP_OWN ? _t('Own association') : g);
 const actorName = (u) => (u === '@member-list' ? _t('member list') : u);
 
+/** Like the server: during the pre-sale, pending registrations wait behind the members and take no place yet. */
+const takenPlaces = (e, regs) => regs.filter(r => r.status === 'active' || (r.status === 'pending' && !presaleIsActive(e))).length;
+
 /** [badge class, short label, explanation] of the registration right now. */
-function registrationState(e, taken) {
+function registrationState(e, taken, waiting = 0) {
 	if (e.status !== 'published') return ['missing', _t('Not published'), _t('Publish the event so that the website can accept registrations.')];
 	if (e.reg_paused_at) return ['warn', _t('Paused'), _t('Paused since {time}. The website accepts no registrations.', { time: formatDateTime(e.reg_paused_at) })];
 	if (e.reg_start_at && e.reg_start_at * 1000 > Date.now()) return ['info', _t('Not open yet'), _t('Opens on {time}.', { time: formatDateTime(e.reg_start_at) })];
 	if (e.reg_deadline && e.reg_deadline < localDate()) return ['cancelled', _t('Closed'), _t('The registration deadline was {date}.', { date: formatDate(e.reg_deadline) })];
-	if (e.capacity && taken >= e.capacity) return ['warn', _t('Full'), _t('All {cap} places are taken.', { cap: e.capacity })];
+	if (e.capacity && taken >= e.capacity) return ['warn', _t('Full'), _t('All {cap} places are taken. New registrations go on the waiting list.', { cap: e.capacity })];
+	if (e.capacity && waiting) return ['warn', _t('Places free'), _t('{free} places are free and {waiting} are on the waiting list. Move them up in the list below. Until then, new registrations also go on the waiting list.', { free: e.capacity - taken, waiting })];
 	return ['ok', _t('Open'), e.reg_deadline ? _t('Open until {date}.', { date: formatDate(e.reg_deadline) }) : _t('Open without a deadline.')];
 }
 
@@ -179,7 +183,7 @@ async function viewDetail(v, ME, { api, coreApi }) {
 		} catch (er) { toast(er.message); }
 	};
 	const regs = await api('/registrations?event_id=' + id).catch(() => []);
-	const regN = regs.filter(r => r.status !== 'cancelled').length;
+	const regN = takenPlaces(e, regs);
 	const syncSt = e.last_sync_status ? ((String(e.last_sync_status) === 'ok' || String(e.last_sync_status).startsWith('OK')) ? ['ok',_t('Sent')] : ['fail',_t('Error')]) : ['missing',_t('Not published')];
 	const presaleLabel = e.presale_enabled ? (presaleIsActive(e) ? _t('pre-sale active until {date}', { date: formatDate(e.presale_until) }) : _t('pre-sale ended')) : '';
 	put(v, lrPageHeader({
@@ -357,8 +361,8 @@ async function presaleTab(c, e, api) {
 }
 
 /** Status line with the pause switch. */
-function registrationStatus(e, taken, canWrite, api, reload) {
-	const [cls, label, text] = registrationState(e, taken);
+function registrationStatus(e, taken, canWrite, api, reload, waiting) {
+	const [cls, label, text] = registrationState(e, taken, waiting);
 	const toggle = async (ev) => {
 		ev.target.disabled = true;
 		try {
@@ -481,8 +485,13 @@ async function regsTab(c, e, api, canWrite, canVerifyPresale) {
 		try { await api('/registrations/' + r.id, { method: 'PUT', json: body }); toast(_t('Saved'), false); reload(); }
 		catch (er) { toast(er.message); reload(); }
 	};
-	const taken = (rows || []).filter(r => r.status !== 'cancelled').length;
-	const top = [registrationStatus(e, taken, canWrite, api, reload)];
+	const moveUp = (r) => {
+		if (e.capacity && takenPlaces(e, rows) >= e.capacity && !confirm(_t('All {cap} places are taken. Give {name} a place anyway?', { cap: e.capacity, name: r.name }))) return;
+		patch(r, { status: 'active' });
+	};
+	const taken = takenPlaces(e, rows || []);
+	const waiting = (rows || []).filter(r => r.status === 'waitlisted').sort((a, b) => a.id - b.id);
+	const top = [registrationStatus(e, taken, canWrite, api, reload, waiting.length)];
 	if (canWrite) top.push(h('details', { class: 'lr-panel', ...(rows && rows.length ? {} : { open: true }) },
 		h('summary', {}, _t('Settings')), registrationSettings(e, api, reload)));
 	if (canVerifyPresale && e.presale_enabled) {
@@ -497,8 +506,9 @@ async function regsTab(c, e, api, canWrite, canVerifyPresale) {
 		lrFigures([
 			{ label: _t('Registrations'), value: rows.length },
 			{ label: BADGE_LABELS.paid, value: rows.filter(r => r.payment_state === 'paid').length, state: 'ok' },
-			{ label: BADGE_LABELS.open, value: rows.filter(r => r.payment_state === 'open').length, state: rows.some(r => r.payment_state === 'open') ? 'warn' : 'ok' },
+			{ label: BADGE_LABELS.open, value: rows.filter(r => r.payment_state === 'open' && r.status !== 'waitlisted').length, state: rows.some(r => r.payment_state === 'open' && r.status !== 'waitlisted') ? 'warn' : 'ok' },
 			{ label: _t('Pending approval'), value: rows.filter(r => r.status === 'pending').length, state: rows.some(r => r.status === 'pending') ? 'warn' : 'ok' },
+			...(e.capacity || waiting.length ? [{ label: _t('Waiting list'), value: waiting.length, state: waiting.length ? 'warn' : 'ok' }] : []),
 			{ label: BADGE_LABELS.cancelled, value: rows.filter(r => r.status === 'cancelled').length },
 		]),
 		h('div', { class: 'lr-cardsgrid' }, ...rows.map(r => {
@@ -518,13 +528,14 @@ async function regsTab(c, e, api, canWrite, canVerifyPresale) {
 			].filter(Boolean) : [];
 			const acts = [
 				canApprove && r.status === 'pending' ? h('button', { class: 'lr-btn secondary', onclick: () => patch(r, { status: 'active' }) }, _t('Approve now')) : null,
-				canWrite && r.payment_state === 'open' ? h('button', { class: 'lr-btn secondary', onclick: () => patch(r, { payment_state: 'paid' }) }, _t('Mark paid')) : null,
+				canApprove && r.status === 'waitlisted' ? h('button', { class: 'lr-btn secondary', onclick: () => moveUp(r) }, _t('Move up')) : null,
+				canWrite && r.payment_state === 'open' && r.status !== 'waitlisted' ? h('button', { class: 'lr-btn secondary', onclick: () => patch(r, { payment_state: 'paid' }) }, _t('Mark paid')) : null,
 				menu.length ? menuButton(_t('Actions'), menu) : null,
 			].filter(Boolean);
 			return itemCard({
 				title: r.name,
 				trailing: registrationBadge(r),
-				meta: [badge(r.payment_state), offered.length > 1 || (r.ticket_id && r.ticket_id !== 'regular') ? ticketName(r) : null,
+				meta: [r.status === 'waitlisted' ? _t('No. {n} on the waiting list', { n: waiting.indexOf(r) + 1 }) : badge(r.payment_state), offered.length > 1 || (r.ticket_id && r.ticket_id !== 'regular') ? ticketName(r) : null,
 					r.price !== null && r.price !== undefined ? formatMoney(r.price) : null, r.email, r.payment_ref, r.obligation_id ? _t('Obligation') + ' #' + r.obligation_id : null].filter(Boolean),
 				actions: acts.length ? acts : null,
 			});
@@ -1154,7 +1165,7 @@ async function viewAnmeldungen(v, ME, { api }) {
 		filters: [
 			{ key: 'event', label: _t('Event'), options: [{ value: '', label: _t('All') }, ...events.map(e => ({ value: String(e.id), label: e.title }))],
 				apply: (r, val) => String(r.event_id) === val },
-			{ key: 'status', label: _t('Status'), options: [{ value: '', label: _t('All') }, ...['active', 'pending', 'cancelled'].map(s => ({ value: s, label: s === 'active' ? BADGE_LABELS.aktiv : (s === 'pending' ? _t('Pending approval') : BADGE_LABELS.cancelled) }))],
+			{ key: 'status', label: _t('Status'), options: [{ value: '', label: _t('All') }, ...['active', 'pending', 'waitlisted', 'cancelled'].map(s => ({ value: s, label: { active: BADGE_LABELS.aktiv, pending: _t('Pending approval'), waitlisted: _t('Waiting list'), cancelled: BADGE_LABELS.cancelled }[s] }))],
 				apply: (r, val) => r.status === val },
 			{ key: 'payment', label: _t('Payment'), options: [{ value: '', label: _t('All') }, ...['open', 'paid', 'waived'].map(s => ({ value: s, label: BADGE_LABELS[s] || s }))],
 				apply: (r, val) => r.payment_state === val },
