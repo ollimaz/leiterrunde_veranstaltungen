@@ -1,0 +1,201 @@
+# SPDX-FileCopyrightText: 2026 Leiterrunde
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Pushing a tag vX.Y.Z builds the app, signs it, creates the GitHub release and
+# publishes it in the Nextcloud app store.
+#
+# Security rules, please keep them when editing this file:
+# - Only tag pushes can publish. Never add pull_request_target or workflow_run.
+# - Secrets live in the "app-store" environment, not in the repository secrets.
+#   The environment only accepts v* tags and needs a manual approval, so no job
+#   sees a secret before that approval.
+# - The "publish" job never runs code from the repository or from packages.
+#   Tests, which do, run in the "check" job without secrets or write access.
+# - Actions are pinned to a commit, because tags of actions can be moved.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  # Manual run: only the checks, never a release.
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      APP_ID: ${{ github.event.repository.name }}
+    steps:
+      - name: Check out the app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: ${{ github.event.repository.name }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The module tests load classes of the core app from the folder next to them.
+      - name: Check out the core app
+        if: github.event.repository.name != 'leiterrunde'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/leiterrunde
+          path: leiterrunde
+          persist-credentials: false
+
+      - name: Tag, version and branch match
+        if: github.event_name == 'push'
+        run: |
+          cd "$APP_ID"
+          version=$(php -r 'echo simplexml_load_file("appinfo/info.xml")->version;')
+          id=$(php -r 'echo simplexml_load_file("appinfo/info.xml")->id;')
+          [[ $id == "$APP_ID" ]] || { echo "::error::App id in info.xml is not $APP_ID"; exit 1; }
+          [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The tag must look like v1.2.3"; exit 1; }
+          [[ $GITHUB_REF_NAME == "v$version" ]] || { echo "::error::Tag $GITHUB_REF_NAME does not match version $version in info.xml"; exit 1; }
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::The tagged commit is not on main"; exit 1; }
+
+      - name: PHP syntax
+        run: find "$APP_ID" -name '*.php' -print0 | xargs -0 -n1 -P4 php -l > /dev/null
+
+      - name: PHP tests
+        run: |
+          composer require --quiet --no-interaction --working-dir="$RUNNER_TEMP" phpunit/phpunit:^10.5
+          cd "$APP_ID"
+          "$RUNNER_TEMP/vendor/bin/phpunit" -c tests/phpunit.xml
+
+      - name: JavaScript tests
+        run: |
+          cd "$APP_ID"
+          shopt -s nullglob
+          files=(tests/*.mjs)
+          if (( ${#files[@]} )); then node --test "${files[@]}"; fi
+
+  publish:
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: app-store
+    permissions:
+      contents: write
+    env:
+      APP_ID: ${{ github.event.repository.name }}
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Collect the app files
+        run: |
+          mkdir -p "$RUNNER_TEMP/stage"
+          git archive --format=tar --prefix="$APP_ID/" HEAD -- . \
+            ':(exclude,glob).*' ':(exclude,glob).*/**' \
+            ':(exclude)tests' ':(exclude)l10n-tools' \
+            ':(exclude)AGENTS.md' ':(exclude)GEMINI.md' \
+            | tar -x -C "$RUNNER_TEMP/stage"
+
+      # Same result as "occ integrity:sign-app", without starting a Nextcloud:
+      # SHA-512 of every file, signed with RSA-PSS (SHA-1, MGF1 SHA-512, no salt).
+      - name: Sign and pack
+        env:
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/app.key"
+          trap 'rm -f "$key"' EXIT
+          [[ -n $APP_PRIVATE_KEY ]] || { echo "::error::The secret APP_PRIVATE_KEY is missing in the environment app-store"; exit 1; }
+          printf '%s\n' "$APP_PRIVATE_KEY" | tr -d '\r' > "$key"
+          unset APP_PRIVATE_KEY
+
+          cert=.github/app-store.crt
+          openssl x509 -in "$cert" -noout -pubkey > "$RUNNER_TEMP/app.pub"
+          openssl x509 -in "$cert" -noout -subject -nameopt multiline | grep -qE "commonName += $APP_ID\$" \
+            || { echo "::error::The certificate does not belong to $APP_ID"; exit 1; }
+          openssl pkey -in "$key" -pubout 2>/dev/null | cmp -s - "$RUNNER_TEMP/app.pub" \
+            || { echo "::error::The private key does not match .github/app-store.crt"; exit 1; }
+
+          app="$RUNNER_TEMP/stage/$APP_ID"
+          php -r '
+            $hashes = [];
+            $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($argv[1], FilesystemIterator::SKIP_DOTS));
+            foreach ($files as $file) {
+              $hashes[substr($file->getPathname(), strlen($argv[1]) + 1)] = hash_file("sha512", $file->getPathname());
+            }
+            ksort($hashes);
+            echo json_encode($hashes, JSON_THROW_ON_ERROR);
+          ' "$app" > "$RUNNER_TEMP/hashes.json"
+          pss=(-sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:0 -sigopt rsa_mgf1_md:sha512)
+          openssl dgst -sha1 -sign "$key" "${pss[@]}" -out "$RUNNER_TEMP/hashes.sig" "$RUNNER_TEMP/hashes.json"
+          openssl dgst -sha1 -verify "$RUNNER_TEMP/app.pub" "${pss[@]}" -signature "$RUNNER_TEMP/hashes.sig" "$RUNNER_TEMP/hashes.json"
+          php -r '
+            echo json_encode([
+              "hashes" => json_decode(file_get_contents($argv[1]), true),
+              "signature" => base64_encode(file_get_contents($argv[2])),
+              "certificate" => file_get_contents($argv[3]),
+            ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
+          ' "$RUNNER_TEMP/hashes.json" "$RUNNER_TEMP/hashes.sig" "$cert" > "$app/appinfo/signature.json"
+
+          # Fixed order, owner and time: running the job again gives the same archive.
+          chmod -R u=rwX,go=rX "$RUNNER_TEMP/stage"
+          archive="$RUNNER_TEMP/$APP_ID-${GITHUB_REF_NAME#v}.tar.gz"
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="$(git log -1 --format=%cI)" \
+            -C "$RUNNER_TEMP/stage" -cf - "$APP_ID" | gzip -n > "$archive"
+
+          openssl dgst -sha512 -sign "$key" -out "$RUNNER_TEMP/archive.sig" "$archive"
+          openssl dgst -sha512 -verify "$RUNNER_TEMP/app.pub" -signature "$RUNNER_TEMP/archive.sig" "$archive"
+          sha256sum "$archive"
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          name="$APP_ID-${GITHUB_REF_NAME#v}.tar.gz"
+          if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            # Text of the annotated tag below its first line, otherwise a generated list.
+            git fetch --quiet --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+            notes=''
+            if [[ $(git cat-file -t "$GITHUB_REF_NAME") == tag ]]; then
+              notes=$(git for-each-ref --format='%(contents:body)' "refs/tags/$GITHUB_REF_NAME")
+            fi
+            if [[ -n $notes ]]; then args=(--notes "$notes"); else args=(--generate-notes); fi
+            gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/$name" --verify-tag --title "$GITHUB_REF_NAME" "${args[@]}"
+          elif ! gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | grep -qxF "$name"; then
+            gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/$name"
+          fi
+          # The store checks the signature against this public file.
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/public.tar.gz" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$name"
+          cmp "$RUNNER_TEMP/public.tar.gz" "$RUNNER_TEMP/$name" \
+            || { echo "::error::The release already has a different $name. Published files are never replaced, please use a new version."; exit 1; }
+
+      - name: Nextcloud app store
+        env:
+          APPSTORE_TOKEN: ${{ secrets.APPSTORE_TOKEN }}
+        run: |
+          [[ -n $APPSTORE_TOKEN ]] || { echo "::error::The secret APPSTORE_TOKEN is missing in the environment app-store"; exit 1; }
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$APP_ID-${GITHUB_REF_NAME#v}.tar.gz"
+          jq -n --arg download "$url" --arg signature "$(base64 -w0 "$RUNNER_TEMP/archive.sig")" \
+            '{download: $download, signature: $signature, nightly: false}' > "$RUNNER_TEMP/release.json"
+          # The token goes in through stdin, so it never shows up in a process list.
+          status=$(printf 'Authorization: Token %s\n' "$APPSTORE_TOKEN" | curl -sS --proto '=https' \
+            -o "$RUNNER_TEMP/response.txt" -w '%{http_code}' -H @- -H 'Content-Type: application/json' \
+            --data @"$RUNNER_TEMP/release.json" https://apps.nextcloud.com/api/v1/apps/releases)
+          case $status in
+            200|201) echo "Published in the app store: https://apps.nextcloud.com/apps/$APP_ID" | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            *) echo "::error::The app store answered with HTTP $status"; head -c 2000 "$RUNNER_TEMP/response.txt"; exit 1 ;;
+          esac
