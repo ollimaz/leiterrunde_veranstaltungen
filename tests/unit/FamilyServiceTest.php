@@ -346,6 +346,83 @@ class FamilyServiceTest extends TestCase {
 		$this->assertSame(2, $reg->getGuardianId());
 	}
 
+	/**
+	 * Führt Familie 9 in Familie 2 zusammen.
+	 * @return array{0: Guardian, 1: string} bestehende Familie und Audit-Aktion
+	 */
+	private function mergeWithContacts(array $existing, array $provisional): array {
+		$from = $this->guardian(9);
+		$from->applyEmergencyContacts($provisional);
+		$into = $this->guardian(2);
+		$into->applyEmergencyContacts($existing);
+		$cm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
+		$cm->method('find')->willReturn($this->child(7, 9));
+		$gm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('find')->willReturnCallback(static fn ($id) => match ($id) { 9 => $from, 2 => $into });
+		$gm->expects($this->once())->method('update')->with($into);
+		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
+		$rm->method('findForGuardian')->willReturn([]);
+		$action = '';
+		$audit = $this->createMock(\OCA\Leiterrunde\Service\AuditService::class);
+		$audit->expects($this->once())->method('diff')->willReturnCallback(static function ($type, $id, $before, $after) use (&$action): void {
+			$action = $after['_action'];
+		});
+		$this->service(['childMapper' => $cm, 'guardianMapper' => $gm, 'regMapper' => $rm, 'audit' => $audit])->mergeGuardians(7, 9, 2);
+		return [$into, $action];
+	}
+
+	private static function contact(string $name, string $phone): array {
+		return ['name' => $name, 'phone' => $phone];
+	}
+
+	public function testMergeAppendsEmergencyContacts(): void {
+		$a = self::contact('Oma', '0170 1');
+		$b = self::contact('Opa', '0170 2');
+		$c = self::contact('Tante', '0170 3');
+		$d = self::contact('Oma', '0170 4');
+		[$into, $action] = $this->mergeWithContacts([$a, $b], [$c, $d]);
+		$this->assertSame([$a, $b, $c, $d], $into->emergencyContacts());
+		$this->assertSame('merged:9', $action);
+	}
+
+	public function testMergeSkipsDuplicateAndEmptyEmergencyContacts(): void {
+		$a = self::contact('Änne Muster', '+49 170 1234567');
+		$at = self::contact('Kontakt AT', '+43 1 234567');
+		$de = self::contact('Kontakt AT', '0431 234567');
+		[$into, $action] = $this->mergeWithContacts([$a, $at], [
+			self::contact(' änne muster ', '0170/1234567'),
+			self::contact('Änne Muster', '0049 170 123-4567'),
+			self::contact('Änne Muster', '+49 (0)170 1234567'),
+			self::contact(' ', ''),
+			$de,
+			$de,
+		]);
+		$this->assertSame([$a, $at, $de], $into->emergencyContacts());
+		$this->assertSame('merged:9', $action);
+	}
+
+	public function testMergeFillsEmptyMainEmergencyContact(): void {
+		$a = self::contact('Oma', '0170 1');
+		$b = self::contact('Opa', '0170 2');
+		[$into] = $this->mergeWithContacts([], [$a, $b]);
+		$this->assertSame('Oma', $into->getEmergencyName());
+		$this->assertSame('0170 1', $into->getEmergencyPhone());
+		$this->assertSame([$a, $b], $into->emergencyContacts());
+
+		// Nur weitere Kontakte vorhanden: der eigene rückt vor dem neuen auf.
+		[$into] = $this->mergeWithContacts([self::contact('', ''), $a], [$b]);
+		$this->assertSame('Oma', $into->getEmergencyName());
+		$this->assertSame([$a, $b], $into->emergencyContacts());
+	}
+
+	public function testMergeRespectsEmergencyContactLimit(): void {
+		$own = array_map(static fn (int $i) => self::contact('Eigen ' . $i, '0170 ' . $i), range(1, FamilyService::MAX_EMERGENCY_CONTACTS - 1));
+		$new = array_map(static fn (int $i) => self::contact('Neu ' . $i, '0171 ' . $i), range(1, 3));
+		[$into, $action] = $this->mergeWithContacts($own, [$own[0], ...$new]);
+		$this->assertSame([...$own, $new[0]], $into->emergencyContacts());
+		$this->assertSame('merged:9;emergency_contacts_dropped:2', $action);
+	}
+
 	public function testPurgeDueAnonymizesAndDeletes(): void {
 		$child = $this->child(5, 2);
 		$reg = new Registration();

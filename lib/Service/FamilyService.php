@@ -104,6 +104,53 @@ class FamilyService {
 		return $out;
 	}
 
+	/**
+	 * Notfallkontakte zweier Familien zusammenführen: die bestehenden bleiben in ihrer Reihenfolge vorn, neue werden
+	 * angehängt. Leere und bereits vorhandene Kontakte entfallen, ebenso alles über MAX_EMERGENCY_CONTACTS.
+	 * @param list<array{name: string, phone: string}> $existing
+	 * @param list<array{name: string, phone: string}> $additional
+	 * @return array{contacts: list<array{name: string, phone: string}>, dropped: int} dropped: wegen der Obergrenze entfallen
+	 */
+	public static function mergeEmergencyContacts(array $existing, array $additional): array {
+		$contacts = [];
+		$seen = [];
+		foreach ($existing as $c) {
+			if (trim($c['name']) !== '' || trim($c['phone']) !== '') {
+				$contacts[] = $c;
+				$seen[self::emergencyContactKey($c)] = true;
+			}
+		}
+		$dropped = 0;
+		foreach ($additional as $c) {
+			$key = self::emergencyContactKey($c);
+			if ((trim($c['name']) === '' && trim($c['phone']) === '') || isset($seen[$key])) {
+				continue;
+			}
+			$seen[$key] = true;
+			if (count($contacts) >= self::MAX_EMERGENCY_CONTACTS) {
+				$dropped++;
+				continue;
+			}
+			$contacts[] = $c;
+		}
+		return ['contacts' => $contacts, 'dropped' => $dropped];
+	}
+
+	/** Vergleichsschlüssel: Name ohne Groß-/Kleinschreibung, Telefon nur Ziffern; +49, 0049 und 0 gelten als gleich. */
+	private static function emergencyContactKey(array $c): string {
+		$phone = (string)preg_replace('/[^0-9]/', '', $c['phone']);
+		if (preg_match('/^[^0-9]*\+/', $c['phone'])) {
+			$phone = '00' . $phone;
+		}
+		if (str_starts_with($phone, '0049')) {
+			$phone = '0' . ltrim(substr($phone, 4), '0'); // auch „+49 (0)170 …“
+		}
+		if ($phone === '') {
+			$phone = mb_strtolower(trim($c['phone']), 'UTF-8');
+		}
+		return mb_strtolower(trim($c['name']), 'UTF-8') . "\n" . $phone;
+	}
+
 	public static function maskEmail(?string $email): ?string {
 		if ($email === null || !str_contains($email, '@')) {
 			return null;
@@ -388,11 +435,17 @@ class FamilyService {
 			$this->regMapper->update($reg);
 		}
 		$into->setConsent($into->getConsent() || $from->getConsent());
+		$merged = self::mergeEmergencyContacts($into->emergencyContacts(), $from->emergencyContacts());
+		$into->applyEmergencyContacts($merged['contacts']);
 		$into->setLastUsedAt(max($into->getLastUsedAt(), $from->getLastUsedAt()));
 		$into->setUpdatedAt(time());
 		$this->guardianMapper->update($into);
 		$this->guardianMapper->delete($from);
-		$this->audit->diff('guardian', $into->getId(), null, ['_action' => 'merged:' . $from->getId()]);
+		$action = 'merged:' . $from->getId();
+		if ($merged['dropped'] > 0) {
+			$action .= ';emergency_contacts_dropped:' . $merged['dropped'];
+		}
+		$this->audit->diff('guardian', $into->getId(), null, ['_action' => $action]);
 		return ['verified' => true, 'guardian_id' => $into->getId(), 'child_id' => $child->getId()];
 	}
 
