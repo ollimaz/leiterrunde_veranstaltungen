@@ -221,3 +221,23 @@
 	max-width: none;
 	margin: 0;
 }
+
+/* Details of a registration */
+.lr .lr-reg-group h5 {
+	margin: 12px 0 0;
+	font-size: var(--font-size-small);
+	font-weight: 600;
+}
+
+.lr .lr-reg-group .lr-pcard-dl {
+	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+.lr .lr-reg-group .lr-pcard-dl dt {
+	overflow-wrap: anywhere;
+}
+
+/* An open card must not stretch its neighbours. */
+.lr .lr-cardsgrid:has(.lr-pcard-more[open]) {
+	align-items: start;
+}

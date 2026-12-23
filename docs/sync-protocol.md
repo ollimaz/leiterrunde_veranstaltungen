@@ -483,6 +483,11 @@ Dazu kommen Anmeldestart, Pause, Preise und Mitgliederprüfung:
 
 `fee` ist der reguläre Preis. `starts_at: null` heißt sofort offen.
 
+`age` nennt den Altersbereich, zum Beispiel `{"min": 6, "max": 12}`. `null`
+heißt ohne Grenze. Es zählt das Alter am `start_date`. Außerhalb des Bereichs
+zeigt die Website nur einen Hinweis und nimmt die Anmeldung trotzdem an; das
+Team sieht denselben Hinweis in Nextcloud, das ihn selbst berechnet.
+
 `presale.until` ist einschließlich des genannten Tages aktiv. Das Formular kann
 damit Hinweise zum Vorverkauf und zur späteren Freigabe anzeigen; die
 statusrechtliche Entscheidung trifft ausschließlich Nextcloud. Das Feldset kann

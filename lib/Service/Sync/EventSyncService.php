@@ -59,6 +59,7 @@ class EventSyncService {
 			'location' => $event->getLocation(),
 			'fee' => $event->getFee() !== null ? round((float)$event->getFee(), 2) : null,
 			'capacity' => $event->getCapacity(),
+			'age' => ['min' => $event->getAgeMin(), 'max' => $event->getAgeMax()],
 			'reg_deadline' => $event->getRegDeadline(),
 			'reg_fields' => json_decode((string)($event->getRegFields() ?? '[]'), true) ?: [],
 			'event_type' => $event->getEventType(),

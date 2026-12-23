@@ -47,6 +47,7 @@ class RegistrationsControllerTest extends TestCase {
 			$approval,
 			$this->createStub(\OCA\Leiterrunde\Service\AuditService::class),
 			$this->createStub(\OCA\Leiterrunde\Module\ModuleRegistry::class),
+			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\RegistrationDetailsService::class),
 		);
 
 		$response = $controller->update(88, 'active');

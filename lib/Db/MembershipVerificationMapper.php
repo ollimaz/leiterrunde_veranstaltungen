@@ -63,4 +63,19 @@ class MembershipVerificationMapper extends QBMapper {
 			->where($qb->expr()->eq('child_id', $qb->createNamedParameter($childId, IQueryBuilder::PARAM_INT)));
 		$qb->executeStatement();
 	}
+
+	/**
+	 * @param int[] $ids ids of children
+	 * @return MembershipVerification[]
+	 */
+	public function findForChildren(array $ids): array {
+		$out = [];
+		foreach (array_chunk($ids, 500) as $chunk) {
+			$qb = $this->db->getQueryBuilder();
+			$qb->select('*')->from($this->getTableName())
+				->where($qb->expr()->in('child_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+			array_push($out, ...$this->findEntities($qb));
+		}
+		return $out;
+	}
 }

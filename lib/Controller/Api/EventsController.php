@@ -26,6 +26,7 @@ use OCA\Leiterrunde\Service\AuditService;
 use OCA\Leiterrunde\Service\PermissionService;
 use OCA\Leiterrunde\Service\SettingsService;
 use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
+use OCA\LeiterrundeVeranstaltungen\Service\AgeRange;
 use OCA\LeiterrundeVeranstaltungen\Service\EventMilestoneService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventTemplateService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
@@ -101,12 +102,14 @@ class EventsController extends ApiController {
 		?int $reg_start_at = null,
 		?bool $reg_paused = null,
 		?array $tickets = null,
+		?int $age_min = null,
+		?int $age_max = null,
 	): JSONResponse {
-		return $this->wrap(function () use ($title, $start_date, $template, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets) {
+		return $this->wrap(function () use ($title, $start_date, $template, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max) {
 			$this->perm->require('events.write');
 			$e = new Event();
 			$provided = array_filter(
-				compact('title', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets'),
+				compact('title', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max'),
 				static fn ($v) => $v !== null
 			);
 			if ($template !== null && $template !== '') {
@@ -158,13 +161,15 @@ class EventsController extends ApiController {
 		?int $reg_start_at = null,
 		?bool $reg_paused = null,
 		?array $tickets = null,
+		?int $age_min = null,
+		?int $age_max = null,
 	): JSONResponse {
-		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets) {
+		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max) {
 			$this->perm->require('events.write');
 			$e = $this->mapper->find($id);
 			$before = $e->jsonSerialize();
 			$params = $this->request->getParams();
-			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets');
+			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max');
 			foreach (array_keys($data) as $k) {
 				if (!array_key_exists($k, $params)) {
 					unset($data[$k]);
@@ -632,6 +637,12 @@ class EventsController extends ApiController {
 		if (array_key_exists('capacity', $data)) {
 			$e->setCapacity($data['capacity'] === null ? null : (int)$data['capacity']);
 		}
+		foreach (['age_min' => 'setAgeMin', 'age_max' => 'setAgeMax'] as $k => $setter) {
+			if (array_key_exists($k, $data)) {
+				$e->$setter($data[$k]);
+			}
+		}
+		AgeRange::validate($e->getAgeMin(), $e->getAgeMax());
 		if (array_key_exists('reg_fields', $data)) {
 			$v = (string)($data['reg_fields'] ?? '');
 			if ($v === '') {

@@ -40,6 +40,70 @@ const GROUP_OWN = '@own';
 const groupName = (g) => (g === GROUP_OWN ? _t('Own association') : g);
 const actorName = (u) => (u === '@member-list' ? _t('member list') : u);
 
+/* ---- What is known about a registered person ---- */
+
+const ageRangeText = (e) => {
+	const [min, max] = [e.age_min ?? null, e.age_max ?? null];
+	if (min === null && max === null) return '';
+	if (max === null) return _t('from {min} years', { min });
+	if (min === null) return _t('up to {max} years', { max });
+	return min === max ? _t('{min} years', { min }) : _t('{min} to {max} years', { min, max });
+};
+const ageText = (r) => (r.age === null || r.age === undefined ? null : _n('%n year old', '%n years old', r.age));
+const ageBadge = (r, e) => (r.age_warning ? h('span', { class: 'lr-badge warn', title: e ? _t('Intended for: {range}. The age on the first day counts.', { range: ageRangeText(e) }) : null },
+	r.age_warning === 'young' ? _t('Too young') : _t('Too old')) : null);
+
+/** Answers to the event's questions, labelled like in the form. */
+function registrationAnswers(r, e) {
+	let data = {}, fields = [];
+	try { data = JSON.parse(r.data || '{}') || {}; } catch { /* unreadable answers are left out */ }
+	try { fields = JSON.parse((e && e.reg_fields) || '[]') || []; } catch { /* the keys are shown instead */ }
+	const known = new Map(fields.map(f => [f.key, f]));
+	const show = (v, f) => {
+		if (f && f.type === 'checkbox') return v && v !== '0' ? _t('Yes') : _t('No');
+		if (f && f.type === 'date' && /^\d{4}-\d\d-\d\d$/.test(v)) return formatDate(v);
+		return typeof v === 'object' ? JSON.stringify(v) : String(v);
+	};
+	const keys = [...known.keys()].filter(k => k in data).concat(Object.keys(data).filter(k => !known.has(k)));
+	return keys.filter(k => data[k] !== null && data[k] !== '').map(k => [known.has(k) ? known.get(k).label : k, show(data[k], known.get(k))]);
+}
+
+/** Expandable details of a registration. The server only sends what this user may see. */
+function registrationDetails(r, e, siblings = []) {
+	const g = r.guardian;
+	const mail = (v) => (v ? h('a', { href: 'mailto:' + v }, v) : null);
+	const tel = (v) => (v ? h('a', { href: 'tel:' + v.replace(/[^\d+]/g, '') }, v) : null);
+	const lines = (...items) => { const list = items.filter(Boolean); return list.length ? list.flatMap((x, i) => (i ? [h('br', {}), x] : [x])) : null; };
+	const m = r.membership;
+	const groups = [
+		[_t('Person'), [
+			[_t('Age on the first day'), ageText(r)],
+			[_t('Birthdate'), r.birthdate ? formatDate(r.birthdate) : null],
+			[_t('Membership'), m ? [MEMBER_LABELS[m.status] || m.status, groupName(m.group_name), m.member_number ? _t('Member no. {number}', { number: m.member_number }) : null].filter(Boolean).join(' · ') : null],
+			[_t('Registered together with'), siblings.map(s => s.name).join(', ') || null],
+		]],
+		[_t('Contact'), [
+			[_t('Parent/guardian'), g ? g.name : null],
+			[_t('Email'), mail(r.email || (g && g.email))],
+			[_t('Phone'), g ? lines(tel(g.mobile), g.phone !== g.mobile ? tel(g.phone) : null) || tel(r.phone) : tel(r.phone)],
+			[_t('Address'), g ? lines(g.street, g.city) : null],
+			...(g ? g.emergency_contacts : []).map(c => [_t('Emergency contact'), lines(c.name, tel(c.phone))]),
+		]],
+		[_t('Answers'), registrationAnswers(r, e)],
+		[_t('Registration'), [
+			[_t('Received on'), r.created_at ? formatDateTime(r.created_at) : null],
+			[_t('Ticket'), ticketName(r)],
+			[_t('Price'), r.price !== null && r.price !== undefined ? formatMoney(r.price) : null],
+			[_t('Payment reference'), r.payment_ref],
+			[_t('Obligation'), r.obligation_id ? '#' + r.obligation_id : null],
+		]],
+	].map(([title, rows]) => [title, rows.filter(([, v]) => v !== null && v !== undefined && v !== '')]).filter(([, rows]) => rows.length);
+	return h('details', { class: 'lr-pcard-more' }, h('summary', {}, _t('Show details')),
+		...groups.map(([title, rows]) => h('section', { class: 'lr-reg-group' }, h('h5', {}, title),
+			h('dl', { class: 'lr-pcard-dl' }, ...rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, ...(Array.isArray(v) ? v : [v]))])))),
+		g && r.guardian_id ? h('a', { class: 'lr-small', href: '#/familie/' + r.guardian_id }, _t('Open family')) : null);
+}
+
 /** Like the server: during the pre-sale, pending registrations wait behind the members and take no place yet. */
 const takenPlaces = (e, regs) => regs.filter(r => r.status === 'active' || (r.status === 'pending' && !presaleIsActive(e))).length;
 
@@ -387,6 +451,8 @@ function registrationSettings(e, api, reload) {
 	const start = input('datetime-local', toLocalInput(e.reg_start_at));
 	const deadline = input('date', e.reg_deadline);
 	const capacity = input('number', e.capacity, { min: '1' });
+	const ageMin = input('number', e.age_min, { min: '0', max: '120', step: '1', 'aria-label': _t('Minimum age') });
+	const ageMax = input('number', e.age_max, { min: '0', max: '120', step: '1', 'aria-label': _t('Maximum age') });
 	const fee = money(e.fee);
 	const suggested = h('span', { class: 'lr-muted lr-small' });
 	api('/events/' + e.id + '/calculation').then(cal => {
@@ -449,7 +515,8 @@ function registrationSettings(e, api, reload) {
 			if (list.length && fee.value === '') throw new Error(_t('Please enter the regular price first'));
 			const r = await api('/events/' + e.id, { method: 'PUT', json: {
 				reg_start_at: fromLocalInput(start.value), reg_deadline: deadline.value || null,
-				capacity: capacity.value ? +capacity.value : null, fee: fee.value === '' ? null : +fee.value, tickets: list,
+				capacity: capacity.value ? +capacity.value : null,
+				age_min: ageMin.value === '' ? null : +ageMin.value, age_max: ageMax.value === '' ? null : +ageMax.value, fee: fee.value === '' ? null : +fee.value, tickets: list,
 				presale_enabled: presaleOn.checked, presale_until: presaleUntil.value || null,
 				verification_valid_days: validDays.value ? +validDays.value : 30, reg_fields: fields.value,
 			} });
@@ -464,6 +531,8 @@ function registrationSettings(e, api, reload) {
 		group(_t('Period and places'), h('div', { class: 'lr-formgrid' },
 			field(_t('Registration opens'), start, 5, _t('Leave empty to open immediately.')),
 			field(_t('Registration deadline'), deadline, 4), field(_t('Capacity'), capacity, 3))),
+		group(_t('Age range'), h('p', { class: 'lr-small lr-muted' }, _t('The age on the first day of the event counts. Anyone younger or older sees a note in the form but can still register. You see the note on the registration.')),
+			h('div', { class: 'lr-formgrid' }, field(_t('Minimum age'), ageMin, 3), field(_t('Maximum age'), ageMax, 3))),
 		group(_t('Prices'),
 			h('div', { class: 'lr-ticket' }, h('div', { class: 'lr-ticket-name' }, h('strong', {}, TICKET_LABELS.regular), suggested),
 				h('label', { class: 'lr-ticket-price' }, h('span', {}, _t('Price (EUR)')), fee)),
@@ -509,6 +578,7 @@ async function regsTab(c, e, api, canWrite, canVerifyPresale) {
 			{ label: BADGE_LABELS.open, value: rows.filter(r => r.payment_state === 'open' && r.status !== 'waitlisted').length, state: rows.some(r => r.payment_state === 'open' && r.status !== 'waitlisted') ? 'warn' : 'ok' },
 			{ label: _t('Pending approval'), value: rows.filter(r => r.status === 'pending').length, state: rows.some(r => r.status === 'pending') ? 'warn' : 'ok' },
 			...(e.capacity || waiting.length ? [{ label: _t('Waiting list'), value: waiting.length, state: waiting.length ? 'warn' : 'ok' }] : []),
+			...(ageRangeText(e) ? [{ label: _t('Outside the age range'), value: rows.filter(r => r.age_warning && r.status !== 'cancelled').length, state: rows.some(r => r.age_warning && r.status !== 'cancelled') ? 'warn' : 'ok' }] : []),
 			{ label: BADGE_LABELS.cancelled, value: rows.filter(r => r.status === 'cancelled').length },
 		]),
 		h('div', { class: 'lr-cardsgrid' }, ...rows.map(r => {
@@ -535,8 +605,9 @@ async function regsTab(c, e, api, canWrite, canVerifyPresale) {
 			return itemCard({
 				title: r.name,
 				trailing: registrationBadge(r),
-				meta: [r.status === 'waitlisted' ? _t('No. {n} on the waiting list', { n: waiting.indexOf(r) + 1 }) : badge(r.payment_state), offered.length > 1 || (r.ticket_id && r.ticket_id !== 'regular') ? ticketName(r) : null,
-					r.price !== null && r.price !== undefined ? formatMoney(r.price) : null, r.email, r.payment_ref, r.obligation_id ? _t('Obligation') + ' #' + r.obligation_id : null].filter(Boolean),
+				meta: [ageBadge(r, e), ageText(r), r.status === 'waitlisted' ? _t('No. {n} on the waiting list', { n: waiting.indexOf(r) + 1 }) : badge(r.payment_state), offered.length > 1 || (r.ticket_id && r.ticket_id !== 'regular') ? ticketName(r) : null,
+					r.price !== null && r.price !== undefined ? formatMoney(r.price) : null, r.email, r.payment_ref].filter(Boolean),
+				sub: registrationDetails(r, e, r.booking_id ? rows.filter(o => o.id !== r.id && o.booking_id === r.booking_id) : []),
 				actions: acts.length ? acts : null,
 			});
 		})))
@@ -1158,6 +1229,7 @@ async function viewMilestoneSet(v, ME, { api }) {
 
 async function viewAnmeldungen(v, ME, { api }) {
 	const [rows, events] = await Promise.all([api('/registrations'), api('/events').catch(() => [])]);
+	const evOf = (r) => events.find(e => +e.id === +r.event_id);
 	const evTitle = (id) => (events.find(e => +e.id === +id) || {}).title || '#' + id;
 	const lv = listView({
 		scope: 'anmeldungen',
@@ -1169,6 +1241,8 @@ async function viewAnmeldungen(v, ME, { api }) {
 				apply: (r, val) => r.status === val },
 			{ key: 'payment', label: _t('Payment'), options: [{ value: '', label: _t('All') }, ...['open', 'paid', 'waived'].map(s => ({ value: s, label: BADGE_LABELS[s] || s }))],
 				apply: (r, val) => r.payment_state === val },
+			{ key: 'age', label: _t('Age'), options: [{ value: '', label: _t('All') }, { value: 'out', label: _t('Outside the age range') }],
+				apply: (r) => !!r.age_warning },
 		],
 		sorts: [
 			{ key: 'date', label: _t('Date'), value: r => r.created_at || 0 },
@@ -1178,7 +1252,8 @@ async function viewAnmeldungen(v, ME, { api }) {
 			title: r.name,
 			href: '#/detail/' + r.event_id,
 			trailing: registrationBadge(r),
-			meta: [badge(r.payment_state), evTitle(r.event_id), r.email].filter(Boolean),
+			meta: [ageBadge(r, evOf(r)), ageText(r), badge(r.payment_state), evTitle(r.event_id), r.email].filter(Boolean),
+			sub: registrationDetails(r, evOf(r), r.booking_id ? rows.filter(o => o.id !== r.id && +o.event_id === +r.event_id && o.booking_id === r.booking_id) : []),
 		}),
 		empty: _t('No registrations.'),
 	});

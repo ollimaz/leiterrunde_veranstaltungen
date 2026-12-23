@@ -26,6 +26,10 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setFee(?string $v)
  * @method ?int getCapacity()
  * @method void setCapacity(?int $v)
+ * @method ?int getAgeMin()
+ * @method void setAgeMin(?int $v)
+ * @method ?int getAgeMax()
+ * @method void setAgeMax(?int $v)
  * @method ?string getRegDeadline()
  * @method void setRegDeadline(?string $v)
  * @method ?string getRegFields()
@@ -69,6 +73,8 @@ class Event extends BaseEntity {
 	protected ?string $location = null;
 	protected ?string $fee = null;
 	protected ?int $capacity = null;
+	protected ?int $ageMin = null;
+	protected ?int $ageMax = null;
 	protected ?string $regDeadline = null;
 	protected ?string $regFields = null;
 	protected ?int $regStartAt = null;
@@ -88,7 +94,7 @@ class Event extends BaseEntity {
 	protected int $updatedAt = 0;
 
 	public function __construct() {
-		foreach (['capacity', 'regStartAt', 'regPausedAt', 'lastPushedAt', 'createdAt', 'updatedAt'] as $p) {
+		foreach (['capacity', 'ageMin', 'ageMax', 'regStartAt', 'regPausedAt', 'lastPushedAt', 'createdAt', 'updatedAt'] as $p) {
 			$this->addType($p, 'integer');
 		}
 		$this->addType('syncPending', 'boolean');

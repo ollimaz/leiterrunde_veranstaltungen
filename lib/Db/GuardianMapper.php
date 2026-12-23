@@ -61,4 +61,19 @@ class GuardianMapper extends QBMapper {
 			->setFirstResult($offset);
 		return $this->findEntities($qb);
 	}
+
+	/**
+	 * @param int[] $ids
+	 * @return Guardian[]
+	 */
+	public function findByIds(array $ids): array {
+		$out = [];
+		foreach (array_chunk($ids, 500) as $chunk) {
+			$qb = $this->db->getQueryBuilder();
+			$qb->select('*')->from($this->getTableName())
+				->where($qb->expr()->in('id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+			array_push($out, ...$this->findEntities($qb));
+		}
+		return $out;
+	}
 }
