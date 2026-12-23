@@ -76,6 +76,45 @@ class FamilyServiceTest extends TestCase {
 		$this->assertSame('juniorobrien', FamilyService::normalizeName('Júnior', 'Ó Brien'));
 	}
 
+	public function testNewFamilyIsNamedAfterChildSurname(): void {
+		$gm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('insert')->willReturnCallback(static function ($g) { $g->setId(9); return $g; });
+		$cm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
+		$cm->method('insert')->willReturnCallback(static function ($c) { $c->setId(7); return $c; });
+		$r = $this->service(['childMapper' => $cm, 'guardianMapper' => $gm])->resolveFamily([
+			'child' => ['first_name' => 'Emma', 'last_name' => 'Mustermann', 'birthdate' => '2014-03-02'],
+			'guardian' => ['name' => 'Erika Beispiel'],
+		], '2027-08-01', time());
+		$this->assertSame('Familie Mustermann', $r['guardian']->getFamilyName());
+		$this->assertSame('Erika Beispiel', $r['guardian']->getName());
+	}
+
+	public function testEmergencyContactsRoundtrip(): void {
+		$g = $this->guardian(2);
+		$g->setEmergencyName('Marta');
+		$g->setEmergencyPhone('1');
+		$this->assertSame([['name' => 'Marta', 'phone' => '1']], $g->jsonSerialize()['emergency_contacts']);
+		$list = [['name' => 'Marta', 'phone' => '1'], ['name' => 'Opa Jörg', 'phone' => '2'], ['name' => '', 'phone' => '3']];
+		$g->applyEmergencyContacts(FamilyService::normalizeEmergencyContacts([...$list, ['name' => ' ', 'phone' => '']]));
+		$this->assertSame($list, $g->emergencyContacts());
+		$this->assertSame('Marta', $g->getEmergencyName());
+		$this->assertArrayNotHasKey('emergency_extra', $g->jsonSerialize());
+		$g->applyEmergencyContacts([]);
+		$this->assertSame([], $g->emergencyContacts());
+		$this->assertNull($g->getEmergencyName());
+	}
+
+	public function testEmergencyContactsRejectInvalidInput(): void {
+		foreach ([['x'], [['name' => str_repeat('a', 256)]], array_fill(0, 11, ['name' => 'a'])] as $bad) {
+			try {
+				FamilyService::normalizeEmergencyContacts($bad);
+				$this->fail('expected ApiException');
+			} catch (ApiException) {
+				$this->addToAssertionCount(1);
+			}
+		}
+	}
+
 	public function testMaskEmail(): void {
 		$this->assertSame('m***@e***.org', FamilyService::maskEmail('max@example.org'));
 		$this->assertNull(FamilyService::maskEmail(null));

@@ -1017,15 +1017,15 @@ async function viewFamilien(v, ME, { api }) {
 	const families = await api('/families');
 	const lv = listView({
 		scope: 'familien',
-		search: { placeholder: _t('Search families …'), text: g => [g.name, g.email, g.city, ...(g.children || []).map(c => c.first_name + ' ' + c.last_name)].filter(Boolean).join(' ') },
+		search: { placeholder: _t('Search families …'), text: g => [g.family_name, g.name, g.email, g.city, ...(g.children || []).map(c => c.first_name + ' ' + c.last_name)].filter(Boolean).join(' ') },
 		sorts: [
-			{ key: 'name', label: _t('Name'), value: g => g.name || '' },
+			{ key: 'name', label: _t('Name'), value: g => g.family_name || '' },
 			{ key: 'children', label: _t('Children'), value: g => (g.children || []).length },
 		],
 		card: (g) => itemCard({
-			title: g.name,
+			title: g.family_name,
 			href: '#/familie/' + g.id,
-			meta: [g.email, g.city].filter(Boolean).join(' · '),
+			meta: [g.name, g.email, g.city].filter(Boolean).join(' · '),
 			sub: _n('%n child', '%n children', (g.children || []).length),
 		}),
 		empty: _t('No families.'),
@@ -1042,16 +1042,17 @@ async function viewFamilie(v, ME, ctx) {
 	const canWrite = ME.caps['families.write'];
 	const addr = [[g.street, g.house_number].filter(Boolean).join(' '), [g.zip, g.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
 	const del = async () => {
-		if (!confirm(_t('Delete family "{name}"? All stored data will be erased (GDPR).', { name: g.name }))) return;
+		if (!confirm(_t('Delete family "{name}"? All stored data will be erased (GDPR).', { name: g.family_name }))) return;
 		try { await api('/families/' + id, { method: 'DELETE' }); toast(_t('Deleted'), false); location.hash = '#/familien'; }
 		catch (er) { toast(er.message); }
 	};
 	let body;
 	if (!canWrite) {
 		body = h('dl', { class: 'lr-facts' }, ...[
+			[_t('Parent/guardian'), g.name],
 			[_t('Email'), g.email], [_t('Phone'), g.phone], [_t('Mobile'), g.mobile],
 			[_t('Address'), addr || null],
-			[_t('Emergency contact'), [g.emergency_name, g.emergency_phone].filter(Boolean).join(' · ') || null],
+			...g.emergency_contacts.map(c => [_t('Emergency contact'), [c.name, c.phone].filter(Boolean).join(' · ')]),
 			[_t('Consent to storage'), g.consent ? _t('Yes') : _t('No')],
 			[_t('Stored until'), g.purge_after ? formatDate(new Date(g.purge_after * 1000).toISOString().slice(0, 10)) : null],
 		].filter(r => r[1] !== null && r[1] !== undefined && r[1] !== '').flatMap(([k, val]) => [h('dt', {}, k), h('dd', {}, String(val))]));
@@ -1062,12 +1063,33 @@ async function viewFamilie(v, ME, ctx) {
 			inputs[k] = h('input', { value: g[k] ?? '' });
 			return h('div', { class: 'lr-f col-' + span }, h('label', { class: 'lr-flabel' }, l), inputs[k]);
 		};
+		// Mehrere Notfallkontakte: je Zeile Name + Telefon, leere Zeilen verwirft der Server.
+		const contacts = [];
+		const contactRows = h('div', { class: 'lr-f col-12' });
+		const addContact = (c = {}) => {
+			const row = {
+				name: h('input', { value: c.name ?? '', maxlength: 255, 'aria-label': _t('Emergency contact') }),
+				phone: h('input', { value: c.phone ?? '', maxlength: 100, type: 'tel', 'aria-label': _t('Emergency phone') }),
+			};
+			const el = h('div', { class: 'lr-formgrid' },
+				h('div', { class: 'lr-f col-6' }, h('label', { class: 'lr-flabel' }, _t('Emergency contact')), row.name),
+				h('div', { class: 'lr-f col-4' }, h('label', { class: 'lr-flabel' }, _t('Emergency phone')), row.phone),
+				h('div', { class: 'lr-f col-2' }, h('button', { class: 'lr-btn quiet', type: 'button', onclick: () => {
+					contacts.splice(contacts.indexOf(row), 1);
+					el.remove();
+				} }, _t('Remove'))));
+			contacts.push(row);
+			contactRows.append(el);
+		};
+		(g.emergency_contacts.length ? g.emergency_contacts : [{}]).forEach(addContact);
 		form.append(
-			wrap('name', _t('Name'), 6), wrap('email', _t('Email'), 6),
+			wrap('family_name', _t('Family name'), 6), wrap('name', _t('Parent/guardian'), 6),
+			wrap('email', _t('Email'), 6),
 			wrap('phone', _t('Phone'), 3), wrap('mobile', _t('Mobile'), 3),
 			wrap('street', _t('Street'), 4), wrap('house_number', _t('No.'), 2),
 			wrap('zip', _t('ZIP'), 2), wrap('city', _t('City'), 4),
-			wrap('emergency_name', _t('Emergency contact'), 6), wrap('emergency_phone', _t('Emergency phone'), 6),
+			contactRows,
+			h('div', { class: 'lr-f col-12' }, h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => addContact() }, _t('Add emergency contact'))),
 			h('div', { class: 'lr-f col-12' }, h('p', { class: 'lr-small lr-muted' },
 				_t('Consent: {consent} · Stored until: {until}', {
 					consent: g.consent ? _t('Yes') : _t('No'),
@@ -1077,6 +1099,7 @@ async function viewFamilie(v, ME, ctx) {
 				try {
 					const json = {};
 					for (const k in inputs) json[k] = inputs[k].value;
+					json.emergency_contacts = contacts.map(c => ({ name: c.name.value, phone: c.phone.value }));
 					await api('/families/' + id, { method: 'PUT', json });
 					toast(_t('Saved'), false); viewFamilie(v, ME, ctx);
 				} catch (er) { toast(er.message); }
@@ -1084,8 +1107,8 @@ async function viewFamilie(v, ME, ctx) {
 		body = form;
 	}
 	put(v, lrPageHeader({
-			kicker: _t('Leiterrunde · Families'), title: g.name,
-			lede: [g.email, g.city].filter(Boolean).join(' · '),
+			kicker: _t('Leiterrunde · Families'), title: g.family_name,
+			lede: [g.name, g.email, g.city].filter(Boolean).join(' · '),
 			actions: canWrite ? [menuButton(_t('Actions'), [
 				{ label: _t('Delete family (GDPR)'), danger: true, onclick: del },
 			])] : [],

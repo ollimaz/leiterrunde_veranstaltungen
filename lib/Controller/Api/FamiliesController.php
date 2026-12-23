@@ -15,6 +15,7 @@ use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Service\AuditService;
 use OCA\Leiterrunde\Service\PermissionService;
 use OCA\LeiterrundeVeranstaltungen\Db\ChildMapper;
+use OCA\LeiterrundeVeranstaltungen\Db\Guardian;
 use OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
@@ -47,11 +48,9 @@ class FamiliesController extends ApiController {
 			$this->perm->require('families.read');
 			$out = [];
 			foreach ($this->guardianMapper->findAll() as $g) {
-				$row = $g->jsonSerialize();
-				$row['children'] = array_map(
-					static fn ($c) => $c->jsonSerialize(),
-					$this->childMapper->findForGuardian($g->getId())
-				);
+				$children = $this->childMapper->findForGuardian($g->getId());
+				$row = self::familyRow($g, $children);
+				$row['children'] = array_map(static fn ($c) => $c->jsonSerialize(), $children);
 				$out[] = $row;
 			}
 			return $out;
@@ -63,9 +62,10 @@ class FamiliesController extends ApiController {
 	public function show(int $id): JSONResponse {
 		return $this->wrap(function () use ($id) {
 			$this->perm->require('families.read');
-			$g = $this->guardianMapper->find($id)->jsonSerialize();
+			$children = $this->childMapper->findForGuardian($id);
+			$g = self::familyRow($this->guardianMapper->find($id), $children);
 			$g['children'] = [];
-			foreach ($this->childMapper->findForGuardian($id) as $c) {
+			foreach ($children as $c) {
 				$row = $c->jsonSerialize();
 				$row['registrations'] = array_map(
 					static fn ($r) => $r->jsonSerialize(),
@@ -77,17 +77,29 @@ class FamiliesController extends ApiController {
 		});
 	}
 
+	/**
+	 * Familien aus der Zeit vor dem Familiennamen haben noch keinen gespeichert:
+	 * Anzeige dann nach dem Nachnamen des ersten Kindes, sonst nach dem Elternteil.
+	 */
+	private static function familyRow(Guardian $g, array $children): array {
+		$row = $g->jsonSerialize();
+		if (($row['family_name'] ?? '') === '') {
+			$row['family_name'] = ($children === [] ? null : FamilyService::defaultFamilyName($children[0]->getLastName())) ?? $g->getName();
+		}
+		return $row;
+	}
+
 	#[NoAdminRequired]
-	public function update(int $id, ?string $name = null, ?string $email = null, ?string $phone = null,
+	public function update(int $id, ?string $name = null, ?string $family_name = null, ?string $email = null, ?string $phone = null,
 		?string $mobile = null, ?string $street = null, ?string $house_number = null,
 		?string $zip = null, ?string $city = null, ?string $emergency_name = null,
-		?string $emergency_phone = null): JSONResponse {
-		return $this->wrap(function () use ($id, $name, $email, $phone, $mobile, $street, $house_number, $zip, $city, $emergency_name, $emergency_phone) {
+		?string $emergency_phone = null, ?array $emergency_contacts = null): JSONResponse {
+		return $this->wrap(function () use ($id, $name, $family_name, $email, $phone, $mobile, $street, $house_number, $zip, $city, $emergency_name, $emergency_phone, $emergency_contacts) {
 			$this->perm->require('families.write');
 			$g = $this->guardianMapper->find($id);
 			$before = $g->jsonSerialize();
 			$params = $this->request->getParams();
-			$data = compact('name', 'email', 'phone', 'mobile', 'street', 'house_number', 'zip', 'city', 'emergency_name', 'emergency_phone');
+			$data = compact('name', 'family_name', 'email', 'phone', 'mobile', 'street', 'house_number', 'zip', 'city', 'emergency_name', 'emergency_phone');
 			foreach (array_keys($data) as $k) {
 				if (!array_key_exists($k, $params)) {
 					unset($data[$k]);
@@ -97,9 +109,12 @@ class FamiliesController extends ApiController {
 				throw new ApiException('Name ist erforderlich', 422);
 			}
 			foreach ($data as $k => $v) {
-				$v = $v === null ? null : mb_substr(trim((string)$v), 0, 320);
+				$v = $v === null ? null : mb_substr(trim((string)$v), 0, $k === 'family_name' ? 255 : 320);
 				$setter = 'set' . str_replace(' ', '', ucwords(str_replace('_', ' ', $k)));
 				$g->$setter($v === '' ? null : $v);
+			}
+			if ($emergency_contacts !== null) {
+				$g->applyEmergencyContacts(FamilyService::normalizeEmergencyContacts($emergency_contacts));
 			}
 			$g->setUpdatedAt(time());
 			$g = $this->guardianMapper->update($g);

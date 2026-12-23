@@ -33,6 +33,7 @@ class FamilyService {
 	public const MERGE_TOKEN_TTL = 14 * 86400;
 	public const PENDING_LINK_DAYS = 30;
 	public const ANONYMIZED_NAME = '(gelöscht)';
+	public const MAX_EMERGENCY_CONTACTS = 10;
 
 	private const GUARDIAN_FIELD_LENGTHS = [
 		'name' => 255,
@@ -73,6 +74,34 @@ class FamilyService {
 			'ç' => 'c', 'ñ' => 'n',
 		]);
 		return (string)preg_replace('/[^a-z0-9]+/', '', $s);
+	}
+
+	/** Standardname einer Familie: „Familie {Nachname des Kindes}“. */
+	public static function defaultFamilyName(string $lastName): ?string {
+		$lastName = trim($lastName);
+		return $lastName === '' ? null : mb_substr('Familie ' . $lastName, 0, 255);
+	}
+
+	/**
+	 * Notfallkontakte aus der Familienansicht prüfen; leere Zeilen entfallen.
+	 * @return list<array{name: string, phone: string}>
+	 */
+	public static function normalizeEmergencyContacts(array $contacts): array {
+		$out = [];
+		foreach ($contacts as $c) {
+			if (!is_array($c)) {
+				throw new ApiException('invalid emergency_contacts', 422);
+			}
+			$name = self::boundedString($c['name'] ?? '', 'emergency_contacts.name', self::GUARDIAN_FIELD_LENGTHS['emergency_name']);
+			$phone = self::boundedString($c['phone'] ?? '', 'emergency_contacts.phone', self::GUARDIAN_FIELD_LENGTHS['emergency_phone']);
+			if ($name !== '' || $phone !== '') {
+				$out[] = ['name' => $name, 'phone' => $phone];
+			}
+		}
+		if (count($out) > self::MAX_EMERGENCY_CONTACTS) {
+			throw new ApiException('too many emergency contacts', 422);
+		}
+		return $out;
 	}
 
 	public static function maskEmail(?string $email): ?string {
@@ -319,7 +348,7 @@ class FamilyService {
 			throw new ApiException('child and guardian must be sent together', 422);
 		}
 
-		$guardian = $this->createGuardian($guardianData, $reg, $now);
+		$guardian = $this->createGuardian($guardianData, $childData, $reg, $now);
 		$child = $this->createChild($childData, $guardian, $eventEnd, $now);
 		$this->audit->diff('guardian', $guardian->getId(), null, ['_action' => 'created']);
 		$this->audit->diff('child', $child->getId(), null, ['_action' => 'created']);
@@ -405,12 +434,13 @@ class FamilyService {
 		}
 	}
 
-	private function createGuardian(array $d, array $reg, int $now): Guardian {
+	private function createGuardian(array $d, array $childData, array $reg, int $now): Guardian {
 		$g = new Guardian();
 		$this->applyGuardianData($g, $d, $now);
 		if ($g->getName() === '') {
 			throw new ApiException('guardian.name required', 422);
 		}
+		$g->setFamilyName(self::defaultFamilyName(self::boundedString($childData['last_name'] ?? '', 'child.last_name', 255)));
 		$g->setConsent(!empty($reg['consent']));
 		$g->setLastUsedAt($now);
 		$g->setCreatedAt($now);

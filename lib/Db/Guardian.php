@@ -14,6 +14,8 @@ use OCA\Leiterrunde\Db\BaseEntity;
 /**
  * @method string getName()
  * @method void setName(string $v)
+ * @method ?string getFamilyName()
+ * @method void setFamilyName(?string $v)
  * @method ?string getEmail()
  * @method void setEmail(?string $v)
  * @method ?string getPhone()
@@ -32,6 +34,8 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setEmergencyName(?string $v)
  * @method ?string getEmergencyPhone()
  * @method void setEmergencyPhone(?string $v)
+ * @method ?string getEmergencyExtra()
+ * @method void setEmergencyExtra(?string $v)
  * @method bool getConsent()
  * @method void setConsent(bool $v)
  * @method int getLastUsedAt()
@@ -44,7 +48,9 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setUpdatedAt(int $v)
  */
 class Guardian extends BaseEntity {
+	/** Name der sorgeberechtigten Person (Anrede in E-Mails), nicht der Familie. */
 	protected string $name = '';
+	protected ?string $familyName = null;
 	protected ?string $email = null;
 	protected ?string $phone = null;
 	protected ?string $mobile = null;
@@ -54,6 +60,8 @@ class Guardian extends BaseEntity {
 	protected ?string $city = null;
 	protected ?string $emergencyName = null;
 	protected ?string $emergencyPhone = null;
+	/** Weitere Notfallkontakte als JSON-Liste; der erste steht in emergencyName/-Phone. */
+	protected ?string $emergencyExtra = null;
 	protected bool $consent = false;
 	protected int $lastUsedAt = 0;
 	protected ?int $purgeAfter = null;
@@ -65,5 +73,34 @@ class Guardian extends BaseEntity {
 			$this->addType($p, 'integer');
 		}
 		$this->addType('consent', 'boolean');
+	}
+
+	/** @return list<array{name: string, phone: string}> alle Notfallkontakte, der erste zuerst */
+	public function emergencyContacts(): array {
+		$out = [];
+		$first = ['name' => (string)$this->emergencyName, 'phone' => (string)$this->emergencyPhone];
+		if ($first !== ['name' => '', 'phone' => '']) {
+			$out[] = $first;
+		}
+		$extra = json_decode($this->emergencyExtra ?? '[]', true);
+		foreach (is_array($extra) ? $extra : [] as $c) {
+			$out[] = ['name' => (string)($c['name'] ?? ''), 'phone' => (string)($c['phone'] ?? '')];
+		}
+		return $out;
+	}
+
+	/** @param list<array{name: string, phone: string}> $contacts */
+	public function applyEmergencyContacts(array $contacts): void {
+		$first = array_shift($contacts) ?? ['name' => '', 'phone' => ''];
+		$this->setEmergencyName($first['name'] === '' ? null : $first['name']);
+		$this->setEmergencyPhone($first['phone'] === '' ? null : $first['phone']);
+		$this->setEmergencyExtra($contacts === [] ? null : json_encode($contacts, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+	}
+
+	public function jsonSerialize(): array {
+		$out = parent::jsonSerialize();
+		unset($out['emergency_extra']);
+		$out['emergency_contacts'] = $this->emergencyContacts();
+		return $out;
 	}
 }
