@@ -332,6 +332,17 @@ class RegistrationApprovalService {
 		return $ids;
 	}
 
+	/** Cancel a registration and drop its unpaid payment claim. */
+	public function cancel(Registration $r, ?int $now = null): Registration {
+		$r->setStatus('cancelled');
+		$r->setUpdatedAt($now ?? time());
+		$r = $this->regMapper->update($r);
+		if ($r->getObligationId() !== null) {
+			$this->modules->provider(IObligationProvider::class)?->cancelIfUnpaid($r->getObligationId());
+		}
+		return $r;
+	}
+
 	/** Create the payment claim or adjust an unpaid one; free registrations have none. */
 	public function ensureObligation(Event $event, Registration $r): void {
 		$provider = $this->modules->provider(IObligationProvider::class);

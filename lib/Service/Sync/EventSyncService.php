@@ -26,7 +26,7 @@ class EventSyncService {
 	private const DELETIONS = 'pending_deletions';
 	private const DELETION_MAX_AGE = 7 * 86400;
 	/** What the website may use beyond the original contract; older plugins ignore it. */
-	public const FEATURES = ['emergency_contacts', 'registration_changes'];
+	public const FEATURES = ['emergency_contacts', 'registration_changes', 'family_profile'];
 
 	public function __construct(
 		private EventMapper $eventMapper,

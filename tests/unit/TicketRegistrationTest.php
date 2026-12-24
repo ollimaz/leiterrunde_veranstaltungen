@@ -112,7 +112,8 @@ class TicketRegistrationTest extends TestCase {
 		$list = $this->createMock(MemberListService::class);
 		$list->method('check')->willReturnCallback(fn ($n, $f) => $n === '123' && $f === 'Mia');
 		$this->sync = new RegistrationSyncService($events, $regs, $modules, $families, $approval, $this->memberships,
-			$this->createMock(FlyerSyncService::class), $list);
+			$this->createMock(FlyerSyncService::class), $list,
+			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyProfileService::class));
 	}
 
 	private function register(array $extra = [], string $first = 'Mia'): array {

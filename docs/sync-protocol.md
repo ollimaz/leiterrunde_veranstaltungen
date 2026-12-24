@@ -565,3 +565,44 @@ Eine vollständige Implementierungsvorgabe inklusive E-Mail-Strategie liegt in
 - Zusätzliches Rate-Limit im Plugin auf Lookup- und Code-Schritt legen
   (z.B. 5 Lookup-Versuche und 10 Code-Versuche/IP/10 min). Da alle Sync-Aufrufe
   vom WordPress-Server kommen, ist dieser Plugin-seitige Schutz wichtig.
+
+## Familienseite
+
+Meldet Nextcloud `"family_profile"` in `features`, können Familien ihre Daten auf
+der Website ansehen und ändern. Ein Konto gibt es nicht. Alle vier Aktionen
+tragen ihre Angaben in `profile`:
+
+| `action` | `profile` | Antwort |
+| --- | --- | --- |
+| `profile_code` | `email` | `challenge_token`, `expires_at` (15 Minuten) |
+| `profile_open` | `email`, `challenge_token`, `code` | `session_token`, `expires_at` (1 Stunde) |
+| `profile_show` | `session_token` | `families` |
+| `profile_update` | `session_token`, `change` | `families`, neuer Stand |
+
+- `profile_code` antwortet immer gleich, auch bei unbekannter Adresse. Der Code
+  geht nur an eine gespeicherte Adresse. Die Antwort dauert bei bekannten
+  Adressen länger, weil Nextcloud die E-Mail verschickt; die Website gleicht das aus.
+- Die Tokens sind mit dem `secret` aus der `config.php` von Nextcloud signiert,
+  nicht mit dem gemeinsamen Secret. Auch eine übernommene Website kommt ohne den
+  Code aus dem Postfach an keine Familie.
+- `families` enthält Kontaktdaten, Notfallkontakte (nur die letzten beiden
+  Ziffern), Kinder und Anmeldungen. Antworten aus dem Formular, zum Beispiel
+  Allergien, sind nicht dabei.
+
+`change` enthält immer `family` (`ref`) und `version` und dazu genau eins:
+
+- `contact`: `mobile`, `phone`
+- `address`: `street`, `house_number`, `zip`, `city`
+- `add_emergency_contact`: `name`, `phone`
+- `remove_emergency_contact`: `ref`
+- `cancel_registration`: `ref` der Anmeldung. Geht, solange `can_cancel` wahr ist:
+  bis zum Ende des 14. Tages nach der Anmeldung (`cancel_until`, deutsche Zeit)
+  und nur vor dem ersten Tag der Veranstaltung.
+
+Namen, Geburtsdaten und die E-Mail-Adresse ändert nur das Team.
+
+Fehler: 403 `invalid or expired verification code` oder `invalid or expired
+profile session`, 404 `unknown family` oder `unknown registration`, 409 `family
+changed meanwhile` (jemand hat die Familie inzwischen geändert), 422 `last
+emergency contact`, `too many emergency contacts`, `cancellation period over`
+und `invalid …` bei ungültigen Angaben.

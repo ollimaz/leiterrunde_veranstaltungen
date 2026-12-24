@@ -16,6 +16,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\Registration;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
+use OCA\LeiterrundeVeranstaltungen\Service\FamilyProfileService;
 use OCA\LeiterrundeVeranstaltungen\Service\FamilyService;
 use OCA\LeiterrundeVeranstaltungen\Service\MemberListService;
 use OCA\LeiterrundeVeranstaltungen\Service\MembershipService;
@@ -40,6 +41,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		private MembershipService $memberships,
 		private FlyerSyncService $flyers,
 		private MemberListService $memberList,
+		private FamilyProfileService $profiles,
 	) {
 	}
 
@@ -96,7 +98,23 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 			'registration_changes' => $this->handleRegistrationChanges($payload),
 			'event_flyer' => $this->handleEventFlyer($payload),
 			'member_check' => $this->handleMemberCheck($payload),
+			'profile_code', 'profile_open', 'profile_show', 'profile_update' => $this->handleProfile($action, $payload),
 			default => throw new ApiException('unknown action', 400),
+		};
+	}
+
+	/** Family page of the website. */
+	private function handleProfile(string $action, array $payload): array {
+		$p = $payload['profile'] ?? null;
+		if (!is_array($p)) {
+			throw new ApiException('Invalid sync payload', 400);
+		}
+		$str = static fn (string $k): string => is_string($p[$k] ?? null) ? $p[$k] : '';
+		return match ($action) {
+			'profile_code' => $this->profiles->requestCode($str('email')),
+			'profile_open' => $this->profiles->open($str('email'), $str('challenge_token'), $str('code')),
+			'profile_show' => $this->profiles->show($str('session_token')),
+			'profile_update' => $this->profiles->update($str('session_token'), is_array($p['change'] ?? null) ? $p['change'] : []),
 		};
 	}
 
@@ -473,13 +491,6 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		if ($r === null) {
 			throw new ApiException('unknown registration', 404);
 		}
-		$r->setStatus('cancelled');
-		$r->setUpdatedAt(time());
-		$this->regMapper->update($r);
-		if ($r->getObligationId() !== null) {
-			$provider = $this->modules->provider(IObligationProvider::class);
-			$provider?->cancelIfUnpaid($r->getObligationId());
-		}
-		return $r->getId();
+		return $this->approval->cancel($r)->getId();
 	}
 }

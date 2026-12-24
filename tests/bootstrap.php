@@ -32,7 +32,7 @@ if (!interface_exists(\OCP\IUser::class)) {
 }
 
 if (!interface_exists(\OCP\IConfig::class)) {
-	eval('namespace OCP; interface IConfig { public function getSystemValueBool(string $key, bool $default = false): bool; }');
+	eval('namespace OCP; interface IConfig { public function getSystemValueBool(string $key, bool $default = false): bool; public function getSystemValueString(string $key, string $default = ""): string; }');
 }
 
 if (!interface_exists(\OCP\IRequest::class)) {

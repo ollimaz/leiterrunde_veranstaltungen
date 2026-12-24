@@ -176,7 +176,7 @@ class FamilyService {
 		return '**' . (strlen($digits) >= 5 ? substr($digits, -2) : '');
 	}
 
-	private function emergencyContactRef(int $guardianId, array $contact): string {
+	public function emergencyContactRef(int $guardianId, array $contact): string {
 		return substr($this->mac('lrcontact.v1', $guardianId . '|' . self::emergencyContactKey($contact)), 0, 32);
 	}
 
@@ -186,11 +186,16 @@ class FamilyService {
 	 * @return list<array{ref: string, name: string, masked_phone: string}>
 	 */
 	public function emergencyContactHints(int $guardianId): array {
+		return $this->contactHints($this->guardianMapper->find($guardianId));
+	}
+
+	/** @return list<array{ref: string, name: string, masked_phone: string}> */
+	public function contactHints(Guardian $g): array {
 		return array_map(fn (array $c) => [
-			'ref' => $this->emergencyContactRef($guardianId, $c),
+			'ref' => $this->emergencyContactRef($g->getId(), $c),
 			'name' => $c['name'],
 			'masked_phone' => self::phoneHint($c['phone']),
-		], $this->guardianMapper->find($guardianId)->emergencyContacts());
+		], $g->emergencyContacts());
 	}
 
 	private function mac(string $context, string $body): string {

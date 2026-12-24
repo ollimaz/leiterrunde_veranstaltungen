@@ -29,6 +29,7 @@ class SyncActionsTest extends TestCase {
 			'flyers' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\Sync\FlyerSyncService::class),
 			'memberList' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\MemberListService::class),
 			'modules' => $this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class),
+			'profiles' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyProfileService::class),
 			'families' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class),
 		];
 		$deps += [
@@ -39,7 +40,7 @@ class SyncActionsTest extends TestCase {
 			),
 		];
 		return new RegistrationSyncService(
-			$deps['eventMapper'], $deps['regMapper'], $deps['modules'], $deps['families'], $deps['approval'], $deps['memberships'], $deps['flyers'], $deps['memberList'],
+			$deps['eventMapper'], $deps['regMapper'], $deps['modules'], $deps['families'], $deps['approval'], $deps['memberships'], $deps['flyers'], $deps['memberList'], $deps['profiles'],
 		);
 	}
 
@@ -475,7 +476,7 @@ class SyncActionsTest extends TestCase {
 		$flyers->expects($this->once())->method('approvedFlyer')->with(3, $known)->willReturn($flyer);
 		$svc = $this->service(['eventMapper' => $em, 'flyers' => $flyers]);
 
-		$this->assertSame(['flyer' => $flyer, 'features' => ['emergency_contacts', 'registration_changes'],
+		$this->assertSame(['flyer' => $flyer, 'features' => ['emergency_contacts', 'registration_changes', 'family_profile'],
 			'places' => ['free' => null, 'waitlist' => false]], $svc->handleV2([
 			'action' => 'event_flyer',
 			'flyer' => ['event_id' => 'evt3', 'known_sha256' => $known],
