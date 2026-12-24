@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: 2026 Leiterrunde
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-const { mountApp, h, badge, toast, formatDate, formatMoney, put, lrPageHeader, lrFigures, field, formActions, emptyState, checkField, personPicker, lrLocale, listView, persistForm, menuButton, BADGE_LABELS, itemCard } = window.LeiterrundeUI;
+const { mountApp, h, badge, toast, formatDate, formatMoney, put, lrPageHeader, lrFigures, field, formActions, emptyState, checkField, personPicker, lrLocale, listView, persistForm, menuButton, combobox, BADGE_LABELS, itemCard } = window.LeiterrundeUI;
 const { t: _t, n: _n } = window.LeiterrundeUI.l10n('leiterrunde_veranstaltungen');
 
 const APP = 'leiterrunde_veranstaltungen';
@@ -101,6 +101,7 @@ function registrationDetails(r, e, siblings = []) {
 			[_t('Received on'), r.created_at ? formatDateTime(r.created_at) : null],
 			[_t('Ticket'), ticketName(r)],
 			[_t('Price'), r.price !== null && r.price !== undefined ? formatMoney(r.price) : null],
+			[_t('Registered twice?'), (r.double_of || []).length ? _t('This child is registered more than once for this event. Cancel the registration that is not needed.') : null],
 			[_t('Payment reference'), r.payment_ref],
 			[_t('Obligation'), r.obligation_id ? '#' + r.obligation_id : null],
 		]],
@@ -117,6 +118,7 @@ const amountDue = (r, e) => {
 const isUnpaid = (r, e) => r.status !== 'pending' && r.payment_state === 'open' && amountDue(r, e) !== null;
 
 /** One line per person: click to see everything. `open` remembers the ids of the open rows. */
+const doubleBadge = (r) => ((r.double_of || []).length ? h('span', { class: 'lr-badge warn', title: _t('This child is registered more than once for this event.') }, _t('Registered twice?')) : null);
 function registrationRow(r, e, { info = [], badges = [], actions = [], siblings = [], open = new Set() }) {
 	const id = 'lr-reg-' + r.id;
 	const amount = amountDue(r, e);
@@ -133,7 +135,7 @@ function registrationRow(r, e, { info = [], badges = [], actions = [], siblings 
 	draw();
 	return h('li', { class: 'lr-reg' + (r.status === 'cancelled' ? ' is-cancelled' : '') },
 		h('div', { class: 'lr-reg-head' }, btn,
-			h('div', { class: 'lr-reg-side' }, ageBadge(r, e), ...badges,
+			h('div', { class: 'lr-reg-side' }, doubleBadge(r), ageBadge(r, e), ...badges,
 				amount !== null ? h('span', { class: 'lr-reg-amount' }, formatMoney(amount)) : null,
 				amount !== null && (r.status !== 'pending' || r.payment_state !== 'open') ? h('span', { class: 'lr-badge ' + r.payment_state }, r.payment_state === 'open' ? _t('Unpaid') : BADGE_LABELS[r.payment_state]) : null,
 				...actions)),
@@ -689,6 +691,7 @@ async function regsTab(c, e, api, canWrite, canVerifyPresale) {
 		{ key: 'unpaid', label: _t('Unpaid'), test: r => isUnpaid(r, e) },
 		{ key: 'waitlisted', label: _t('Waiting list'), test: r => r.status === 'waitlisted' },
 		{ key: 'age', label: _t('Outside the age range'), test: r => !!r.age_warning && r.status !== 'cancelled' },
+		{ key: 'double', label: _t('Registered twice?'), test: r => (r.double_of || []).length > 0 },
 	].map(f => ({ ...f, count: rows.filter(f.test).length })).filter(f => !f.key || f.count);
 	if (!filters.some(f => f.key === regsView.filter)) regsView.filter = '';
 	const groups = [
@@ -1354,6 +1357,8 @@ async function viewAnmeldungen(v, ME, { api }) {
 				apply: (r, val) => r.payment_state === val },
 			{ key: 'age', label: _t('Age'), options: [{ value: '', label: _t('Age') + ': ' + _t('All') }, { value: 'out', label: _t('Outside the age range') }],
 				apply: (r) => !!r.age_warning },
+			{ key: 'double', label: _t('Registered twice?'), options: [{ value: '', label: _t('Registered twice?') + ' ' + _t('All') }, { value: 'yes', label: _t('Only possible double registrations') }],
+				apply: (r) => (r.double_of || []).length > 0 },
 		],
 		sorts: [
 			{ key: 'date', label: _t('Date'), value: r => r.created_at || 0 },
@@ -1382,12 +1387,17 @@ async function viewFamilien(v, ME, { api }) {
 			{ key: 'name', label: _t('Name'), value: g => g.family_name || '' },
 			{ key: 'children', label: _t('Children'), value: g => (g.children || []).length },
 		],
+		filters: families.some(g => g.possible_doubles.length) ? [
+			{ key: 'double', label: _t('Double families'), options: [{ value: '', label: _t('Double families') + ': ' + _t('All') }, { value: 'yes', label: _t('Only possible double families') }],
+				apply: (g) => g.possible_doubles.length > 0 },
+		] : [],
 		card: (g) => itemCard({
 			title: g.family_name,
 			href: '#/familie/' + g.id,
 			meta: [g.name, g.email, g.mobile || g.phone, g.city],
 			sub: h('div', { class: 'lr-small' },
 				...(g.children || []).map(c => h('div', {}, [c.first_name + ' ' + c.last_name, c.birthdate ? formatDate(c.birthdate) : null, ageText(c)].filter(Boolean).join(' · '))),
+				g.possible_doubles.length ? h('span', { class: 'lr-badge warn' }, _t('Stored twice?')) : null,
 				g.emergency_contacts.length ? h('div', { class: 'lr-muted' }, _t('In an emergency: {names}', { names: g.emergency_contacts.map(c => c.name || c.phone).join(', ') })) : null),
 		}),
 		empty: _t('No families.'),
@@ -1396,13 +1406,96 @@ async function viewFamilien(v, ME, { api }) {
 	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Families'), title: _t('Families') }), lv.el);
 }
 
+/** Menu of a child. The forms open in `box` below its name. */
+function childActions(c, g, box, { api }, reload) {
+	const name = c.first_name + ' ' + c.last_name;
+	const show = (title, fields, submit, onSubmit, note = null) => {
+		const btn = h('button', { class: 'lr-btn', type: 'submit' }, submit);
+		const form = h('form', { class: 'lr-form lr-formgrid lr-family-childform', onsubmit: async (ev) => {
+			ev.preventDefault();
+			btn.disabled = true;
+			try { await onSubmit(); } catch (er) { toast(er.message); btn.disabled = false; }
+		} },
+		h('div', { class: 'lr-f col-12' }, h('strong', {}, title), note ? h('p', { class: 'lr-small lr-muted' }, note) : null),
+		...fields, formActions(btn, h('button', { class: 'lr-btn quiet', type: 'button', onclick: () => box.replaceChildren() }, _t('Cancel'))));
+		box.replaceChildren(form);
+		(form.querySelector('input') || btn).focus();
+	};
+	const moved = (id) => { toast(_t('{name} was moved', { name }), false); location.hash = '#/familie/' + id; };
+	const keeps = _t('Registrations, membership and pre-sale access move along. Emails about existing registrations still go to the address given there.');
+	return [
+		{ label: _t('Edit'), onclick: () => {
+			const first = h('input', { value: c.first_name, required: true, maxlength: 255 });
+			const last = h('input', { value: c.last_name, required: true, maxlength: 255 });
+			const birth = h('input', { type: 'date', value: c.birthdate, required: true, max: localDate() });
+			show(_t('Edit child'), [field(_t('First name'), first, 4), field(_t('Last name'), last, 4), field(_t('Birthdate'), birth, 4)], _t('Save'), async () => {
+				await api('/children/' + c.id, { method: 'PUT', json: { first_name: first.value, last_name: last.value, birthdate: birth.value } });
+				toast(_t('Saved'), false); reload();
+			});
+		} },
+		{ label: _t('Move to another family'), onclick: () => {
+			let target = null, all = null;
+			const pick = combobox({
+				placeholder: _t('Search families …'),
+				onChange: (it) => { target = it; },
+				search: async (q) => {
+					all ??= (await api('/families')).filter(f => +f.id !== +g.id);
+					const words = q.toLowerCase().split(/\s+/);
+					return all.filter(f => { const text = [f.family_name, f.name, f.email, ...(f.children || []).map(k => k.first_name + ' ' + k.last_name)].join(' ').toLowerCase(); return words.every(w => text.includes(w)); })
+						.slice(0, 20).map(f => ({ id: f.id, label: f.family_name, sublabel: [f.name, ...(f.children || []).map(k => k.first_name)].filter(Boolean).join(' · ') }));
+				},
+			});
+			show(_t('Move {name}', { name }), [field(_t('New family'), pick, 12)], _t('Move'), async () => {
+				if (!target) throw new Error(_t('Please select a family'));
+				moved((await api('/children/' + c.id + '/move', { method: 'POST', json: { guardian_id: +target.id } })).guardian_id);
+			}, keeps);
+		} },
+		{ label: _t('Move to a new family'), onclick: () => {
+			const parent = h('input', { required: true, maxlength: 255 });
+			const email = h('input', { type: 'email', maxlength: 320 });
+			const mobile = h('input', { type: 'tel', maxlength: 100 });
+			const consent = h('input', { type: 'checkbox' });
+			show(_t('New family for {name}', { name }), [
+				field(_t('Parent/guardian'), parent, 4), field(_t('Email'), email, 4), field(_t('Mobile'), mobile, 4),
+				h('div', { class: 'lr-f col-12' }, checkField(_t('This person agrees that the data is stored for the next registration'), consent)),
+			], _t('Create family'), async () => {
+				moved((await api('/children/' + c.id + '/move', { method: 'POST', json: { name: parent.value, email: email.value, mobile: mobile.value, consent: consent.checked } })).guardian_id);
+			}, keeps + ' ' + _t('The emergency contacts are copied.'));
+		} },
+		{ label: _t('Delete'), danger: true, onclick: async () => {
+			if (!confirm(_t('Delete {name}? Membership and pre-sale access are deleted too. Past registrations stay without a name.', { name }))) return;
+			try { await api('/children/' + c.id, { method: 'DELETE' }); toast(_t('Deleted'), false); reload(); } catch (er) { toast(er.message); }
+		} },
+	];
+}
+
+/** Families that may be the same one, with a button to merge them into this one. */
+function doubleFamilies(g, families, canWrite, { api }, reload) {
+	const self = families.find(f => +f.id === +g.id);
+	const others = families.filter(f => self && self.possible_doubles.includes(f.id));
+	if (!others.length) return null;
+	const merge = async (f, btn) => {
+		const consent = f.consent === g.consent ? '' : ' ' + _t('Only one of them agreed to storage. Afterwards the data is only kept as long as the events need it.');
+		if (!confirm(_t('Merge "{other}" ({name}) into this family? Children, registrations and emergency contacts move here. This cannot be undone automatically.', { other: f.family_name, name: f.name }) + consent)) return;
+		btn.disabled = true;
+		try { await api('/families/' + g.id + '/merge', { method: 'POST', json: { from_id: f.id } }); toast(_t('Families merged'), false); reload(); }
+		catch (er) { toast(er.message); btn.disabled = false; }
+	};
+	return h('section', { class: 'lr-family-doubles' }, h('h3', { class: 'lr-subhead' }, _t('Stored twice?')),
+		h('p', { class: 'lr-muted' }, _t('These families have the same email address or the same child.')),
+		h('ul', { class: 'lr-reglist' }, ...others.map(f => h('li', { class: 'lr-reg' }, h('div', { class: 'lr-reg-head' },
+			h('div', {}, h('a', { href: '#/familie/' + f.id }, f.family_name), h('div', { class: 'lr-small lr-muted' }, [f.name, f.email, f.city, ...(f.children || []).map(c => c.first_name + ' ' + c.last_name)].filter(Boolean).join(' · '))),
+			canWrite ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: (ev) => merge(f, ev.currentTarget) }, _t('Merge into this family')) : null)))));
+}
+
 async function viewFamilie(v, ME, ctx) {
 	const { api } = ctx;
 	const id = location.hash.split('/')[2];
-	const [g, events] = await Promise.all([api('/families/' + id), api('/events').catch(() => [])]);
+	const [g, events, families] = await Promise.all([api('/families/' + id), api('/events').catch(() => []), api('/families').catch(() => [])]);
 	const evTitle = (eid) => (events.find(e => +e.id === +eid) || {}).title || '#' + eid;
 	const canWrite = ME.caps['families.write'];
 	const day = (ts) => formatDate(tsDate(ts));
+	const reload = () => viewFamilie(v, ME, ctx);
 	const del = async () => {
 		if (!confirm(_t('Delete family "{name}"? All stored data will be erased (GDPR).', { name: g.family_name }))) return;
 		try { await api('/families/' + id, { method: 'DELETE' }); toast(_t('Deleted'), false); location.hash = '#/familien'; }
@@ -1475,10 +1568,14 @@ async function viewFamilie(v, ME, ctx) {
 				[_t('Last registration'), g.last_used_at ? day(g.last_used_at) : null],
 			]],
 		]),
+		doubleFamilies(g, families, canWrite, ctx, reload),
 		form ? h('details', { class: 'lr-family-edit' }, h('summary', {}, _t('Change family data')), form) : null,
 		h('h3', { class: 'lr-subhead' }, _t('Children')),
-		(g.children || []).length ? h('div', {}, ...g.children.map(c => h('section', { class: 'lr-family-child' },
-			h('h4', {}, c.first_name + ' ' + c.last_name, c.link_state === 'pending' ? [' ', h('span', { class: 'lr-badge pending' }, _t('link pending'))] : null),
+		(g.children || []).length ? h('div', {}, ...g.children.map(c => { const box = h('div', {}); return h('section', { class: 'lr-family-child' },
+			h('div', { class: 'lr-family-childhead' },
+				h('h4', {}, c.first_name + ' ' + c.last_name, c.link_state === 'pending' ? [' ', h('span', { class: 'lr-badge pending' }, _t('link pending'))] : null),
+				canWrite ? menuButton(_t('Actions'), childActions(c, g, box, ctx, reload)) : null),
+			box,
 			h('p', { class: 'lr-muted' }, [
 				c.birthdate ? formatDate(c.birthdate) : null, ageText(c), membershipText(c.membership),
 			].filter(Boolean).join(' · ')),
@@ -1491,7 +1588,7 @@ async function viewFamilie(v, ME, ctx) {
 						actions: e ? [h('a', { class: 'lr-small', href: '#/detail/' + r.event_id }, _t('Open event'))] : [],
 					});
 				}))
-				: h('p', { class: 'lr-muted' }, _t('No registrations.')))))
+				: h('p', { class: 'lr-muted' }, _t('No registrations.'))); }))
 			: emptyState(_t('No children.')));
 }
 

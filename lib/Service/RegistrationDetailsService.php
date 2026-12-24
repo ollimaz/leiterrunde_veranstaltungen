@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\LeiterrundeVeranstaltungen\Service;
 
 use OCA\Leiterrunde\Service\PermissionService;
+use OCA\LeiterrundeVeranstaltungen\Db\Child;
 use OCA\LeiterrundeVeranstaltungen\Db\ChildMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper;
@@ -44,11 +45,13 @@ class RegistrationDetailsService {
 		$memberships = $this->perm->has('presale.verify')
 			? self::byKey($this->memberships->findForChildren($childIds), 'getChildId') : null;
 
+		$doubles = self::doubles($registrations, $children);
 		$out = [];
 		foreach ($registrations as $r) {
 			$event = $events[$r->getEventId()] ?? null;
 			$child = $children[$r->getChildId()] ?? null;
 			$row = $r->jsonSerialize();
+			$row['double_of'] = $doubles[$r->getId()] ?? [];
 			$row['age'] = AgeRange::ageOn($child?->getBirthdate(), $event?->getStartDate());
 			$row['age_warning'] = $event === null ? null : AgeRange::check($event, $row['age']);
 			if ($guardians !== null) {
@@ -73,6 +76,35 @@ class RegistrationDetailsService {
 				];
 			}
 			$out[] = $row;
+		}
+		return $out;
+	}
+
+	/**
+	 * The same child registered more than once for the same event, cancelled ones aside. Without a stored child, name and
+	 * email address have to match.
+	 * @param Registration[] $registrations
+	 * @param array<int, Child> $children
+	 * @return array<int, list<int>> registration → the others, oldest first
+	 */
+	public static function doubles(array $registrations, array $children): array {
+		$groups = [];
+		foreach ($registrations as $r) {
+			if ($r->getStatus() === 'cancelled' || $r->getName() === FamilyService::ANONYMIZED_NAME) {
+				continue;
+			}
+			$child = $children[$r->getChildId()] ?? null;
+			$who = $child !== null
+				? $child->getNameNorm() . '|' . $child->getBirthdate()
+				: '@' . FamilyService::normalizeName($r->getName(), '') . '|' . mb_strtolower(trim((string)$r->getEmail()), 'UTF-8');
+			$groups[$r->getEventId() . '|' . $who][] = $r->getId();
+		}
+		$out = [];
+		foreach ($groups as $ids) {
+			sort($ids);
+			foreach (count($ids) > 1 ? $ids : [] as $id) {
+				$out[$id] = array_values(array_diff($ids, [$id]));
+			}
 		}
 		return $out;
 	}

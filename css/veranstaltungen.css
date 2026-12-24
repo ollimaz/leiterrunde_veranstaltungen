@@ -418,6 +418,21 @@
 	margin: 0 0 24px;
 }
 
+.lr .lr-family-childhead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px 12px;
+}
+
+.lr .lr-family-childform {
+	margin: 8px 0 16px;
+	padding: 16px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-container, 12px);
+}
+
 .lr .lr-family-child h4 {
 	margin: 0;
 	font-weight: 600;
@@ -531,3 +546,6 @@
 	max-width: 400px;
 	margin: 0;
 }
+
+/* Families that may be stored twice */
+.lr-family-doubles .lr-reg-head { justify-content: space-between; gap: 12px; padding: 12px 16px; }

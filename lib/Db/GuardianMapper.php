@@ -42,6 +42,24 @@ class GuardianMapper extends QBMapper {
 		}
 	}
 
+	/** @return Guardian[] oldest first */
+	public function findAllByEmail(string $email): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->eq($qb->func()->lower('email'), $qb->createNamedParameter(mb_strtolower(trim($email)))))
+			->orderBy('id', 'ASC');
+		return $this->findEntities($qb);
+	}
+
+	/** @return Guardian[] every family with an email address, oldest first */
+	public function findWithEmail(): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->isNotNull('email'))
+			->orderBy('id', 'ASC');
+		return $this->findEntities($qb);
+	}
+
 	/** @return Guardian[] guardians whose retention deadline has passed */
 	public function findDueForPurge(int $now, int $limit = 200): array {
 		$qb = $this->db->getQueryBuilder();

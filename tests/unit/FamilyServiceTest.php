@@ -404,11 +404,12 @@ class FamilyServiceTest extends TestCase {
 	public function testMergeMovesSiblingsOfTheSameBooking(): void {
 		$child = $this->child(7, 9);
 		$sibling = $this->child(8, 9);
+		$sibling->setNameNorm('tommustermann');
 		$from = $this->guardian(9);
 		$into = $this->guardian(2);
 		$cm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
 		$cm->method('find')->willReturn($child);
-		$cm->method('findForGuardian')->with(9)->willReturn([$this->child(7, 9), $sibling]);
+		$cm->method('findForGuardian')->willReturnCallback(fn (int $g) => $g === 9 ? [$this->child(7, 9), $sibling] : []);
 		$cm->expects($this->exactly(2))->method('update');
 		$gm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
 		$gm->method('find')->willReturnCallback(fn ($id) => match ($id) { 9 => $from, 2 => $into });

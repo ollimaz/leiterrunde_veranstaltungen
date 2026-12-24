@@ -22,6 +22,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\AgeRange;
+use OCA\LeiterrundeVeranstaltungen\Service\FamilyMergeService;
 use OCA\LeiterrundeVeranstaltungen\Service\FamilyService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -41,6 +42,7 @@ class FamiliesController extends ApiController {
 		private PresaleAccessMapper $presaleAccessMapper,
 		private MembershipVerificationMapper $memberships,
 		private AuditService $audit,
+		private FamilyMergeService $merge,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -51,10 +53,17 @@ class FamiliesController extends ApiController {
 		return $this->wrap(function () {
 			$this->perm->require('families.read');
 			$out = [];
-			foreach ($this->guardianMapper->findAll() as $g) {
-				$children = $this->childMapper->findForGuardian($g->getId());
+			$guardians = $this->guardianMapper->findAll();
+			$byFamily = [];
+			foreach ($guardians as $g) {
+				$byFamily[$g->getId()] = $this->childMapper->findForGuardian($g->getId());
+			}
+			$doubles = FamilyMergeService::possibleDoubles($guardians, $byFamily);
+			foreach ($guardians as $g) {
+				$children = $byFamily[$g->getId()];
 				$row = self::familyRow($g, $children);
 				$row['children'] = array_map(self::childRow(...), $children);
+				$row['possible_doubles'] = $doubles[$g->getId()] ?? [];
 				$out[] = $row;
 			}
 			return $out;
@@ -108,6 +117,15 @@ class FamiliesController extends ApiController {
 		return $row;
 	}
 
+	/** The family from_id becomes part of this one. */
+	#[NoAdminRequired]
+	public function merge(int $id, int $from_id = 0): JSONResponse {
+		return $this->wrap(function () use ($id, $from_id) {
+			$this->perm->require('families.write');
+			return ['guardian_id' => $this->merge->merge($from_id, $id)->getId()];
+		});
+	}
+
 	#[NoAdminRequired]
 	public function update(int $id, ?string $name = null, ?string $family_name = null, ?string $email = null, ?string $phone = null,
 		?string $mobile = null, ?string $street = null, ?string $house_number = null,
@@ -156,6 +174,7 @@ class FamiliesController extends ApiController {
 					$this->anonymize($r);
 				}
 				$this->presaleAccessMapper->deleteForChild($c->getId());
+				$this->memberships->deleteForChild($c->getId());
 				$this->childMapper->delete($c);
 				$this->audit->diff('child', $c->getId(), null, ['_action' => 'deleted']);
 			}

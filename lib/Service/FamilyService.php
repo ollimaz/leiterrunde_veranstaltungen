@@ -16,7 +16,9 @@ use OCA\LeiterrundeVeranstaltungen\Db\Child;
 use OCA\LeiterrundeVeranstaltungen\Db\ChildMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Guardian;
 use OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper;
+use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerification;
 use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper;
+use OCA\LeiterrundeVeranstaltungen\Db\PresaleAccess;
 use OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCP\Mail\IMailer;
@@ -380,6 +382,7 @@ class FamilyService {
 	 * Familienzuordnung bei eingehender Registrierung.
 	 * Token-Treffer → bestehende Datensätze + Guardian-Aktualisierung.
 	 * Weiteres Kind einer gemeinsamen Buchung ($bookingGuardianId) → gleiche Familie.
+	 * Gleiche E-Mail, gleicher Nachname, gleiche Adresse → bestehende Familie.
 	 * Sonst → neuer Guardian + Kind; E-Mail-Kollision liefert merge_token.
 	 * @return array{child: ?Child, guardian: ?Guardian, email_match: bool, merge_token: ?string}
 	 */
@@ -428,11 +431,31 @@ class FamilyService {
 			if ($guardian !== null) {
 				$child = $this->findChildOf($guardian, $childData);
 				if ($child === null) {
-					$child = $this->createChild($childData, $guardian, $eventEnd, $now);
+					$child = $this->createChild($childData, $guardian, $eventEnd, $now, !empty($reg['consent']));
 					$this->audit->diff('child', $child->getId(), null, ['_action' => 'created']);
 				}
 				return ['child' => $child, 'guardian' => $guardian, 'email_match' => false, 'merge_token' => null];
 			}
+		}
+
+		$form = new Guardian();
+		$this->applyGuardianData($form, $guardianData, $now);
+		$match = $this->matchFamily($form, $childData, !empty($reg['consent']), $eventEnd, $now);
+		if ($match !== null) {
+			// Ohne Code ergänzt die Anmeldung die Familie nur, sie überschreibt nichts.
+			[$guardian, $child] = $match;
+			$before = $guardian->jsonSerialize();
+			$this->absorbContact($guardian, $form);
+			$guardian->setUpdatedAt($now);
+			if ($child === null) {
+				$child = $this->createChild($childData, $guardian, $eventEnd, $now);
+				$this->audit->diff('child', $child->getId(), null, ['_action' => 'created']);
+			}
+			$this->touchUsage($guardian, $child, $now);
+			$this->guardianMapper->update($guardian);
+			$this->childMapper->update($child);
+			$this->audit->diff('guardian', $guardian->getId(), $before, $guardian->jsonSerialize());
+			return ['child' => $child, 'guardian' => $guardian, 'email_match' => false, 'merge_token' => null];
 		}
 
 		$guardian = $this->createGuardian($guardianData, $childData, $reg, $now);
@@ -500,34 +523,198 @@ class FamilyService {
 		if ($child->getGuardianId() !== $from->getId()) {
 			throw new ApiException('merge token mismatch', 422);
 		}
-		// Alle Kinder umhängen: eine gemeinsame Buchung kann mehrere enthalten.
-		foreach ([$child, ...$this->childMapper->findForGuardian($from->getId())] as $c) {
-			if ($c->getId() === $child->getId() && $c !== $child) {
-				continue;
-			}
-			$c->setGuardianId($into->getId());
-			$c->setLinkState(Child::LINK_CONFIRMED);
-			$c->setUpdatedAt(time());
-			$this->childMapper->update($c);
-		}
-		foreach ($this->regMapper->findForGuardian($from->getId()) as $reg) {
-			$reg->setGuardianId($into->getId());
-			$reg->setUpdatedAt(time());
-			$this->regMapper->update($reg);
-		}
+		$merged = $this->mergeInto($from, $into, [$child]);
 		$into->setConsent($into->getConsent() || $from->getConsent());
-		$merged = self::mergeEmergencyContacts($into->emergencyContacts(), $from->emergencyContacts());
-		$into->applyEmergencyContacts($merged['contacts']);
-		$into->setLastUsedAt(max($into->getLastUsedAt(), $from->getLastUsedAt()));
-		$into->setUpdatedAt(time());
 		$this->guardianMapper->update($into);
-		$this->guardianMapper->delete($from);
 		$action = 'merged:' . $from->getId();
 		if ($merged['dropped'] > 0) {
 			$action .= ';emergency_contacts_dropped:' . $merged['dropped'];
 		}
 		$this->audit->diff('guardian', $into->getId(), null, ['_action' => $action]);
-		return ['verified' => true, 'guardian_id' => $into->getId(), 'child_id' => $child->getId()];
+		return ['verified' => true, 'guardian_id' => $into->getId(), 'child_id' => $merged['replaced'][$child->getId()] ?? $child->getId()];
+	}
+
+	/**
+	 * Kinder, Anmeldungen und Notfallkontakte von $from nach $into übernehmen und $from löschen. Steht ein Kind in
+	 * beiden Familien, bleibt der Eintrag aus $into und bekommt Anmeldungen, Mitgliedschaft und Vorverkauf des anderen.
+	 * $into speichert der Aufrufer; über die Einwilligung entscheidet er auch.
+	 * @param Child[] $loaded bereits geladene Kinder von $from, damit sie nicht doppelt im Speicher liegen
+	 * @return array{children: int[], replaced: array<int, int>, registrations: int[], dropped: int} replaced: gelöschtes Kind → bleibendes Kind
+	 */
+	public function mergeInto(Guardian $from, Guardian $into, array $loaded = []): array {
+		$children = [];
+		// Alle Kinder umhängen: eine gemeinsame Buchung kann mehrere enthalten.
+		foreach ([...$this->childMapper->findForGuardian($from->getId()), ...$loaded] as $c) {
+			$children[$c->getId()] = $c;
+		}
+		$known = [];
+		foreach ($this->childMapper->findForGuardian($into->getId()) as $c) {
+			$known[self::childKey($c)] = $c;
+		}
+		$replaced = [];
+		foreach ($children as $id => $c) {
+			$same = $known[self::childKey($c)] ?? null;
+			if ($same !== null && $same->getId() !== $id) {
+				$this->replaceChild($c, $same);
+				$replaced[$id] = $same->getId();
+				continue;
+			}
+			$known[self::childKey($c)] = $c;
+			$c->setGuardianId($into->getId());
+			$c->setLinkState(Child::LINK_CONFIRMED);
+			$c->setUpdatedAt(time());
+			$this->childMapper->update($c);
+		}
+		$regs = [];
+		foreach ($this->regMapper->findForGuardian($from->getId()) as $reg) {
+			$reg->setGuardianId($into->getId());
+			$this->regMapper->update($reg);
+			$regs[] = $reg->getId();
+		}
+		$dropped = $this->absorbContact($into, $from);
+		$into->setLastUsedAt(max($into->getLastUsedAt(), $from->getLastUsedAt()));
+		$into->setUpdatedAt(time());
+		$this->guardianMapper->delete($from);
+		return ['children' => array_values(array_diff(array_keys($children), array_keys($replaced))), 'replaced' => $replaced, 'registrations' => $regs, 'dropped' => $dropped];
+	}
+
+	private static function childKey(Child $c): string {
+		return $c->getNameNorm() . '|' . $c->getBirthdate();
+	}
+
+	/** Doppelt gespeichertes Kind auflösen. Bestätigte Mitgliedschaft und gültiger Vorverkauf gehen nicht verloren. */
+	private function replaceChild(Child $double, Child $keep): void {
+		foreach ($this->regMapper->findForChild($double->getId()) as $reg) {
+			$reg->setChildId($keep->getId());
+			$this->regMapper->update($reg);
+		}
+		$rank = static fn (?MembershipVerification $m): int => match ($m?->getStatus()) {
+			null => 0, MembershipVerification::STATUS_VERIFIED => 3, MembershipVerification::STATUS_PENDING => 2, default => 1,
+		};
+		$m = $this->membershipMapper->findForChild($double->getId());
+		if ($rank($m) > $rank($this->membershipMapper->findForChild($keep->getId()))) {
+			$this->membershipMapper->deleteForChild($keep->getId());
+			$m->setChildId($keep->getId());
+			$this->membershipMapper->update($m);
+		}
+		foreach ($this->presaleAccessMapper->findForChild($double->getId()) as $access) {
+			$own = $this->presaleAccessMapper->findPair($access->getEventId(), $keep->getId());
+			if ($own !== null && ($own->getStatus() === PresaleAccess::STATUS_ACTIVE || $access->getStatus() !== PresaleAccess::STATUS_ACTIVE)) {
+				continue;
+			}
+			if ($own !== null) {
+				$this->presaleAccessMapper->delete($own);
+			}
+			$access->setChildId($keep->getId());
+			$this->presaleAccessMapper->update($access);
+		}
+		$this->membershipMapper->deleteForChild($double->getId());
+		$this->presaleAccessMapper->deleteForChild($double->getId());
+		$keep->setLinkState(Child::LINK_CONFIRMED);
+		$keep->setPurgeAfter(self::laterPurge($keep->getPurgeAfter(), $double->getPurgeAfter()));
+		$keep->setUpdatedAt(time());
+		$this->childMapper->update($keep);
+		$this->childMapper->delete($double);
+		$this->audit->diff('child', $keep->getId(), null, ['_action' => 'merged:' . $double->getId()]);
+	}
+
+	/** null heißt: keine Frist. */
+	private static function laterPurge(?int $a, ?int $b): ?int {
+		return $a === null || $b === null ? null : max($a, $b);
+	}
+
+	/**
+	 * Angaben ergänzen, ohne vorhandene zu überschreiben. Eine andere Person oder Nummer bleibt als Notfallkontakt erhalten.
+	 * @return int wegen der Obergrenze entfallene Notfallkontakte
+	 */
+	private function absorbContact(Guardian $into, Guardian $from): int {
+		$merged = self::absorbedContacts($into, $from);
+		$fields = ['FamilyName', ...(self::samePerson($into, $from) ? ['Mobile', 'Phone'] : [])];
+		if ((string)$into->getStreet() === '' && (string)$into->getZip() === '') {
+			array_push($fields, 'Street', 'HouseNumber', 'Zip', 'City'); // nie zwei Adressen mischen
+		}
+		foreach ($fields as $f) {
+			if ((string)$into->{'get' . $f}() === '' && (string)$from->{'get' . $f}() !== '') {
+				$into->{'set' . $f}($from->{'get' . $f}());
+			}
+		}
+		$into->applyEmergencyContacts($merged['contacts']);
+		return $merged['dropped'];
+	}
+
+	private static function samePerson(Guardian $a, Guardian $b): bool {
+		return self::normalizeName($a->getName(), '') === self::normalizeName($b->getName(), '');
+	}
+
+	/** @return array{contacts: list<array{name: string, phone: string}>, dropped: int} Notfallkontakte nach dem Zusammenführen */
+	public static function absorbedContacts(Guardian $into, Guardian $from): array {
+		$same = self::samePerson($into, $from);
+		$key = static fn (?string $phone): string => self::emergencyContactKey(['name' => '', 'phone' => (string)$phone]);
+		$own = [$key($into->getMobile()), $key($into->getPhone())];
+		$extra = [];
+		foreach (['Mobile', 'Phone'] as $f) {
+			$phone = (string)$from->{'get' . $f}();
+			$fills = $same && (string)$into->{'get' . $f}() === '';
+			if ($phone !== '' && !$fills && !in_array($key($phone), $own, true)) {
+				$extra[] = ['name' => $from->getName(), 'phone' => $phone];
+			}
+		}
+		return self::mergeEmergencyContacts($into->emergencyContacts(), [...$from->emergencyContacts(), ...$extra]);
+	}
+
+	/**
+	 * Vergleichsschlüssel einer Familie: E-Mail, Nachname und Adresse. null, wenn etwas davon fehlt.
+	 * „Musterstr. 5 a“ und „Musterstraße 5a“ gelten als gleich, den Ort legt die Postleitzahl fest.
+	 */
+	public static function familyKey(Guardian $g): ?string {
+		$email = mb_strtolower(trim((string)$g->getEmail()), 'UTF-8');
+		$name = trim($g->getName());
+		$last = str_contains($name, ',') ? strstr($name, ',', true) : (string)preg_replace('/^.*\s/us', '', $name);
+		$last = self::normalizeName($last, '');
+		$street = str_replace('strasse', 'str', self::normalizeName((string)$g->getStreet(), (string)$g->getHouseNumber()));
+		$zip = (string)preg_replace('/\D/', '', (string)$g->getZip());
+		return $email === '' || $last === '' || $street === '' || $zip === '' ? null : implode('|', [$email, $last, $street, $zip]);
+	}
+
+	/**
+	 * Dürfen zwei Familien ohne Rückfrage eine werden? Nur, wenn sich an der Einwilligung nichts ändert und nichts länger
+	 * gespeichert bleibt: beide mit Einwilligung, oder beide ohne und mit derselben Löschfrist.
+	 */
+	public static function sameRetention(bool $consentA, ?int $purgeA, bool $consentB, ?int $purgeB): bool {
+		if ($consentA !== $consentB) {
+			return false;
+		}
+		return $consentA || $purgeA === $purgeB || ($purgeA !== null && $purgeB !== null && abs($purgeA - $purgeB) < 86400);
+	}
+
+	/** Wann die letzten Daten einer Familie gelöscht werden. */
+	public function familyPurge(Guardian $g): ?int {
+		$children = $this->childMapper->findForGuardian($g->getId());
+		return $children === [] ? $g->getPurgeAfter()
+			: array_reduce($children, static fn (?int $max, Child $c) => self::laterPurge($max, $c->getPurgeAfter()), 0);
+	}
+
+	/**
+	 * Bestehende Familie zu einer Anmeldung ohne Code. Gibt es mehrere, zählt zuerst das Kind, dann die letzte Nutzung.
+	 * @return ?array{0: Guardian, 1: ?Child}
+	 */
+	private function matchFamily(Guardian $form, array $childData, bool $consent, ?string $eventEnd, int $now): ?array {
+		$key = self::familyKey($form);
+		if ($key === null) {
+			return null;
+		}
+		$best = null;
+		foreach ($this->guardianMapper->findAllByEmail((string)$form->getEmail()) as $g) {
+			if (self::familyKey($g) !== $key
+				|| !self::sameRetention($g->getConsent(), $this->familyPurge($g), $consent, $this->computeChildPurge($consent, $eventEnd, $now))) {
+				continue;
+			}
+			$child = $this->findChildOf($g, $childData);
+			if ($best === null || [$child !== null, $g->getLastUsedAt()] > [$best[1] !== null, $best[0]->getLastUsedAt()]) {
+				$best = [$g, $child];
+			}
+		}
+		return $best;
 	}
 
 	private static function isValidDate(string $date): bool {
@@ -591,6 +778,13 @@ class FamilyService {
 		}
 	}
 
+	/** Neue Familie aus der Familienansicht. */
+	public function newFamily(array $guardian, string $lastName, bool $consent, int $now): Guardian {
+		$g = $this->createGuardian($guardian, ['last_name' => $lastName], ['consent' => $consent], $now);
+		$this->audit->diff('guardian', $g->getId(), null, ['_action' => 'created']);
+		return $g;
+	}
+
 	private function createGuardian(array $d, array $childData, array $reg, int $now): Guardian {
 		$g = new Guardian();
 		$this->applyGuardianData($g, $d, $now);
@@ -606,7 +800,18 @@ class FamilyService {
 		return $this->guardianMapper->insert($g);
 	}
 
-	private function createChild(array $d, Guardian $g, ?string $eventEnd, int $now): Child {
+	private function createChild(array $d, Guardian $g, ?string $eventEnd, int $now, bool $consent = true): Child {
+		$c = new Child();
+		$this->applyChildData($c, $d);
+		$c->setGuardianId($g->getId());
+		$c->setLinkState(Child::LINK_CONFIRMED);
+		$c->setPurgeAfter($this->computeChildPurge($consent && $g->getConsent(), $eventEnd, $now));
+		$c->setCreatedAt($now);
+		$c->setUpdatedAt($now);
+		return $this->childMapper->insert($c);
+	}
+
+	public function applyChildData(Child $c, array $d): void {
 		$first = self::boundedString($d['first_name'] ?? '', 'child.first_name', 255);
 		$last = self::boundedString($d['last_name'] ?? '', 'child.last_name', 255);
 		$birthdate = self::boundedString($d['birthdate'] ?? '', 'child.birthdate', 10);
@@ -614,17 +819,10 @@ class FamilyService {
 		if ($first === '' || $last === '' || !self::isValidDate($birthdate) || mb_strlen($nameNorm) > 255) {
 			throw new ApiException('child first_name, last_name and birthdate (Y-m-d) required', 422);
 		}
-		$c = new Child();
-		$c->setGuardianId($g->getId());
 		$c->setFirstName($first);
 		$c->setLastName($last);
 		$c->setBirthdate($birthdate);
 		$c->setNameNorm($nameNorm);
-		$c->setLinkState(Child::LINK_CONFIRMED);
-		$c->setPurgeAfter($this->computeChildPurge($g->getConsent(), $eventEnd, $now));
-		$c->setCreatedAt($now);
-		$c->setUpdatedAt($now);
-		return $this->childMapper->insert($c);
 	}
 
 	/** Einwilligung → rollierende Frist ab letzter Nutzung; sonst Event-Ende + Karenz. */
@@ -693,7 +891,7 @@ class FamilyService {
 		return ['children' => $purgedChildren, 'guardians' => $purgedGuardians];
 	}
 
-	private function anonymizeRegistration($reg): void {
+	public function anonymizeRegistration($reg): void {
 		$reg->setName(self::ANONYMIZED_NAME);
 		$reg->setEmail(null);
 		$reg->setPhone(null);

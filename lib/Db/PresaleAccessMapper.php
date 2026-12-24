@@ -58,6 +58,14 @@ class PresaleAccessMapper extends QBMapper {
 		return $this->findEntities($qb);
 	}
 
+	/** @return PresaleAccess[] */
+	public function findForChild(int $childId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->eq('child_id', $qb->createNamedParameter($childId, IQueryBuilder::PARAM_INT)));
+		return $this->findEntities($qb);
+	}
+
 	public function deleteForChild(int $childId): void {
 		$qb = $this->db->getQueryBuilder();
 		$qb->delete($this->getTableName())
