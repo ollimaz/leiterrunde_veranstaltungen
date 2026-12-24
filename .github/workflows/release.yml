@@ -6,9 +6,9 @@
 #
 # Security rules, please keep them when editing this file:
 # - Only tag pushes can publish. Never add triggers that outside contributors can start.
-# - Secrets live in the "app-store" environment, not in the repository secrets.
-#   The environment only accepts v* tags and needs a manual approval, so no job
-#   sees a secret before that approval.
+# - Secrets live in environments, not in the repository secrets. "app-store" holds
+#   the signing key and the store token. It only accepts v* tags and needs a manual
+#   approval, so no job sees them before that. "rafter" only holds the scan key.
 # - The "publish" job never runs code from the repository or from packages.
 #   Tests, which do, run in the "check" job without secrets or write access.
 # - Actions are pinned to a commit, because tags of actions can be moved.
@@ -17,7 +17,7 @@ name: Release
 on:
   push:
     tags: ['v*']
-  # Manual run: only the checks, never a release.
+  # Manual run: only the tests and the Rafter scan, never a release.
   workflow_dispatch:
 
 permissions: {}
@@ -82,8 +82,86 @@ jobs:
           files=(tests/*.mjs)
           if (( ${#files[@]} )); then node --test "${files[@]}"; fi
 
-  publish:
+  # Scans main on the servers of rafter.so. The job checks out nothing and runs no
+  # third-party code, because it holds the API key. The key lives in the environment
+  # "rafter", which only main and v* tags can use, so pull requests never get it.
+  # Every error or warning blocks the release, and so does a scan that did not finish.
+  # Reviewed false positives belong in .rafter.yml, each with a reason. The log is
+  # public: it only shows how many findings there are, the details are on rafter.so.
+  rafter:
     needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: rafter
+    permissions: {}
+    steps:
+      - name: Rafter scan
+        env:
+          RAFTER_API_KEY: ${{ secrets.RAFTER_API_KEY }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ -n $RAFTER_API_KEY ]] || fail 'The secret RAFTER_API_KEY is missing in the environment rafter'
+          repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          report="$RUNNER_TEMP/rafter.json"
+
+          # Rafter scans a branch, not a commit, so main must be exactly this commit.
+          commit=$GITHUB_SHA
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            commit=$(git ls-remote "$repo" "$GITHUB_REF^{}" | cut -f1)
+            [[ -n $commit ]] || commit=$(git ls-remote "$repo" "$GITHUB_REF" | cut -f1)
+          fi
+          same_commit() {
+            [[ $(git ls-remote "$repo" refs/heads/main | cut -f1) == "$commit" ]] \
+              || fail 'main has moved on, so the scan would not cover this version'
+          }
+          # The key goes in through stdin, so it never shows up in a process list.
+          api() {
+            printf 'x-api-key: %s\n' "$RAFTER_API_KEY" | curl -sS --proto '=https' --max-time 60 \
+              -H @- -H 'Content-Type: application/json' -o "$report" -w '%{http_code}' "$@" || true
+          }
+
+          same_commit
+          body=$(jq -nc --arg repo "$GITHUB_REPOSITORY" '{repository_name: $repo, branch_name: "main", scan_mode: "fast"}')
+          status=$(api --data "$body" https://rafter.so/api/static/scan)
+          case $status in
+            2??) ;;
+            401|403) fail "Rafter refused the API key (HTTP $status)" ;;
+            429) fail 'The Rafter scans of this month are used up' ;;
+            *) fail "Rafter did not accept the scan (HTTP $status)" ;;
+          esac
+          scan=$(jq -r '.scan_id // empty' "$report")
+          [[ $scan =~ ^[A-Za-z0-9_-]+$ ]] || fail 'Rafter did not return a scan id'
+
+          state=waiting errors=0 deadline=$((SECONDS + 1500))
+          while (( SECONDS < deadline )); do
+            sleep 10
+            status=$(api "https://rafter.so/api/static/scan?scan_id=$scan")
+            # A finished report can take a moment to become readable.
+            if [[ $status != 200 ]]; then
+              (( ++errors < 10 )) || fail "The Rafter report cannot be read (HTTP $status)"
+              continue
+            fi
+            errors=0
+            state=$(jq -r '.status // "unknown"' "$report" 2>/dev/null || echo unreadable)
+            [[ $state != completed && $state != failed ]] || break
+          done
+          if [[ $state != completed ]]; then
+            code=$(jq -r '.error_code // empty | tostring | gsub("[^A-Za-z0-9_]"; "")' "$report" 2>/dev/null || true)
+            fail "The Rafter scan did not finish (status: $state${code:+, $code})"
+          fi
+          same_commit
+          scanned=$(jq -r '.scanned_commit // empty' "$report")
+          [[ -z $scanned || $commit == "$scanned"* ]] || fail "Rafter scanned a different commit"
+
+          jq -e '(.vulnerabilities | type == "array") and .partial != true and .warning_code != "SCAN_PARTIAL"' "$report" > /dev/null \
+            || fail 'The Rafter scan is incomplete, please start this job again'
+          total=$(jq '.vulnerabilities | length' "$report")
+          blocking=$(jq '[.vulnerabilities[] | select(.severity != "note" and .severity != "low")] | length' "$report")
+          echo "Rafter: $blocking errors or warnings, $((total - blocking)) notes" | tee -a "$GITHUB_STEP_SUMMARY"
+          (( blocking == 0 )) || fail "Rafter found $blocking errors or warnings. Details: https://rafter.so/dashboard"
+
+  publish:
+    needs: [check, rafter]
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
