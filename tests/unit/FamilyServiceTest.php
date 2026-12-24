@@ -89,6 +89,61 @@ class FamilyServiceTest extends TestCase {
 		$this->assertSame('Erika Beispiel', $r['guardian']->getName());
 	}
 
+	public function testWebsiteSendsSeveralEmergencyContacts(): void {
+		$child = $this->child(7, 2);
+		$guardian = $this->guardian(2);
+		$guardian->setEmergencyName('Oma');
+		$guardian->setEmergencyPhone('02361 999');
+		$cm = $this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
+		$cm->method('find')->willReturn($child);
+		$gm = $this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('find')->willReturn($guardian);
+		$svc = $this->service(['childMapper' => $cm, 'guardianMapper' => $gm]);
+		$send = fn (array $g) => $svc->resolveFamily(['lookup_token' => $svc->issueLookupToken(7, 2), 'guardian' => $g], null, time());
+
+		$send(['emergency_name' => '', 'emergency_phone' => '', 'emergency_contacts' => []]);
+		$this->assertSame([['name' => 'Oma', 'phone' => '02361 999']], $guardian->emergencyContacts());
+
+		$new = [['name' => 'Max Mustermann', 'phone' => '0170 1'], ['name' => 'Tante', 'phone' => '0170 2']];
+		$send(['emergency_name' => 'Max Mustermann', 'emergency_phone' => '0170 1', 'emergency_contacts' => $new]);
+		$this->assertSame([...$new, ['name' => 'Oma', 'phone' => '02361 999']], $guardian->emergencyContacts());
+
+		$this->expectException(ApiException::class);
+		$send(['emergency_contacts' => ['Oma']]);
+	}
+
+	public function testKnownFamilyKeepsAndRemovesContactsWithoutSeeingNumbers(): void {
+		$oma = ['name' => 'Oma', 'phone' => '02361 999'];
+		$opa = ['name' => 'Opa', 'phone' => '0170 1234567'];
+		$new = ['name' => 'Tante', 'phone' => '0170 2'];
+		$guardian = $this->guardian(2);
+		$guardian->applyEmergencyContacts([$oma, $opa]);
+		$cm = $this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
+		$cm->method('find')->willReturn($this->child(7, 2));
+		$gm = $this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('find')->willReturn($guardian);
+		$svc = $this->service(['childMapper' => $cm, 'guardianMapper' => $gm]);
+		$send = fn (array $g) => $svc->resolveFamily(['lookup_token' => $svc->issueLookupToken(7, 2), 'guardian' => $g], null, time());
+
+		$hints = $svc->emergencyContactHints(2);
+		$this->assertSame([['Oma', '**99'], ['Opa', '**67']], array_map(static fn ($c) => [$c['name'], $c['masked_phone']], $hints));
+		$this->assertStringNotContainsString('1234567', json_encode($hints));
+		[$refOma, $refOpa] = array_column($hints, 'ref');
+
+		$send(['emergency_contacts' => [['ref' => $refOma], ['ref' => $refOpa]]]);
+		$this->assertSame([$oma, $opa], $guardian->emergencyContacts());
+
+		$send(['emergency_contacts' => [], 'emergency_contacts_removed' => [$refOma, $refOpa]]);
+		$this->assertSame([$oma, $opa], $guardian->emergencyContacts(), 'nie ganz ohne Notfallkontakt');
+
+		$send(['emergency_contacts' => [['ref' => $refOpa], $new, ['ref' => 'unbekannt'], ['ref' => ['x']]], 'emergency_contacts_removed' => [$refOma, ['x']]]);
+		$this->assertSame([$opa, $new], $guardian->emergencyContacts());
+
+		// Doppelt übertragen ändert nichts mehr.
+		$send(['emergency_contacts' => [['ref' => $refOpa], $new], 'emergency_contacts_removed' => [$refOma]]);
+		$this->assertSame([$opa, $new], $guardian->emergencyContacts());
+	}
+
 	public function testEmergencyContactsRoundtrip(): void {
 		$g = $this->guardian(2);
 		$g->setEmergencyName('Marta');

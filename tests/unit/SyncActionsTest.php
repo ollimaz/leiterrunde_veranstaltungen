@@ -438,6 +438,34 @@ class SyncActionsTest extends TestCase {
 		$this->assertNull($r['membership_claim']);
 	}
 
+	public function testRegistrationChangesArePagedAndCarryNoPersonalData(): void {
+		$r = new \OCA\LeiterrundeVeranstaltungen\Db\Registration();
+		$r->setId(8);
+		$r->setEventId(3);
+		$r->setRemoteRegId('wp-8');
+		$r->setName('Emma Mustermann');
+		$r->setEmail('max@example.org');
+		$r->setStatus('waitlisted');
+		$r->setUpdatedAt(500);
+		$em = $this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
+		$em->method('find')->willReturn($this->event());
+		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
+		$row = ['registration' => $r, 'event_remote_id' => 'evt3'];
+		$rm->method('findChangedSince')->willReturnCallback(fn (int $since, int $after, int $limit) => $since === 0 ? array_fill(0, $limit, $row) : [$row]);
+		$svc = $this->service(['eventMapper' => $em, 'regMapper' => $rm]);
+		$call = fn (mixed $since, mixed $after = 0) => $svc->handleV2(['action' => 'registration_changes', 'changes' => ['since' => $since, 'after_id' => $after]]);
+
+		$first = $call(0);
+		$this->assertSame([true, 500, 8], [$first['more'], $first['since'], $first['after_id']]);
+		$second = $call(500, 8);
+		$this->assertSame([false, 0], [$second['more'], $second['after_id']]);
+		$this->assertGreaterThan(time() - 60, $second['since']);
+		$this->assertSame(['id' => 'wp-8', 'event_id' => 'evt3', 'changed_at' => 500, 'status' => 'pending', 'waitlisted' => true, 'ticket' => 'regular', 'price' => 0.0,
+			'awaiting_membership' => false, 'payment_state' => 'open', 'payment_ref' => null], $second['registrations'][0]);
+		$this->expectException(ApiException::class);
+		$call('0');
+	}
+
 	public function testEventFlyerActionReturnsApprovedFlyer(): void {
 		$em = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
 		$em->method('findByRemoteId')->with('evt3')->willReturn($this->event());
@@ -447,7 +475,8 @@ class SyncActionsTest extends TestCase {
 		$flyers->expects($this->once())->method('approvedFlyer')->with(3, $known)->willReturn($flyer);
 		$svc = $this->service(['eventMapper' => $em, 'flyers' => $flyers]);
 
-		$this->assertSame(['flyer' => $flyer, 'places' => ['free' => null, 'waitlist' => false]], $svc->handleV2([
+		$this->assertSame(['flyer' => $flyer, 'features' => ['emergency_contacts', 'registration_changes'],
+			'places' => ['free' => null, 'waitlist' => false]], $svc->handleV2([
 			'action' => 'event_flyer',
 			'flyer' => ['event_id' => 'evt3', 'known_sha256' => $known],
 		]));

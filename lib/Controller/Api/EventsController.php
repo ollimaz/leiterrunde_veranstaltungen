@@ -104,12 +104,13 @@ class EventsController extends ApiController {
 		?array $tickets = null,
 		?int $age_min = null,
 		?int $age_max = null,
+		?string $confirmation = null,
 	): JSONResponse {
-		return $this->wrap(function () use ($title, $start_date, $template, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max) {
+		return $this->wrap(function () use ($title, $start_date, $template, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation) {
 			$this->perm->require('events.write');
 			$e = new Event();
 			$provided = array_filter(
-				compact('title', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max'),
+				compact('title', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max', 'confirmation'),
 				static fn ($v) => $v !== null
 			);
 			if ($template !== null && $template !== '') {
@@ -163,13 +164,14 @@ class EventsController extends ApiController {
 		?array $tickets = null,
 		?int $age_min = null,
 		?int $age_max = null,
+		?string $confirmation = null,
 	): JSONResponse {
-		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max) {
+		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation) {
 			$this->perm->require('events.write');
 			$e = $this->mapper->find($id);
 			$before = $e->jsonSerialize();
 			$params = $this->request->getParams();
-			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max');
+			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max', 'confirmation');
 			foreach (array_keys($data) as $k) {
 				if (!array_key_exists($k, $params)) {
 					unset($data[$k]);
@@ -687,6 +689,12 @@ class EventsController extends ApiController {
 		}
 		if (array_key_exists('reg_paused', $data) && $data['reg_paused'] !== null) {
 			$e->setRegPausedAt($data['reg_paused'] ? ($e->getRegPausedAt() ?? time()) : null);
+		}
+		if (($data['confirmation'] ?? null) !== null) {
+			if (!in_array($data['confirmation'], [Event::CONFIRM_AUTO, Event::CONFIRM_MANUAL], true)) {
+				throw new ApiException('Invalid confirmation mode', 422);
+			}
+			$e->setConfirmation($data['confirmation']);
 		}
 		if (array_key_exists('tickets', $data)) {
 			$e->setTickets((string)json_encode(TicketService::validate($data['tickets']), JSON_UNESCAPED_UNICODE));

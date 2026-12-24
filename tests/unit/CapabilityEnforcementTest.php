@@ -49,6 +49,7 @@ class CapabilityEnforcementTest extends TestCase {
 				$mapper,
 				$this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class),
 				$service,
+				$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService::class),
 			);
 			try {
 				$method === 'index' ? $controller->index() : $controller->{$method}(1);

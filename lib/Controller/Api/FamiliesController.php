@@ -14,11 +14,14 @@ use OCA\Leiterrunde\AppInfo\Application;
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Service\AuditService;
 use OCA\Leiterrunde\Service\PermissionService;
+use OCA\LeiterrundeVeranstaltungen\Db\Child;
 use OCA\LeiterrundeVeranstaltungen\Db\ChildMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Guardian;
 use OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper;
+use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
+use OCA\LeiterrundeVeranstaltungen\Service\AgeRange;
 use OCA\LeiterrundeVeranstaltungen\Service\FamilyService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -36,6 +39,7 @@ class FamiliesController extends ApiController {
 		private ChildMapper $childMapper,
 		private RegistrationMapper $regMapper,
 		private PresaleAccessMapper $presaleAccessMapper,
+		private MembershipVerificationMapper $memberships,
 		private AuditService $audit,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
@@ -50,7 +54,7 @@ class FamiliesController extends ApiController {
 			foreach ($this->guardianMapper->findAll() as $g) {
 				$children = $this->childMapper->findForGuardian($g->getId());
 				$row = self::familyRow($g, $children);
-				$row['children'] = array_map(static fn ($c) => $c->jsonSerialize(), $children);
+				$row['children'] = array_map(self::childRow(...), $children);
 				$out[] = $row;
 			}
 			return $out;
@@ -65,8 +69,19 @@ class FamiliesController extends ApiController {
 			$children = $this->childMapper->findForGuardian($id);
 			$g = self::familyRow($this->guardianMapper->find($id), $children);
 			$g['children'] = [];
+			$memberships = [];
+			if ($this->perm->has('presale.verify')) {
+				foreach ($this->memberships->findForChildren(array_map(static fn ($c) => $c->getId(), $children)) as $m) {
+					$memberships[$m->getChildId()] = [
+						'status' => $m->getStatus(),
+						'group_name' => $m->getGroupName(),
+						'member_number' => $m->getMemberNumber(),
+					];
+				}
+			}
 			foreach ($children as $c) {
-				$row = $c->jsonSerialize();
+				$row = self::childRow($c);
+				$row['membership'] = $memberships[$c->getId()] ?? null;
 				$row['registrations'] = array_map(
 					static fn ($r) => $r->jsonSerialize(),
 					$this->regMapper->findForChild($c->getId())
@@ -75,6 +90,10 @@ class FamiliesController extends ApiController {
 			}
 			return $g;
 		});
+	}
+
+	private static function childRow(Child $c): array {
+		return $c->jsonSerialize() + ['age' => AgeRange::ageOn($c->getBirthdate(), date('Y-m-d'))];
 	}
 
 	/**

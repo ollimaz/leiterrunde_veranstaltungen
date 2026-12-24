@@ -69,6 +69,26 @@ class WaitlistTest extends TestCase {
 		return array_map(static fn ($r) => $r->getStatus(), $this->regs);
 	}
 
+	public function testManualConfirmationLeavesEveryDecisionToTheTeam(): void {
+		$this->event->setConfirmation(Event::CONFIRM_MANUAL);
+		$member = $this->register(self::DURING, true);
+		$this->register(self::AFTER);
+		$late = $this->register(self::AFTER);
+		$this->assertSame(['pending', 'pending', 'waitlisted'], $this->states(), 'open registrations hold their place');
+		$this->assertSame([], $this->service->approveDue(strtotime(self::AFTER)));
+		$this->assertSame([], $this->service->activatePendingForChild($this->event, 1));
+		$this->assertSame([], $this->service->activatePendingForChildGlobal(1));
+		$this->service->applySyncStatus($member, $this->event, 'active', false, strtotime(self::AFTER));
+		$this->assertSame(['pending', 'pending', 'waitlisted'], $this->states(), 'the form cannot confirm either');
+		$this->service->activate($member, $this->event);
+		$this->service->activate($late, $this->event);
+		$this->assertSame(['active', 'pending', 'active'], $this->states());
+
+		$this->event->setConfirmation(Event::CONFIRM_AUTO);
+		$this->service->approveDue(strtotime(self::AFTER));
+		$this->assertNotSame('pending', $this->regs[1]->getStatus(), 'back to automatic: open ones are decided');
+	}
+
 	public function testMembersComeFirstDuringThePresaleAndTheRestIsSharedInOrder(): void {
 		$this->register(self::DURING);
 		$this->register(self::DURING);

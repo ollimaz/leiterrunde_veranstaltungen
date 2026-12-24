@@ -13,14 +13,13 @@ use OCA\Leiterrunde\Controller\Api\SyncController;
 use PHPUnit\Framework\TestCase;
 
 class SyncControllerBruteForceTest extends TestCase {
-	public function testSyncEndpointHasDistinctBruteForceActionsForFamilyVerification(): void {
+	public function testOnlyInvalidSignaturesCountAsBruteForce(): void {
 		$method = new \ReflectionMethod(SyncController::class, 'index');
 		$actions = [];
 		foreach ($method->getAttributes(\OCP\AppFramework\Http\Attribute\BruteForceProtection::class) as $attribute) {
 			$actions[] = $attribute->getArguments()['action'] ?? null;
 		}
-		$this->assertContains('leiterrunde_sync', $actions);
-		$this->assertContains('leiterrunde_lookup', $actions);
-		$this->assertContains('leiterrunde_family_verify', $actions);
+		// All families share the address of the website, so signed lookups must not be counted.
+		$this->assertSame(['leiterrunde_sync'], $actions);
 	}
 }

@@ -25,7 +25,7 @@ const presaleBadge = (e) => {
 		active ? _t('Pre-sale until {date}', { date: formatDate(e.presale_until) }) : _t('Pre-sale ended'));
 };
 const registrationBadge = (r) => r.status === 'pending' || r.status === 'waitlisted'
-	? h('span', { class: 'lr-badge pending' }, r.status === 'pending' ? _t('Pending approval') : _t('Waiting list'))
+	? h('span', { class: 'lr-badge pending' }, r.status === 'pending' ? _t('Not confirmed yet') : _t('Waiting list'))
 	: badge(r.status === 'active' ? 'aktiv' : 'cancelled');
 
 /* ---- Registration state and ticket types ---- */
@@ -68,26 +68,33 @@ function registrationAnswers(r, e) {
 	return keys.filter(k => data[k] !== null && data[k] !== '').map(k => [known.has(k) ? known.get(k).label : k, show(data[k], known.get(k))]);
 }
 
+const mailLink = (v) => (v ? h('a', { href: 'mailto:' + v }, v) : null);
+const telLink = (v) => (v ? h('a', { href: 'tel:' + v.replace(/[^\d+]/g, '') }, v) : null);
+const lineBreaks = (...items) => { const list = items.filter(Boolean); return list.length ? list.flatMap((x, i) => (i ? [h('br', {}), x] : [x])) : null; };
+const membershipText = (m) => (m ? [MEMBER_LABELS[m.status] || m.status, groupName(m.group_name), m.member_number ? _t('Member no. {number}', { number: m.member_number }) : null].filter(Boolean).join(' · ') : null);
+
+/** Titled groups of label and value. Empty values and groups are left out. */
+const factGroups = (groups) => h('div', { class: 'lr-reg-groups' }, ...groups
+	.map(([title, rows]) => [title, rows.filter(([, v]) => v !== null && v !== undefined && v !== '')]).filter(([, rows]) => rows.length)
+	.map(([title, rows]) => h('section', { class: 'lr-reg-group' }, h('h5', {}, title),
+		h('dl', { class: 'lr-pcard-dl' }, ...rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, ...(Array.isArray(v) ? v : [v]))])))));
+
 /** Everything known about a registration. The server only sends what this user may see. */
 function registrationDetails(r, e, siblings = []) {
 	const g = r.guardian;
-	const mail = (v) => (v ? h('a', { href: 'mailto:' + v }, v) : null);
-	const tel = (v) => (v ? h('a', { href: 'tel:' + v.replace(/[^\d+]/g, '') }, v) : null);
-	const lines = (...items) => { const list = items.filter(Boolean); return list.length ? list.flatMap((x, i) => (i ? [h('br', {}), x] : [x])) : null; };
-	const m = r.membership;
 	const groups = [
 		[_t('Person'), [
 			[_t('Age on the first day'), ageText(r)],
 			[_t('Birthdate'), r.birthdate ? formatDate(r.birthdate) : null],
-			[_t('Membership'), m ? [MEMBER_LABELS[m.status] || m.status, groupName(m.group_name), m.member_number ? _t('Member no. {number}', { number: m.member_number }) : null].filter(Boolean).join(' · ') : null],
+			[_t('Membership'), membershipText(r.membership)],
 			[_t('Registered together with'), siblings.map(s => s.name).join(', ') || null],
 		]],
 		[_t('Contact'), [
 			[_t('Parent/guardian'), g ? g.name : null],
-			[_t('Email'), mail(r.email || (g && g.email))],
-			[_t('Phone'), g ? lines(tel(g.mobile), g.phone !== g.mobile ? tel(g.phone) : null) || tel(r.phone) : tel(r.phone)],
-			[_t('Address'), g ? lines(g.street, g.city) : null],
-			...(g ? g.emergency_contacts : []).map(c => [_t('Emergency contact'), lines(c.name, tel(c.phone))]),
+			[_t('Email'), mailLink(r.email || (g && g.email))],
+			[_t('Phone'), g ? lineBreaks(telLink(g.mobile), g.phone !== g.mobile ? telLink(g.phone) : null) || telLink(r.phone) : telLink(r.phone)],
+			[_t('Address'), g ? lineBreaks(g.street, g.city) : null],
+			...(g ? g.emergency_contacts : []).map(c => [_t('Emergency contact'), lineBreaks(c.name, telLink(c.phone))]),
 		]],
 		[_t('Answers'), registrationAnswers(r, e)],
 		[_t('Registration'), [
@@ -97,19 +104,17 @@ function registrationDetails(r, e, siblings = []) {
 			[_t('Payment reference'), r.payment_ref],
 			[_t('Obligation'), r.obligation_id ? '#' + r.obligation_id : null],
 		]],
-	].map(([title, rows]) => [title, rows.filter(([, v]) => v !== null && v !== undefined && v !== '')]).filter(([, rows]) => rows.length);
-	return [h('div', { class: 'lr-reg-groups' },
-		...groups.map(([title, rows]) => h('section', { class: 'lr-reg-group' }, h('h5', {}, title),
-			h('dl', { class: 'lr-pcard-dl' }, ...rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, ...(Array.isArray(v) ? v : [v]))]))))),
+	];
+	return [factGroups(groups),
 		g && r.guardian_id ? h('a', { href: '#/familie/' + r.guardian_id }, _t('Open family')) : null];
 }
 
-/** What is due, null for free events and for people without a place. */
+/** The price, null for free events and for people without a place. */
 const amountDue = (r, e) => {
 	const amount = +(r.price ?? (e && e.fee) ?? 0);
 	return amount > 0 && !['cancelled', 'waitlisted'].includes(r.status) ? amount : null;
 };
-const isUnpaid = (r, e) => r.payment_state === 'open' && amountDue(r, e) !== null;
+const isUnpaid = (r, e) => r.status !== 'pending' && r.payment_state === 'open' && amountDue(r, e) !== null;
 
 /** One line per person: click to see everything. `open` remembers the ids of the open rows. */
 function registrationRow(r, e, { info = [], badges = [], actions = [], siblings = [], open = new Set() }) {
@@ -130,7 +135,7 @@ function registrationRow(r, e, { info = [], badges = [], actions = [], siblings 
 		h('div', { class: 'lr-reg-head' }, btn,
 			h('div', { class: 'lr-reg-side' }, ageBadge(r, e), ...badges,
 				amount !== null ? h('span', { class: 'lr-reg-amount' }, formatMoney(amount)) : null,
-				amount !== null ? h('span', { class: 'lr-badge ' + r.payment_state }, r.payment_state === 'open' ? _t('Unpaid') : BADGE_LABELS[r.payment_state]) : null,
+				amount !== null && (r.status !== 'pending' || r.payment_state !== 'open') ? h('span', { class: 'lr-badge ' + r.payment_state }, r.payment_state === 'open' ? _t('Unpaid') : BADGE_LABELS[r.payment_state]) : null,
 				...actions)),
 		body);
 }
@@ -457,7 +462,7 @@ async function presaleExceptions(c, e, api, registered) {
 		catch (er) { toast(er.message); }
 	};
 	put(c,
-		h('p', { class: 'lr-small lr-muted' }, _t('For children who are not members but should still get a place at once during the pre-sale. Members do not need this. If the child is already registered, click “Approve now” in the list instead.')),
+		h('p', { class: 'lr-small lr-muted' }, _t('For children who are not members but should still get a place at once during the pre-sale. Members do not need this. If the child is already registered, click “Confirm” in the list instead.')),
 		granted.length ? h('ul', { class: 'lr-exceptions' }, ...granted.map(r => h('li', {},
 			h('span', {}, r.child_name || _t('Child #{id}', { id: r.child_id }),
 				r.effective_state === 'expired' ? h('span', { class: 'lr-small lr-muted' }, ' · ' + _t('expired')) : null),
@@ -549,6 +554,14 @@ function registrationSettings(e, api, reload, exceptions) {
 	};
 	tickets.filter(t => !['sibling', 'member'].includes(t.id)).forEach(addExtra);
 
+	const manual = e.confirmation === 'manual';
+	const confirmChoice = (value, title, hint) => h('label', { class: 'lr-choice' },
+		h('input', { type: 'radio', name: 'lr-confirmation-' + e.id, value, ...((value === 'manual') === manual ? { checked: true } : {}) }),
+		h('span', {}, title, h('span', { class: 'lr-small lr-muted' }, hint)));
+	const confirmation = h('div', { class: 'lr-choices', role: 'radiogroup', 'aria-label': _t('Confirmation') },
+		confirmChoice('auto', _t('Automatically'), _t('Whoever gets a place is confirmed at once. The pre-sale and pending memberships still apply.')),
+		confirmChoice('manual', _t('By the team'), _t('Every registration waits until you confirm it in the list. It keeps its place until then, and the family learns that you will check it.')));
+
 	const presaleOn = h('input', { type: 'checkbox' });
 	presaleOn.checked = !!e.presale_enabled;
 	const presaleUntil = input('date', e.presale_until);
@@ -567,6 +580,7 @@ function registrationSettings(e, api, reload, exceptions) {
 				reg_start_at: fromLocalInput(start.value), reg_deadline: deadline.value || null,
 				capacity: capacity.value ? +capacity.value : null,
 				age_min: ageMin.value === '' ? null : +ageMin.value, age_max: ageMax.value === '' ? null : +ageMax.value, fee: fee.value === '' ? null : +fee.value, tickets: list,
+				confirmation: confirmation.querySelector('input:checked').value,
 				presale_enabled: presaleOn.checked, presale_until: presaleUntil.value || null,
 				reg_fields: fields.value,
 			} });
@@ -581,6 +595,8 @@ function registrationSettings(e, api, reload, exceptions) {
 		group(_t('Period and places'), h('div', { class: 'lr-formgrid' },
 			field(_t('Registration opens'), start, 5, _t('Leave empty to open immediately.')),
 			field(_t('Registration deadline'), deadline, 4), field(_t('Capacity'), capacity, 3))),
+		group(_t('Confirmation'), confirmation,
+			manual ? h('p', { class: 'lr-small lr-muted' }, _t('If you switch to automatic, open registrations are confirmed within a few minutes, as far as there are places.')) : null),
 		group(_t('Age range'), h('p', { class: 'lr-small lr-muted' }, _t('The age on the first day of the event counts. Anyone younger or older sees a note in the form but can still register. You see the note on the registration.')),
 			h('div', { class: 'lr-formgrid' }, field(_t('Minimum age'), ageMin, 3), field(_t('Maximum age'), ageMax, 3))),
 		group(_t('Prices'),
@@ -611,6 +627,19 @@ async function regsTab(c, e, api, canWrite, canVerifyPresale) {
 	const moveUp = (r) => {
 		if (e.capacity && takenPlaces(e, rows) >= e.capacity && !confirm(_t('All {cap} places are taken. Give {name} a place anyway?', { cap: e.capacity, name: r.name }))) return;
 		patch(r, { status: 'active' });
+	};
+	// Whoever still waits for the membership decision is confirmed one by one: the price depends on it.
+	const confirmable = canApprove ? (rows || []).filter(r => r.status === 'pending' && !(r.ticket_id === 'member' && !(r.membership && r.membership.status === 'verified'))) : [];
+	const confirmAll = async (ev) => {
+		const active = rows.filter(r => r.status === 'active').length;
+		const text = e.capacity && active + confirmable.length > e.capacity
+			? _t('That is more than the {cap} places. Confirm {n} registrations anyway?', { cap: e.capacity, n: confirmable.length })
+			: _t('Confirm {n} registrations? The families get an email.', { n: confirmable.length });
+		if (!confirm(text)) return;
+		ev.target.disabled = true;
+		try { for (const r of confirmable) await api('/registrations/' + r.id, { method: 'PUT', json: { status: 'active' } }); toast(_t('Saved'), false); }
+		catch (er) { toast(er.message); }
+		reload();
 	};
 	const taken = takenPlaces(e, rows || []);
 	const waiting = (rows || []).filter(r => r.status === 'waitlisted').sort((a, b) => a.id - b.id);
@@ -647,7 +676,7 @@ async function regsTab(c, e, api, canWrite, canVerifyPresale) {
 		const more = menu.length ? menuButton('', menu) : null;
 		if (more) more.querySelector('button').setAttribute('aria-label', _t('Actions for {name}', { name: r.name }));
 		return [
-			canApprove && r.status === 'pending' ? h('button', { class: 'lr-btn', type: 'button', onclick: () => patch(r, { status: 'active' }) }, _t('Approve now')) : null,
+			canApprove && r.status === 'pending' ? h('button', { class: 'lr-btn', type: 'button', onclick: () => patch(r, { status: 'active' }) }, _t('Confirm')) : null,
 			canApprove && r.status === 'waitlisted' ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => moveUp(r) }, _t('Move up')) : null,
 			canWrite && r.status === 'active' && isUnpaid(r, e) ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => patch(r, { payment_state: 'paid' }) }, _t('Mark paid')) : null,
 			more,
@@ -656,14 +685,14 @@ async function regsTab(c, e, api, canWrite, canVerifyPresale) {
 
 	const filters = [
 		{ key: '', label: _t('All'), test: () => true },
-		{ key: 'pending', label: _t('Pending approval'), test: r => r.status === 'pending' },
+		{ key: 'pending', label: _t('Not confirmed yet'), test: r => r.status === 'pending' },
 		{ key: 'unpaid', label: _t('Unpaid'), test: r => isUnpaid(r, e) },
 		{ key: 'waitlisted', label: _t('Waiting list'), test: r => r.status === 'waitlisted' },
 		{ key: 'age', label: _t('Outside the age range'), test: r => !!r.age_warning && r.status !== 'cancelled' },
 	].map(f => ({ ...f, count: rows.filter(f.test).length })).filter(f => !f.key || f.count);
 	if (!filters.some(f => f.key === regsView.filter)) regsView.filter = '';
 	const groups = [
-		['pending', _t('Pending approval')], ['active', _t('Confirmed')], ['waitlisted', _t('Waiting list')], ['cancelled', _t('Cancelled registrations')],
+		['pending', _t('Not confirmed yet')], ['active', _t('Confirmed')], ['waitlisted', _t('Waiting list')], ['cancelled', _t('Cancelled registrations')],
 	];
 	const byName = (a, b) => a.name.localeCompare(b.name, lrLocale());
 	const list = h('div', {});
@@ -679,7 +708,8 @@ async function regsTab(c, e, api, canWrite, canVerifyPresale) {
 		put(list, ...groups.map(([status, title]) => {
 			const part = hits.filter(r => r.status === status).sort(status === 'waitlisted' ? (a, b) => a.id - b.id : byName);
 			return part.length ? h('section', { class: 'lr-reg-section' },
-				h('h4', {}, title, ' ', h('span', { class: 'lr-muted' }, part.length)),
+				h('div', { class: 'lr-reg-sectionhead' }, h('h4', {}, title, ' ', h('span', { class: 'lr-muted' }, part.length)),
+					status === 'pending' && confirmable.length > 1 && !regsView.q ? h('button', { class: 'lr-btn quiet', type: 'button', onclick: confirmAll }, _t('Confirm all {n}', { n: confirmable.length })) : null),
 				h('ul', { class: 'lr-reglist' }, ...part.map(r => registrationRow(r, e, {
 					info: [status === 'waitlisted' ? _t('No. {n} on the waiting list', { n: waiting.indexOf(r) + 1 }) : null,
 						r.ticket_id && r.ticket_id !== 'regular' ? ticketName(r) : null],
@@ -1318,7 +1348,7 @@ async function viewAnmeldungen(v, ME, { api }) {
 		filters: [
 			{ key: 'event', label: _t('Event'), options: [{ value: '', label: _t('Event') + ': ' + _t('All') }, ...events.map(e => ({ value: String(e.id), label: e.title }))],
 				apply: (r, val) => String(r.event_id) === val },
-			{ key: 'status', label: _t('Status'), options: [{ value: '', label: _t('Status') + ': ' + _t('All') }, ...['active', 'pending', 'waitlisted', 'cancelled'].map(s => ({ value: s, label: { active: BADGE_LABELS.aktiv, pending: _t('Pending approval'), waitlisted: _t('Waiting list'), cancelled: BADGE_LABELS.cancelled }[s] }))],
+			{ key: 'status', label: _t('Status'), options: [{ value: '', label: _t('Status') + ': ' + _t('All') }, ...['active', 'pending', 'waitlisted', 'cancelled'].map(s => ({ value: s, label: { active: BADGE_LABELS.aktiv, pending: _t('Not confirmed yet'), waitlisted: _t('Waiting list'), cancelled: BADGE_LABELS.cancelled }[s] }))],
 				apply: (r, val) => r.status === val },
 			{ key: 'payment', label: _t('Payment'), options: [{ value: '', label: _t('Payment') + ': ' + _t('All') }, ...['open', 'paid', 'waived'].map(s => ({ value: s, label: BADGE_LABELS[s] || s }))],
 				apply: (r, val) => r.payment_state === val },
@@ -1347,7 +1377,7 @@ async function viewFamilien(v, ME, { api }) {
 	const families = await api('/families');
 	const lv = listView({
 		scope: 'familien',
-		search: { placeholder: _t('Search families …'), text: g => [g.family_name, g.name, g.email, g.city, ...(g.children || []).map(c => c.first_name + ' ' + c.last_name)].filter(Boolean).join(' ') },
+		search: { placeholder: _t('Search families …'), text: g => [g.family_name, g.name, g.email, g.phone, g.mobile, g.city, ...g.emergency_contacts.map(c => c.name), ...(g.children || []).map(c => c.first_name + ' ' + c.last_name)].filter(Boolean).join(' ') },
 		sorts: [
 			{ key: 'name', label: _t('Name'), value: g => g.family_name || '' },
 			{ key: 'children', label: _t('Children'), value: g => (g.children || []).length },
@@ -1355,8 +1385,10 @@ async function viewFamilien(v, ME, { api }) {
 		card: (g) => itemCard({
 			title: g.family_name,
 			href: '#/familie/' + g.id,
-			meta: [g.name, g.email, g.city].filter(Boolean).join(' · '),
-			sub: _n('%n child', '%n children', (g.children || []).length),
+			meta: [g.name, g.email, g.mobile || g.phone, g.city],
+			sub: h('div', { class: 'lr-small' },
+				...(g.children || []).map(c => h('div', {}, [c.first_name + ' ' + c.last_name, c.birthdate ? formatDate(c.birthdate) : null, ageText(c)].filter(Boolean).join(' · '))),
+				g.emergency_contacts.length ? h('div', { class: 'lr-muted' }, _t('In an emergency: {names}', { names: g.emergency_contacts.map(c => c.name || c.phone).join(', ') })) : null),
 		}),
 		empty: _t('No families.'),
 	});
@@ -1370,25 +1402,16 @@ async function viewFamilie(v, ME, ctx) {
 	const [g, events] = await Promise.all([api('/families/' + id), api('/events').catch(() => [])]);
 	const evTitle = (eid) => (events.find(e => +e.id === +eid) || {}).title || '#' + eid;
 	const canWrite = ME.caps['families.write'];
-	const addr = [[g.street, g.house_number].filter(Boolean).join(' '), [g.zip, g.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+	const day = (ts) => formatDate(tsDate(ts));
 	const del = async () => {
 		if (!confirm(_t('Delete family "{name}"? All stored data will be erased (GDPR).', { name: g.family_name }))) return;
 		try { await api('/families/' + id, { method: 'DELETE' }); toast(_t('Deleted'), false); location.hash = '#/familien'; }
 		catch (er) { toast(er.message); }
 	};
-	let body;
-	if (!canWrite) {
-		body = h('dl', { class: 'lr-facts' }, ...[
-			[_t('Parent/guardian'), g.name],
-			[_t('Email'), g.email], [_t('Phone'), g.phone], [_t('Mobile'), g.mobile],
-			[_t('Address'), addr || null],
-			...g.emergency_contacts.map(c => [_t('Emergency contact'), [c.name, c.phone].filter(Boolean).join(' · ')]),
-			[_t('Consent to storage'), g.consent ? _t('Yes') : _t('No')],
-			[_t('Stored until'), g.purge_after ? formatDate(new Date(g.purge_after * 1000).toISOString().slice(0, 10)) : null],
-		].filter(r => r[1] !== null && r[1] !== undefined && r[1] !== '').flatMap(([k, val]) => [h('dt', {}, k), h('dd', {}, String(val))]));
-	} else {
+	let form = null;
+	if (canWrite) {
 		const inputs = {};
-		const form = h('div', { class: 'lr-form lr-formgrid' });
+		form = h('div', { class: 'lr-form lr-formgrid' });
 		const wrap = (k, l, span) => {
 			inputs[k] = h('input', { value: g[k] ?? '' });
 			return h('div', { class: 'lr-f col-' + span }, h('label', { class: 'lr-flabel' }, l), inputs[k]);
@@ -1420,11 +1443,6 @@ async function viewFamilie(v, ME, ctx) {
 			wrap('zip', _t('ZIP'), 2), wrap('city', _t('City'), 4),
 			contactRows,
 			h('div', { class: 'lr-f col-12' }, h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => addContact() }, _t('Add emergency contact'))),
-			h('div', { class: 'lr-f col-12' }, h('p', { class: 'lr-small lr-muted' },
-				_t('Consent: {consent} · Stored until: {until}', {
-					consent: g.consent ? _t('Yes') : _t('No'),
-					until: g.purge_after ? formatDate(new Date(g.purge_after * 1000).toISOString().slice(0, 10)) : '–',
-				}))),
 			formActions(h('button', { class: 'lr-btn', onclick: async () => {
 				try {
 					const json = {};
@@ -1434,7 +1452,6 @@ async function viewFamilie(v, ME, ctx) {
 					toast(_t('Saved'), false); viewFamilie(v, ME, ctx);
 				} catch (er) { toast(er.message); }
 			} }, _t('Save'))));
-		body = form;
 	}
 	put(v, lrPageHeader({
 			kicker: _t('Leiterrunde · Families'), title: g.family_name,
@@ -1443,17 +1460,39 @@ async function viewFamilie(v, ME, ctx) {
 				{ label: _t('Delete family (GDPR)'), danger: true, onclick: del },
 			])] : [],
 		}),
-		body,
+		factGroups([
+			[_t('Contact'), [
+				[_t('Parent/guardian'), g.name],
+				[_t('Email'), mailLink(g.email)],
+				[_t('Phone'), lineBreaks(telLink(g.mobile), g.phone !== g.mobile ? telLink(g.phone) : null)],
+				[_t('Address'), lineBreaks([g.street, g.house_number].filter(Boolean).join(' '), [g.zip, g.city].filter(Boolean).join(' '))],
+			]],
+			[_t('In an emergency'), g.emergency_contacts.map(c => [c.name || _t('Without a name'), telLink(c.phone) || '–'])],
+			[_t('Stored data'), [
+				[_t('Consent to storage'), g.consent ? _t('Yes') : _t('No')],
+				[_t('Stored until'), g.purge_after ? day(g.purge_after) : null],
+				[_t('Known since'), g.created_at ? day(g.created_at) : null],
+				[_t('Last registration'), g.last_used_at ? day(g.last_used_at) : null],
+			]],
+		]),
+		form ? h('details', { class: 'lr-family-edit' }, h('summary', {}, _t('Change family data')), form) : null,
 		h('h3', { class: 'lr-subhead' }, _t('Children')),
-		(g.children || []).length ? h('div', { class: 'lr-cardsgrid' }, ...g.children.map(c => itemCard({
-			title: c.first_name + ' ' + c.last_name,
-			meta: [c.birthdate ? formatDate(c.birthdate) : null, c.link_state === 'pending' ? _t('link pending') : null].filter(Boolean),
-			sub: (c.registrations || []).length
-				? h('div', {}, ...c.registrations.map(r => h('div', { class: 'lr-small' },
-					registrationBadge(r), ' ', badge(r.payment_state), ' ',
-					h('a', { href: '#/detail/' + r.event_id }, evTitle(r.event_id)))))
-				: _t('No registrations.'),
-		}))) : emptyState(_t('No children.')));
+		(g.children || []).length ? h('div', {}, ...g.children.map(c => h('section', { class: 'lr-family-child' },
+			h('h4', {}, c.first_name + ' ' + c.last_name, c.link_state === 'pending' ? [' ', h('span', { class: 'lr-badge pending' }, _t('link pending'))] : null),
+			h('p', { class: 'lr-muted' }, [
+				c.birthdate ? formatDate(c.birthdate) : null, ageText(c), membershipText(c.membership),
+			].filter(Boolean).join(' · ')),
+			(c.registrations || []).length
+				? h('ul', { class: 'lr-reglist' }, ...c.registrations.map(r => {
+					const e = events.find(x => +x.id === +r.event_id);
+					return registrationRow({ ...r, name: evTitle(r.event_id) }, e, {
+						info: [e && e.start_date ? formatDate(e.start_date) : null],
+						badges: [registrationBadge(r)],
+						actions: e ? [h('a', { class: 'lr-small', href: '#/detail/' + r.event_id }, _t('Open event'))] : [],
+					});
+				}))
+				: h('p', { class: 'lr-muted' }, _t('No registrations.')))))
+			: emptyState(_t('No children.')));
 }
 
 /* ---- Termine (internal recurring appointments) ---- */

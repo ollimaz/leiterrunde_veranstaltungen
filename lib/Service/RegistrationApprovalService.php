@@ -195,7 +195,7 @@ class RegistrationApprovalService {
 	}
 
 	public function statusForNewRegistration(Event $event, ?int $childId, ?int $now = null): string {
-		if (!$this->isPresaleActive($event, $now) || $this->hasAccess($event, $childId, $now)) {
+		if (!$event->confirmsManually() && (!$this->isPresaleActive($event, $now) || $this->hasAccess($event, $childId, $now))) {
 			return 'active';
 		}
 		return 'pending';
@@ -219,9 +219,9 @@ class RegistrationApprovalService {
 			return;
 		}
 		if ($incomingStatus === 'active' && !in_array($r->getStatus(), ['active', self::WAITLISTED], true)) {
-			if ($r->getStatus() === 'pending' && ($this->awaitsMembership($r)
+			if ($event->confirmsManually() || $r->getStatus() === 'pending' && ($this->awaitsMembership($r)
 				|| ($this->isPresaleActive($event, $now) && !$this->hasAccess($event, $r->getChildId(), $now)))) {
-				$r->setStatus('pending');
+				$r->setStatus($r->getStatus() === 'pending' || $this->hasPlace($event, $r, $now) ? 'pending' : self::WAITLISTED);
 				return;
 			}
 			$r->setStatus($this->hasPlace($event, $r, $now) ? 'active' : self::WAITLISTED);
@@ -252,6 +252,9 @@ class RegistrationApprovalService {
 			} catch (\Throwable) {
 				continue;
 			}
+			if ($event->confirmsManually()) {
+				continue; // the team decides
+			}
 			$before = $r->jsonSerialize();
 			try {
 				$r = $this->admit($r, $event);
@@ -273,7 +276,7 @@ class RegistrationApprovalService {
 	/** @return int[] registration ids activated for a newly verified child */
 	public function activatePendingForChild(Event $event, int $childId): array {
 		$ids = [];
-		foreach ($this->regMapper->findForEvent($event->getId()) as $r) {
+		foreach ($event->confirmsManually() ? [] : $this->regMapper->findForEvent($event->getId()) as $r) {
 			if ($r->getChildId() !== $childId || $r->getStatus() !== 'pending' || $this->awaitsMembership($r)) {
 				continue;
 			}
@@ -307,6 +310,9 @@ class RegistrationApprovalService {
 				$event = $this->eventMapper->find($r->getEventId());
 			} catch (\Throwable) {
 				continue;
+			}
+			if ($event->confirmsManually()) {
+				continue; // the team decides
 			}
 			$before = $r->jsonSerialize();
 			try {

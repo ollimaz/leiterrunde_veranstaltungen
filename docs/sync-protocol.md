@@ -17,8 +17,10 @@ X-LR-Signature: HMAC_SHA256("<ts>\n<raw body>", shared_secret)
 ```
 
 Der Formular-Server ist der einzige Aufrufer; Eltern sprechen nie direkt mit
-Nextcloud. Lookup-Antworten sind zusätzlich serverseitig gedrosselt
-(Brute-Force-Schutz gegen Namen-/Geburtsdatum-Enumeration).
+Nextcloud. Der Brute-Force-Schutz von Nextcloud zählt nur ungültige Signaturen:
+Alle Familien kommen über die eine Adresse der Website, sonst würden wenige
+Anmeldungen alle anderen aussperren. Gegen Namen-/Geburtsdatum-Enumeration
+begrenzt deshalb das Plugin die Versuche je Anschluss, je Kind und je Code.
 
 ## Aktion `family_lookup`
 
@@ -52,7 +54,7 @@ Antworten:
   Erst die Code-Bestätigung erzeugt ein `lookup_token` (siehe `family_verify`).
 - `found: "ambiguous"` → gleicher Name+Geburtstag in mehreren Familien;
   Formular bittet um Kontaktaufnahme statt zu raten.
-- Lookups werden serverseitig gedrosselt und Treffer audit-protokolliert. Das
+- Treffer werden audit-protokolliert. Das
   Plugin muss den öffentlichen Lookup-Schritt zusätzlich pro Endnutzer-IP
   rate-limiten, damit die Funktion nicht als Spam-Orakel missbraucht wird.
 
@@ -74,9 +76,13 @@ Antwort:
 ```json
 {"ok": true, "verified": true,
  "lookup_token": "<exp>.<child_id>.<guardian_id>.<hmac>", "expires_at": 1714507200,
- "presale_access": true, "presale_expires_at": 1714507200}
+ "presale_access": true, "presale_expires_at": 1714507200,
+ "emergency_contacts": [{"ref": "<hmac>", "name": "Oma Inge", "masked_phone": "**99"}]}
 ```
 
+- `emergency_contacts`: die gespeicherten Notfallkontakte, nur nach bestätigtem Code
+  und nur mit den letzten beiden Ziffern. Die ganze Nummer verlässt Nextcloud nicht.
+  `ref` gehört auf den Server der Website, nicht in den Browser.
 - Bei falschem/abgelaufenem Code: `403 invalid or expired verification code`.
 - Das `lookup_token` ist 2 h gültig, an Kind+Guardian gebunden und wird bei der
   Registrierung mitgesendet.
@@ -123,7 +129,8 @@ müssen gemeinsam kommen.
 			"name": "Max Mustermann", "email": "max@example.org",
 			"phone": "…", "mobile": "…",
 			"street": "Musterstr.", "house_number": "12", "zip": "12345", "city": "Musterstadt",
-			"emergency_name": "Marta Mustermann", "emergency_phone": "…"
+			"emergency_name": "Marta Mustermann", "emergency_phone": "…",
+			"emergency_contacts": [{"name": "Marta Mustermann", "phone": "…"}, {"name": "Opa Jörg", "phone": "…"}]
 		},
 		"consent": true,
 		"lookup_token": "<aus family_lookup; optional>"
@@ -139,6 +146,14 @@ müssen gemeinsam kommen.
 - Mit gültigem, per E-Mail-Code erzeugtem `lookup_token` wird die Registrierung an das bestehende
   Kind/den Guardian gehängt; übermittelte Guardian-Felder aktualisieren den
   Bestand (audit-protokolliert). Ungültiges/abgelaufenes Token → `422`.
+- `emergency_contacts` ist optional (höchstens 10). Der erste Eintrag steht zusätzlich
+  in `emergency_name`/`emergency_phone`. Bei bekannten Familien stehen die neuen
+  Kontakte vorn, bisherige bleiben dahinter erhalten. Statt Name und Nummer darf ein
+  Eintrag `{"ref": "…"}` aus `family_verify` enthalten, dann bleibt der gespeicherte
+  Kontakt. `emergency_contacts_removed: ["<ref>"]` löscht gespeicherte Kontakte, aber
+  nur, wenn mindestens einer übrig bleibt. Die Website sendet die Liste
+  nur, wenn Nextcloud `"features": ["emergency_contacts"]` meldet: im Event-Push
+  und in der Antwort auf `event_flyer`.
 - Familienzuordnung nur beim Anlegen der Registrierung; Re-Syncs ändern sie
   nicht.
 - Serverseitige Eingabegrenzen: Remote-IDs maximal 100 Zeichen,
@@ -231,9 +246,8 @@ Sicherheitsentscheidungen sind:
   Formular eingegebene E-Mail-Adresse, weil sie keinen Bezug zum gespeicherten
   Datensatz nachweist.
 - **Fehler- und Missbrauchsverhalten.** Lookup und Code-Verifikation benutzen
-  generische Fehler und Brute-Force-Schutz. Da der Nextcloud-Endpunkt nur den
-  WordPress-Server als Netzwerkpeer sieht, ist ein zusätzliches Endnutzer-IP-
-  Rate-Limit im Plugin Teil des Designs. Schlägt der E-Mail-Versand fehl, wird
+  generische Fehler. Da der Nextcloud-Endpunkt nur den WordPress-Server als
+  Netzwerkpeer sieht, liegt das Rate-Limit je Anschluss, Kind und Code im Plugin. Schlägt der E-Mail-Versand fehl, wird
   kein nutzbarer Lookup-Zustand ausgegeben (`503`).
 - **Ablauf und Widerruf.** Jede Verifizierung speichert `expires_at`; der
   Standard ergibt sich aus `verification_valid_days` der Veranstaltung.
@@ -403,6 +417,39 @@ sie die `id` nicht kennt. Ist sie nicht erreichbar, versucht der
 `SyncRetryJob` es bis zu 7 Tage lang erneut. Antwortet sie mit 422 (älteres
 Plugin ohne diese Meldung), entfällt der erneute Versuch. Unabhängig davon
 bemerkt die Website Löschungen über `event_flyer` (`404 unknown event`).
+
+## Bestätigung und Änderungen (ab App 0.0.18)
+
+`registration.confirmation` im Event-Push sagt, wer bestätigt: `auto` (wie
+bisher) oder `manual`. Bei `manual` bleibt jede neue Anmeldung `pending`, auch
+von Mitgliedern und nach dem Vorverkauf, bis das Team sie in Nextcloud
+bestätigt. Offene Anmeldungen behalten dabei ihren Platz. Zahlungsangaben gibt
+es wie immer erst nach der Bestätigung.
+
+Meldet Nextcloud `"registration_changes"` in `features`, holt die Website alle
+Änderungen an Anmeldungen gesammelt ab:
+
+```json
+{"action": "registration_changes", "changes": {"since": 1798100000, "after_id": 0}}
+```
+
+```json
+{"ok": true, "registrations": [
+	{"id": "wp-12345", "event_id": "evt3", "changed_at": 1798100290, "status": "cancelled", "waitlisted": false,
+	 "ticket": "regular", "price": 125.0, "awaiting_membership": false,
+	 "payment_state": "open", "payment_ref": "EVT3-REGwp-12345"}
+ ], "more": false, "since": 1798100300, "after_id": 0}
+```
+
+- `since` und `after_id` der Antwort gehören in den nächsten Aufruf. Bei
+  `more: true` gibt es sofort weitere. Der erste Aufruf beginnt bei `0`/`0`.
+- Die letzten Sekunden kommen doppelt; die Website darf eine schon bekannte
+  Änderung nicht noch einmal melden.
+- Keine personenbezogenen Daten. Gelöschte Anmeldungen erscheinen nicht.
+- Damit es schnell geht, schickt Nextcloud nach einer Änderung einen signierten
+  Hinweis an die Event-Adresse: `{"registrations_changed": true}`. Er enthält
+  nichts Vertrauliches, und die Website fragt daraufhin selbst nach. Ältere
+  Plugins antworten mit `422`, das ist folgenlos.
 
 ## Aktion `event_flyer`
 

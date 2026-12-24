@@ -168,6 +168,29 @@ class FamilyService {
 		return preg_replace('/\d(?=\D*\d\D*\d)/', '*', $phone) ?? null;
 	}
 
+	/** Nur die letzten beiden Ziffern, ohne die Länge der Nummer zu verraten. */
+	private static function phoneHint(string $phone): string {
+		$digits = (string)preg_replace('/\D/', '', $phone);
+		return '**' . (strlen($digits) >= 5 ? substr($digits, -2) : '');
+	}
+
+	private function emergencyContactRef(int $guardianId, array $contact): string {
+		return substr($this->mac('lrcontact.v1', $guardianId . '|' . self::emergencyContactKey($contact)), 0, 32);
+	}
+
+	/**
+	 * Gespeicherte Notfallkontakte für das Formular, nur nach bestätigtem Code. Die Nummer bleibt hier:
+	 * Das Formular bekommt eine Kennung und schickt sie zurück, wenn der Kontakt bleiben oder wegfallen soll.
+	 * @return list<array{ref: string, name: string, masked_phone: string}>
+	 */
+	public function emergencyContactHints(int $guardianId): array {
+		return array_map(fn (array $c) => [
+			'ref' => $this->emergencyContactRef($guardianId, $c),
+			'name' => $c['name'],
+			'masked_phone' => self::phoneHint($c['phone']),
+		], $this->guardianMapper->find($guardianId)->emergencyContacts());
+	}
+
 	private function mac(string $context, string $body): string {
 		return hash_hmac('sha256', $context . '|' . $body, $this->settings->get('shared_secret'));
 	}
@@ -538,6 +561,29 @@ class FamilyService {
 				}
 				$setter = 'set' . str_replace(' ', '', ucwords(str_replace('_', ' ', $k)));
 				$g->$setter($v);
+			}
+		}
+		if (is_array($d['emergency_contacts'] ?? null)) {
+			// Die Angaben aus dem Formular stehen vorn; bisherige Kontakte bleiben dahinter
+			// erhalten, außer die Familie hat sie im Formular ausdrücklich entfernt.
+			$stored = [];
+			foreach ($g->getId() === null ? [] : $before['emergency_contacts'] as $c) {
+				$stored[$this->emergencyContactRef($g->getId(), $c)] = $c;
+			}
+			$sent = [];
+			foreach ($d['emergency_contacts'] as $c) {
+				if (!is_array($c) || !isset($c['ref'])) {
+					$sent[] = $c;
+				} elseif (is_string($c['ref']) && isset($stored[$c['ref']])) {
+					$sent[] = $stored[$c['ref']];
+				}
+			}
+			$new = self::normalizeEmergencyContacts($sent);
+			$removed = is_array($d['emergency_contacts_removed'] ?? null) ? array_filter($d['emergency_contacts_removed'], 'is_string') : [];
+			$kept = $stored === [] ? $before['emergency_contacts'] : array_values(array_diff_key($stored, array_flip($removed)));
+			// Ohne einen einzigen neuen oder behaltenen Kontakt bleibt der Bestand unverändert.
+			if ($new !== []) {
+				$g->applyEmergencyContacts(self::mergeEmergencyContacts($new, $kept)['contacts']);
 			}
 		}
 		if ($g->getId() !== null) {

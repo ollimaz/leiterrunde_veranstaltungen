@@ -25,6 +25,8 @@ class EventSyncService {
 	/** Deletions WordPress has not confirmed yet: JSON {event id: unix time of the deletion}. */
 	private const DELETIONS = 'pending_deletions';
 	private const DELETION_MAX_AGE = 7 * 86400;
+	/** What the website may use beyond the original contract; older plugins ignore it. */
+	public const FEATURES = ['emergency_contacts', 'registration_changes'];
 
 	public function __construct(
 		private EventMapper $eventMapper,
@@ -52,6 +54,7 @@ class EventSyncService {
 		}
 		$payload = [
 			'id' => $event->getId(),
+			'features' => self::FEATURES,
 			'title' => $event->getTitle(),
 			'description' => $event->getDescription(),
 			'start_date' => $event->getStartDate(),
@@ -72,6 +75,7 @@ class EventSyncService {
 			'registration' => [
 				'starts_at' => $event->getRegStartAt(),
 				'paused' => $event->getRegPausedAt() !== null,
+				'confirmation' => $event->getConfirmation(),
 			],
 			'tickets' => array_map(
 				static fn (array $t) => ['id' => $t['id'], 'label' => $t['label'], 'price' => round((float)$t['price'], 2)],
@@ -122,6 +126,28 @@ class EventSyncService {
 			$this->sendDeletions();
 		} catch (\Throwable $e) {
 			$this->logger->warning('Leiterrunde Sync (deletion): ' . $e->getMessage());
+		}
+	}
+
+	/**
+	 * Tell the website that registrations changed, so it fetches the changes
+	 * now (registration_changes) and informs the families. Only a hint: without
+	 * it the website finds them on its next regular check. Never throws.
+	 */
+	public function announceRegistrations(): void {
+		$remoteUrl = rtrim($this->moduleConfig->get('remote_url'), '/');
+		$secret = $this->settings->get('shared_secret');
+		if ($remoteUrl === '' || $secret === '') {
+			return;
+		}
+		try {
+			(new SyncClient($this->clientService, new Signer($secret)))->post(
+				$remoteUrl . '/wp-json/leiterrunde-anmeldung/v1/event',
+				(string)json_encode(['registrations_changed' => true]),
+				5
+			);
+		} catch (\Throwable $e) {
+			$this->logger->debug('Leiterrunde Sync (registrations): ' . $e->getMessage());
 		}
 	}
 

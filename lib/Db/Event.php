@@ -38,6 +38,8 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setRegStartAt(?int $v)
  * @method ?int getRegPausedAt()
  * @method void setRegPausedAt(?int $v)
+ * @method string getConfirmation()
+ * @method void setConfirmation(string $v)
  * @method ?string getTickets()
  * @method void setTickets(?string $v)
  * @method string getStatus()
@@ -66,6 +68,10 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setUpdatedAt(int $v)
  */
 class Event extends BaseEntity {
+	public const CONFIRM_AUTO = 'auto';
+	/** Every registration waits until the team confirms it. */
+	public const CONFIRM_MANUAL = 'manual';
+
 	protected string $title = '';
 	protected ?string $description = null;
 	protected string $startDate = '';
@@ -79,6 +85,7 @@ class Event extends BaseEntity {
 	protected ?string $regFields = null;
 	protected ?int $regStartAt = null;
 	protected ?int $regPausedAt = null;
+	protected string $confirmation = self::CONFIRM_AUTO;
 	protected ?string $tickets = null;
 	protected string $status = 'draft';
 	protected string $eventType = 'custom';
@@ -92,6 +99,10 @@ class Event extends BaseEntity {
 	protected bool $syncPending = false;
 	protected int $createdAt = 0;
 	protected int $updatedAt = 0;
+
+	public function confirmsManually(): bool {
+		return $this->confirmation === self::CONFIRM_MANUAL;
+	}
 
 	public function __construct() {
 		foreach (['capacity', 'ageMin', 'ageMax', 'regStartAt', 'regPausedAt', 'lastPushedAt', 'createdAt', 'updatedAt'] as $p) {

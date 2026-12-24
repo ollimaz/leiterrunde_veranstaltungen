@@ -38,6 +38,7 @@ class RegistrationsControllerTest extends TestCase {
 		$approval = $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService::class);
 		$approval->method('activate')->willReturnCallback(static fn ($r) => $r);
 
+		$sync = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService::class);
 		$controller = new RegistrationsController(
 			$this->createStub(\OCP\IRequest::class),
 			$this->createStub(\Psr\Log\LoggerInterface::class),
@@ -48,7 +49,9 @@ class RegistrationsControllerTest extends TestCase {
 			$this->createStub(\OCA\Leiterrunde\Service\AuditService::class),
 			$this->createStub(\OCA\Leiterrunde\Module\ModuleRegistry::class),
 			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\RegistrationDetailsService::class),
+			$sync,
 		);
+		$sync->expects($this->once())->method('announceRegistrations');
 
 		$response = $controller->update(88, 'active');
 		$this->assertSame(200, $response->getStatus());

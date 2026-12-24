@@ -85,6 +85,8 @@ class RegistrationMapper extends QBMapper {
 				$qb->expr()->isNull('e.presale_until'),
 				$qb->expr()->lt('e.presale_until', $qb->createNamedParameter($currentDate))
 			))
+			// Here the team confirms every registration.
+			->andWhere($qb->expr()->neq('e.confirmation', $qb->createNamedParameter(Event::CONFIRM_MANUAL)))
 			// Member tickets wait for the membership decision, not for the end of the pre-sale.
 			->andWhere($qb->expr()->orX(
 				$qb->expr()->isNull('r.ticket_id'),
@@ -93,6 +95,37 @@ class RegistrationMapper extends QBMapper {
 			->orderBy('r.id', 'ASC')
 			->setMaxResults($limit);
 		return $this->findEntities($qb);
+	}
+
+	/**
+	 * Registrations known to the website that changed after the given position, oldest change first.
+	 * @return array<int, array{registration: Registration, event_remote_id: string}>
+	 */
+	public function findChangedSince(int $since, int $afterId, int $limit): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('r.*')->selectAlias('e.remote_id', 'event_remote_id')->from($this->getTableName(), 'r')
+			->innerJoin('r', 'lr_events', 'e', 'r.event_id = e.id')
+			->where($qb->expr()->isNotNull('r.remote_reg_id'))
+			->andWhere($qb->expr()->isNotNull('e.remote_id'))
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->gt('r.updated_at', $qb->createNamedParameter($since, IQueryBuilder::PARAM_INT)),
+				$qb->expr()->andX(
+					$qb->expr()->eq('r.updated_at', $qb->createNamedParameter($since, IQueryBuilder::PARAM_INT)),
+					$qb->expr()->gt('r.id', $qb->createNamedParameter($afterId, IQueryBuilder::PARAM_INT))
+				)
+			))
+			->orderBy('r.updated_at', 'ASC')
+			->addOrderBy('r.id', 'ASC')
+			->setMaxResults($limit);
+		$result = $qb->executeQuery();
+		$out = [];
+		while ($row = $result->fetch()) {
+			$remoteId = (string)$row['event_remote_id'];
+			unset($row['event_remote_id']);
+			$out[] = ['registration' => $this->mapRowToEntity($row), 'event_remote_id' => $remoteId];
+		}
+		$result->closeCursor();
+		return $out;
 	}
 
 	public function findByRemote(int $eventId, string $remoteRegId): ?Registration {

@@ -15,6 +15,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationDetailsService;
+use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
 use OCA\LeiterrundeVeranstaltungen\Service\TicketService;
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Module\IObligationProvider;
@@ -38,6 +39,7 @@ class RegistrationsController extends ApiController {
 		private AuditService $audit,
 		private ModuleRegistry $modules,
 		private RegistrationDetailsService $details,
+		private EventSyncService $sync,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -97,6 +99,7 @@ class RegistrationsController extends ApiController {
 			$r->setUpdatedAt(time());
 			$r = $this->mapper->update($r);
 			$this->audit->diff('registration', $r->getId(), $before, $r->jsonSerialize());
+			$this->sync->announceRegistrations();
 			return $r->jsonSerialize();
 		});
 	}

@@ -16,6 +16,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\ChildMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerification;
 use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\MembershipService;
+use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\JSONResponse;
@@ -30,6 +31,7 @@ class MembershipsController extends ApiController {
 		private MembershipVerificationMapper $mapper,
 		private ChildMapper $childMapper,
 		private MembershipService $service,
+		private EventSyncService $sync,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -73,7 +75,9 @@ class MembershipsController extends ApiController {
 			$this->perm->require('presale.verify');
 			$actor = $this->perm->requireLoggedIn()->getUID();
 			$row = $this->mapper->find($id);
-			return $this->serialize($fn($row, $actor));
+			$row = $fn($row, $actor);
+			$this->sync->announceRegistrations(); // it may have confirmed registrations or changed prices
+			return $this->serialize($row);
 		});
 	}
 

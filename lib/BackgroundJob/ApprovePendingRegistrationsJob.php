@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\LeiterrundeVeranstaltungen\BackgroundJob;
 
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
+use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\IJob;
 use OCP\BackgroundJob\TimedJob;
@@ -19,6 +20,7 @@ class ApprovePendingRegistrationsJob extends TimedJob {
 	public function __construct(
 		ITimeFactory $time,
 		private RegistrationApprovalService $approval,
+		private EventSyncService $sync,
 		private LoggerInterface $logger,
 	) {
 		parent::__construct($time);
@@ -30,6 +32,7 @@ class ApprovePendingRegistrationsJob extends TimedJob {
 		try {
 			$ids = $this->approval->approveDue();
 			if ($ids !== []) {
+				$this->sync->announceRegistrations();
 				$this->logger->info('Leiterrunde ApprovePendingRegistrationsJob: activated {n} registrations', ['n' => count($ids)]);
 			}
 		} catch (\Throwable $e) {

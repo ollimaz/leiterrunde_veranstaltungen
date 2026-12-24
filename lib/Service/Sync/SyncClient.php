@@ -23,11 +23,11 @@ class SyncClient {
 	 * POST raw JSON with HMAC headers. Same string is signed and sent.
 	 * @return array{code: int, body: string}
 	 */
-	public function post(string $url, string $rawJson): array {
+	public function post(string $url, string $rawJson, int $timeout = 15): array {
 		$ts = (string)time();
 		$client = $this->clientService->newClient();
 		$response = $client->post($url, [
-			'timeout' => 15,
+			'timeout' => $timeout,
 			'headers' => [
 				'Content-Type' => 'application/json',
 				'X-LR-Signature' => $this->signer->sign($rawJson, (int)$ts),

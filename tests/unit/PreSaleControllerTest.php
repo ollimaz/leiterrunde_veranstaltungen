@@ -56,6 +56,7 @@ class PreSaleControllerTest extends TestCase {
 			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class),
 			$registrationMapper,
 			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\PresaleAccessService::class),
+			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService::class),
 		);
 
 		$response = $controller->candidates(3);

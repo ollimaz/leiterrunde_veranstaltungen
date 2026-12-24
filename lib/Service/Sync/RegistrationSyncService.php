@@ -26,6 +26,7 @@ use OCA\Leiterrunde\Exception\ApiException;
 
 
 class RegistrationSyncService implements ISyncHandlerV2 {
+	private const CHANGES_LIMIT = 200;
 	private const MAX_DATA_BYTES = 16384;
 	/** Longest time the website may retry a registration it accepted while registration was open. */
 	private const MAX_RETRY_SECONDS = 7 * 86400;
@@ -92,6 +93,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 			'guardian_verify' => $this->handleVerify($payload),
 			'registration', 'payment', 'cancel' => $this->handleRegistrationActions($action, $payload),
 			'registration_status' => $this->handleRegistrationStatus($payload),
+			'registration_changes' => $this->handleRegistrationChanges($payload),
 			'event_flyer' => $this->handleEventFlyer($payload),
 			'member_check' => $this->handleMemberCheck($payload),
 			default => throw new ApiException('unknown action', 400),
@@ -141,6 +143,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 			'verified' => true,
 			'lookup_token' => $this->families->issueLookupToken($ids['child_id'], $ids['guardian_id'], $now),
 			'expires_at' => $now + FamilyService::LOOKUP_TOKEN_TTL,
+			'emergency_contacts' => $this->families->emergencyContactHints($ids['guardian_id']),
 		];
 		$remoteEventId = self::boundedString($verify['event_id'] ?? '', 'event_id', 100);
 		if ($remoteEventId !== '') {
@@ -382,6 +385,44 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		];
 	}
 
+	/**
+	 * Everything that changed since the last call, without personal data. The
+	 * website passes back `since` and `after_id` of the previous answer.
+	 */
+	private function handleRegistrationChanges(array $payload): array {
+		$c = $payload['changes'] ?? null;
+		if (!is_array($c) || !is_int($c['since'] ?? null) || !is_int($c['after_id'] ?? null) || $c['since'] < 0 || $c['after_id'] < 0) {
+			throw new ApiException('Invalid sync payload', 400);
+		}
+		$now = time();
+		$rows = $this->regMapper->findChangedSince($c['since'], $c['after_id'], self::CHANGES_LIMIT);
+		$events = [];
+		$out = [];
+		foreach ($rows as ['registration' => $r, 'event_remote_id' => $remoteId]) {
+			$event = $events[$r->getEventId()] ??= $this->eventMapper->find($r->getEventId());
+			$waitlisted = $r->getStatus() === RegistrationApprovalService::WAITLISTED;
+			$out[] = [
+				'id' => $r->getRemoteRegId(),
+				'event_id' => $remoteId,
+				'changed_at' => $r->getUpdatedAt(),
+				'status' => $waitlisted ? 'pending' : $r->getStatus(),
+				'waitlisted' => $waitlisted,
+				...$this->ticketInfo($event, $r),
+				'payment_state' => $r->getPaymentState(),
+				'payment_ref' => $r->getPaymentRef(),
+			];
+		}
+		$more = count($rows) === self::CHANGES_LIMIT;
+		$last = $more ? end($rows)['registration'] : null;
+		return [
+			'registrations' => $out,
+			'more' => $more,
+			// The last seconds are read again: a change may still be on its way into the database.
+			'since' => $last?->getUpdatedAt() ?? max($c['since'], $now - 10),
+			'after_id' => $last?->getId() ?? 0,
+		];
+	}
+
 	private function handleEventFlyer(array $payload): array {
 		$flyer = $payload['flyer'] ?? null;
 		if (!is_array($flyer)) {
@@ -395,6 +436,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		$known = self::boundedString($flyer['known_sha256'] ?? '', 'known_sha256', 64);
 		return [
 			'flyer' => $this->flyers->approvedFlyer($event->getId(), $known),
+			'features' => EventSyncService::FEATURES,
 			'places' => $this->approval->places($event),
 		];
 	}

@@ -19,6 +19,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\PresaleAccess;
 use OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\PresaleAccessService;
+use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\JSONResponse;
@@ -35,6 +36,7 @@ class PresaleController extends ApiController {
 		private PresaleAccessMapper $accessMapper,
 		private RegistrationMapper $registrationMapper,
 		private PresaleAccessService $accessService,
+		private EventSyncService $sync,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -88,6 +90,7 @@ class PresaleController extends ApiController {
 			$params = $this->request->getParams();
 			$expiresAt = array_key_exists('expires_at', $params) ? self::parseExpiresAt($params['expires_at']) : null;
 			$row = $this->accessService->grant($id, $child_id, $expiresAt, $actor);
+			$this->sync->announceRegistrations();
 			return $this->serializeAccess($row);
 		});
 	}

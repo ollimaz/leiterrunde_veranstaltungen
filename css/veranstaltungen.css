@@ -259,6 +259,32 @@
 	margin-top: 22px;
 }
 
+.lr .lr-choices {
+	display: grid;
+	gap: 12px;
+}
+.lr .lr-choice {
+	display: flex;
+	gap: 10px;
+	align-items: flex-start;
+	cursor: pointer;
+}
+.lr .lr-choice input {
+	flex: none;
+	min-height: 0;
+	height: auto;
+	margin: 4px 0 0;
+}
+.lr .lr-choice .lr-small {
+	display: block;
+}
+.lr .lr-reg-sectionhead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 4px 12px;
+}
 .lr .lr-reg-section h4 {
 	margin: 22px 0 8px;
 	font-weight: 600;
@@ -374,6 +400,31 @@
 .lr .lr-reg-group h5 {
 	margin: 12px 0 0;
 	font-weight: 600;
+}
+
+.lr .lr-family-edit {
+	margin: 20px 0 0;
+}
+
+.lr .lr-family-edit > summary {
+	width: fit-content;
+	padding: 6px 0;
+	color: var(--color-primary-element);
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.lr .lr-family-child {
+	margin: 0 0 24px;
+}
+
+.lr .lr-family-child h4 {
+	margin: 0;
+	font-weight: 600;
+}
+
+.lr .lr-family-child > p {
+	margin: 0 0 8px;
 }
 
 .lr .lr-reg-group .lr-pcard-dl {
