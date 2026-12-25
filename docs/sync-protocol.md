@@ -196,7 +196,10 @@ müssen gemeinsam kommen.
   regulären Preis.
 - Gründe des Teams (ab App 0.0.30, in `registration_status` und
   `registration_changes`): `cancel_reason` ist der Text zu einer Stornierung
-  oder `null`. `membership_rejection` ist `null` oder
+  oder Ablehnung oder `null`. `declined` ist `true`, wenn das Team eine noch nicht
+  bestätigte Anmeldung abgelehnt hat; ihr Status ist dann `cancelled`, damit
+  ältere Plugins sie weiter verstehen. Es steht auch bei den Anmeldungen auf der
+  Familienseite. `membership_rejection` ist `null` oder
   `{"at": <Unix-Zeit>, "reason": <Text oder null>}`; ein neues `at` heißt, dass
   die Familie von der Ablehnung noch nichts weiß. Verifiziert das Team danach
   doch, wird es wieder `null`. Die Texte haben höchstens 500 Zeichen, können

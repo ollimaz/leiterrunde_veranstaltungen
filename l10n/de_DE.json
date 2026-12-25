@@ -1098,6 +1098,11 @@
             "%n Anmeldung ohne verifizierte Mitgliedschaft bleibt wegen des Vorverkaufs außen vor.",
             "%n Anmeldungen ohne verifizierte Mitgliedschaft bleiben wegen des Vorverkaufs außen vor."
         ],
+        "Reject the registration of {name}?": "Anmeldung von {name} ablehnen?",
+        "The family gets an email that you cannot offer a place, with this text.": "Die Familie bekommt eine E-Mail, dass ihr keinen Platz geben könnt, mit diesem Text.",
+        "Reason for the rejection": "Grund der Ablehnung",
+        "Cancelled or rejected": "Storniert oder abgelehnt",
+        "Only registrations that are not confirmed yet can be rejected. Cancel it instead.": "Ablehnen geht nur, solange die Anmeldung noch nicht bestätigt ist. Storniert sie stattdessen.",
         "Reject membership": "Mitgliedschaft ablehnen",
         "Change member number": "Mitgliedsnummer ändern",
         "Change number": "Nummer ändern",

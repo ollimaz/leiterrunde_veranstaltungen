@@ -273,6 +273,7 @@ class FamilyProfileService {
 			'location' => $event->getLocation(),
 			'status' => $waitlisted ? 'pending' : $r->getStatus(),
 			'waitlisted' => $waitlisted,
+			'declined' => $r->getStatus() === 'cancelled' && $r->getDeclined() === 1,
 			'can_cancel' => $this->canCancel($r, $event, $now),
 			'cancel_until' => self::cancelUntil($r),
 			'price' => round(RegistrationApprovalService::price($event, $r), 2),

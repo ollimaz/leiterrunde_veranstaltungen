@@ -23,9 +23,11 @@ const presaleBadge = (e) => {
 	return h('span', { class: 'lr-badge ' + (active ? 'info' : 'warn') },
 		active ? _t('Pre-sale until {date}', { date: formatDate(e.presale_until) }) : _t('Pre-sale ended'));
 };
+/** Turned down by the team before it was ever confirmed. */
+const isDeclined = (r) => r.status === 'cancelled' && +r.declined === 1;
 const registrationBadge = (r) => r.status === 'pending' || r.status === 'waitlisted'
 	? h('span', { class: 'lr-badge pending' }, r.status === 'pending' ? _t('Not confirmed yet') : _t('Waiting list'))
-	: badge(r.status === 'active' ? 'aktiv' : 'cancelled');
+	: (isDeclined(r) ? h('span', { class: 'lr-badge cancelled' }, _t('Rejected')) : badge(r.status === 'active' ? 'aktiv' : 'cancelled'));
 
 /* ---- Registration state and ticket types ---- */
 
@@ -152,7 +154,7 @@ function registrationDetails(r, e, siblings = [], family = false) {
 			[_t('Ticket'), ticketName(r)],
 			[_t('Price'), r.price !== null && r.price !== undefined ? formatMoney(r.price) : null],
 			[_t('Registered twice?'), (r.double_of || []).length ? _t('This child is registered more than once for this event. Cancel the registration that is not needed.') : null],
-			[_t('Reason for the cancellation'), r.status === 'cancelled' ? r.cancel_reason : null],
+			[isDeclined(r) ? _t('Reason for the rejection') : _t('Reason for the cancellation'), r.status === 'cancelled' ? r.cancel_reason : null],
 			[_t('Payment reference'), r.payment_ref],
 			[_t('Obligation'), r.obligation_id ? '#' + r.obligation_id : null],
 		]],
@@ -900,7 +902,7 @@ const registerChildButton = (c, ctx, rows, reload, done = () => {}) => {
 };
 
 const REG_GROUPS = [
-	['pending', _t('Not confirmed yet')], ['active', _t('Confirmed')], ['waitlisted', _t('Waiting list')], ['cancelled', _t('Cancelled registrations')],
+	['pending', _t('Not confirmed yet')], ['active', _t('Confirmed')], ['waitlisted', _t('Waiting list')], ['cancelled', _t('Cancelled or rejected')],
 ];
 
 /** Who is registered, for everyone who is not in the team of the event. */
@@ -951,6 +953,13 @@ async function regsTab(c, ctx) {
 			hint: _t('The family reads this text in the email.'), max: REASON_MAX, lines: 4, submit: _t('Cancel registration'), danger: true,
 		});
 		if (reason !== null) patch(r, { status: 'cancelled', reason });
+	};
+	const declineOne = async (r) => {
+		const reason = await askText({
+			title: _t('Reject the registration of {name}?', { name: r.name }), label: _t('Reason (optional)'),
+			hint: _t('The family gets an email that you cannot offer a place, with this text.'), max: REASON_MAX, lines: 4, submit: _t('Reject'), danger: true,
+		});
+		if (reason !== null) patch(r, { status: 'cancelled', declined: true, reason });
 	};
 	const decide = async (fn) => {
 		try { if (await fn()) { toast(_t('Saved'), false); reload(); } }
@@ -1003,6 +1012,7 @@ async function regsTab(c, ctx) {
 		return [
 			canApprove && r.status === 'pending' ? h('button', { class: 'lr-btn' + (r.presale_held ? ' secondary' : ''), type: 'button', onclick: () => confirmOne(r) }, _t('Confirm')) : null,
 			canApprove && r.status === 'waitlisted' ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => moveUp(r) }, _t('Move up')) : null,
+			canApprove && ['pending', 'waitlisted'].includes(r.status) ? h('button', { class: 'lr-btn quiet', type: 'button', onclick: () => declineOne(r) }, _t('Reject')) : null,
 			canWrite && r.status === 'active' && isUnpaid(r, e) ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => patch(r, { payment_state: 'paid' }) }, _t('Mark paid')) : null,
 			more,
 		];
@@ -1035,6 +1045,7 @@ async function regsTab(c, ctx) {
 				h('ul', { class: 'lr-reglist' }, ...part.map(r => registrationRow(r, e, {
 					info: [status === 'waitlisted' ? _t('No. {n} on the waiting list', { n: waiting.indexOf(r) + 1 }) : null,
 						r.ticket_id && r.ticket_id !== 'regular' ? ticketName(r) : null],
+					badges: isDeclined(r) ? [registrationBadge(r)] : [],
 					actions: actionsOf(r), siblings: siblingsOf(r, rows), open: regsView.open, family: !!ME.caps['families.read'],
 				})))) : null;
 		}), hits.length ? null : emptyState(_t('Nothing found.')));

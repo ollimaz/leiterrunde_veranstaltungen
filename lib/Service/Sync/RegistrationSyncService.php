@@ -319,6 +319,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 	private static function reasonInfo(Registration $r): array {
 		return [
 			'cancel_reason' => $r->getStatus() === 'cancelled' ? $r->getCancelReason() : null,
+			'declined' => $r->getStatus() === 'cancelled' && $r->getDeclined() === 1,
 			'membership_rejection' => $r->getMemberRejectedAt() === null ? null
 				: ['at' => $r->getMemberRejectedAt(), 'reason' => $r->getMemberRejectReason()],
 		];

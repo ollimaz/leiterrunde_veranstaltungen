@@ -96,13 +96,14 @@ class RegistrationsController extends ApiController {
 	}
 
 	/**
-	 * @param ?string $reason for the family, when the registration is cancelled
+	 * @param ?string $reason for the family, when the registration is cancelled or rejected
 	 * @param bool $presale_override give someone a place who is not a verified member, although the pre-sale is on
+	 * @param bool $declined with status "cancelled": the team rejects a registration it never confirmed
 	 */
 	#[NoAdminRequired]
 	public function update(int $id, ?string $status = null, ?string $payment_state = null, ?string $ticket_id = null,
-		?string $reason = null, bool $presale_override = false): JSONResponse {
-		return $this->wrap(function () use ($id, $status, $payment_state, $ticket_id, $reason, $presale_override) {
+		?string $reason = null, bool $presale_override = false, bool $declined = false): JSONResponse {
+		return $this->wrap(function () use ($id, $status, $payment_state, $ticket_id, $reason, $presale_override, $declined) {
 			$this->perm->require('registrations.read');
 			$this->perm->require('events.write');
 			$r = $this->mapper->find($id);
@@ -112,6 +113,12 @@ class RegistrationsController extends ApiController {
 			if ($status === 'active' && $r->getStatus() !== 'active' && !$presale_override
 				&& $this->approval->heldByPresale($this->eventMapper->find($r->getEventId()), $r->getChildId())) {
 				throw new ApiException('The pre-sale is still on, and this child is not a verified member', 409);
+			}
+			if ($status === 'cancelled' && $declined) {
+				$this->perm->require('presale.verify');
+				if (!in_array($r->getStatus(), ['pending', RegistrationApprovalService::WAITLISTED], true)) {
+					throw new ApiException('Only registrations that are not confirmed yet can be rejected. Cancel it instead.', 409);
+				}
 			}
 			if ($ticket_id !== null) {
 				$event = $this->eventMapper->find($r->getEventId());
@@ -127,6 +134,9 @@ class RegistrationsController extends ApiController {
 			if ($status !== null) {
 				if (!in_array($status, ['active', 'cancelled', 'pending'], true)) {
 					throw new ApiException('Invalid status', 422);
+				}
+				if ($status !== $r->getStatus()) {
+					$r->setDeclined($status === 'cancelled' && $declined ? 1 : 0);
 				}
 				if ($status === 'active') {
 					$event = $this->eventMapper->find($r->getEventId());

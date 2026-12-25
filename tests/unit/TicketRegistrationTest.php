@@ -300,7 +300,7 @@ class TicketRegistrationTest extends TestCase {
 			$info = new \ReflectionMethod(RegistrationSyncService::class, 'reasonInfo');
 			return $info->invoke(null, $r);
 		};
-		$this->assertSame(['cancel_reason' => null, 'membership_rejection' => null], $status());
+		$this->assertSame(['cancel_reason' => null, 'declined' => false, 'membership_rejection' => null], $status());
 		$row = reset($this->memberRows);
 		$this->memberships->reject($row, 'olli', null, "  Nummer\r\nunbekannt\0 ");
 		$this->assertSame('Nummer' . "\n" . 'unbekannt', $row->getRejectReason());

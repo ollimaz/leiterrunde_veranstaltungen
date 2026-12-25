@@ -48,6 +48,8 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setBookingId(?string $v)
  * @method ?string getCancelReason()
  * @method void setCancelReason(?string $v)
+ * @method int getDeclined()
+ * @method void setDeclined(int $v)
  * @method ?int getMemberRejectedAt()
  * @method void setMemberRejectedAt(?int $v)
  * @method ?string getMemberRejectReason()
@@ -76,13 +78,14 @@ class Registration extends BaseEntity {
 	protected ?string $price = null;
 	protected ?string $bookingId = null;
 	protected ?string $cancelReason = null;
+	protected int $declined = 0;
 	protected ?int $memberRejectedAt = null;
 	protected ?string $memberRejectReason = null;
 	protected int $createdAt = 0;
 	protected int $updatedAt = 0;
 
 	public function __construct() {
-		foreach (['eventId', 'remoteUpdatedAt', 'obligationId', 'childId', 'guardianId', 'memberRejectedAt', 'createdAt', 'updatedAt'] as $p) {
+		foreach (['eventId', 'remoteUpdatedAt', 'obligationId', 'childId', 'guardianId', 'declined', 'memberRejectedAt', 'createdAt', 'updatedAt'] as $p) {
 			$this->addType($p, 'integer');
 		}
 	}

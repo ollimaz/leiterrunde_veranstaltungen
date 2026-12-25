@@ -8,7 +8,8 @@ What is new for the people using this app. Older versions: https://github.com/ol
 
 - **Members first:** The registrations of an event now show verified members at the top, then members you have not verified yet, then everyone else. Within each group, whoever registered first comes first. A label next to the name shows who is a member.
 - **Pre-sale only for verified members:** If you confirm anyone else during the pre-sale, the app warns you and asks first. “Confirm all” leaves out everyone without a verified membership. Children with an exception count like members.
-- **Reason for rejecting and cancelling:** When you reject a membership or cancel a registration, you can give a reason. The family reads it in the email. If you reject a membership, the family now always gets an email while its registration is still open.
+- **Reject a registration:** You can now reject a registration that is not confirmed yet or is on the waiting list, member or not. The family gets its own email about it.
+- **Reason for rejecting and cancelling:** When you reject a registration or a membership, or cancel a registration, you can give a reason. The family reads it in the email. If you reject a membership, the family now always gets an email while its registration is still open.
 - **Change the member number:** Leiterrunde admins can correct a wrong member number, under “Memberships” and in the menu of the registration.
 
 ### Changed

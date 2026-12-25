@@ -138,6 +138,21 @@ class RegistrationsControllerTest extends TestCase {
 		$member->setStatus('verified');
 		$controller->update(88, 'active');
 		$this->assertSame(['active', null], [$registration->getStatus(), $registration->getCancelReason()], 'a verified member needs no extra yes');
+
+		foreach (['pending', 'waitlisted'] as $open) {
+			$registration->setStatus($open);
+			$controller->update(88, 'cancelled', null, null, 'Leider voll', false, true);
+			$this->assertSame(['cancelled', 1, 'Leider voll'], [$registration->getStatus(), $registration->getDeclined(), $registration->getCancelReason()]);
+			$controller->update(88, 'active');
+			$this->assertSame(['active', 0], [$registration->getStatus(), $registration->getDeclined()]);
+		}
+		try {
+			$controller->update(88, 'cancelled', null, null, 'Zu spät', false, true);
+		} catch (\Throwable) {
+		}
+		$this->assertSame('active', $registration->getStatus(), 'someone confirmed it in the meantime');
+		$controller->update(88, 'cancelled');
+		$this->assertSame(['cancelled', 0], [$registration->getStatus(), $registration->getDeclined()]);
 	}
 
 	public static function cancelProvider(): array {

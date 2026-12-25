@@ -319,6 +319,7 @@ class RegistrationApprovalService {
 		if ($r->getStatus() !== 'active') {
 			$r->setStatus('active');
 			$r->setCancelReason(null);
+			$r->setDeclined(0);
 			$r->setUpdatedAt(time());
 			$r = $this->regMapper->update($r);
 		}
