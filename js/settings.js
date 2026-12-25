@@ -49,6 +49,72 @@ const t = (s, v) => window.t('leiterrunde_veranstaltungen', s, v, undefined, { e
 		const d = await req('/backfill-obligations', { method: 'POST', headers: { requesttoken: OC.requestToken } });
 		msg.textContent = d.ok ? (d.created + ' ' + t('payments created')) : ('Error: ' + (d.error || ''));
 	});
+
+	// --- Auffällige Aktivität ---------------------------------------------
+	const sec2 = document.createElement('div');
+	sec2.style.marginTop = '24px';
+	sec2.append(Object.assign(document.createElement('h3'), { textContent: t('Auffällige Aktivität') }));
+	sec2.append(Object.assign(document.createElement('p'), { className: 'settings-hint',
+		textContent: t('Nextcloud merkt sich, wenn eine Quelle in kurzer Zeit ungewöhnlich viele verschiedene Familien öffnet. Anmeldungen zählen nicht, ein Anmeldeansturm löst das also nicht aus. Die Website wird nur beobachtet (nie verlangsamt oder gesperrt); ein einzelnes Nextcloud-Konto kann verlangsamt und gesperrt und hier wieder freigegeben werden.') }));
+
+	const onOff = Object.assign(document.createElement('input'), { type: 'checkbox', checked: s.activity_guard !== '0' });
+	const onLbl = document.createElement('label'); onLbl.append(onOff, document.createTextNode(' ' + t('Erkennung aktiv')));
+	sec2.append(onLbl);
+
+	const numRow = (key, label) => {
+		const wrap = document.createElement('p'); wrap.style.margin = '4px 0';
+		const inp = Object.assign(document.createElement('input'), { type: 'number', min: '0', value: s[key] || '', style: 'width:6em;margin-left:8px' });
+		inp.dataset.key = key;
+		wrap.append(Object.assign(document.createElement('span'), { textContent: label }), inp);
+		sec2.append(wrap); return inp;
+	};
+	const inputs = [
+		numRow('activity_window_min', t('Zeitfenster (Minuten)')),
+		numRow('activity_web_watch', t('Website: nur beobachten ab (Familien)')),
+		numRow('activity_user_watch', t('Konto: beobachten ab (Familien)')),
+		numRow('activity_user_slow', t('Konto: verlangsamen ab (Familien)')),
+		numRow('activity_user_lock', t('Konto: sperren ab (Familien)')),
+		numRow('activity_delay_ms', t('Verzögerung (Millisekunden)')),
+	];
+	const actMsg = document.createElement('span'); actMsg.style.marginLeft = '8px';
+	const actSave = Object.assign(document.createElement('button'), { className: 'lr-btn secondary lr-btn-sm', textContent: t('Save') });
+	actSave.addEventListener('click', async (e) => {
+		e.preventDefault();
+		const body = { activity_guard: onOff.checked ? '1' : '0' };
+		for (const i of inputs) { body[i.dataset.key] = i.value; }
+		const r = await req('/settings', { method: 'PUT', headers: { requesttoken: OC.requestToken, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+		actMsg.textContent = r.error ? ('Error: ' + r.error) : t('Saved');
+	});
+	const saveRow = document.createElement('p'); saveRow.append(actSave, actMsg); sec2.append(saveRow);
+
+	const flagsBox = document.createElement('div'); sec2.append(flagsBox);
+	const stageName = (st) => st >= 3 ? t('gesperrt') : (st === 2 ? t('verlangsamt') : t('beobachtet'));
+	const channelName = (ch) => ch === 'web' ? t('Website') : t('Konto');
+	const loadFlags = async () => {
+		flagsBox.textContent = '';
+		const d = await req('/activity');
+		const flags = (d && d.flags) || [];
+		if (flags.length === 0) {
+			flagsBox.append(Object.assign(document.createElement('p'), { className: 'settings-hint', textContent: t('Zurzeit nichts Auffälliges.') }));
+			return;
+		}
+		for (const f of flags) {
+			const row = document.createElement('p'); row.style.margin = '4px 0';
+			row.append(document.createTextNode(`${channelName(f.channel)} ${f.channel === 'user' ? f.actor : ''} – ${stageName(f.stage)} (${f.current} ${t('Familien im Zeitfenster')})`));
+			if (f.locked) {
+				const btn = Object.assign(document.createElement('button'), { className: 'lr-btn secondary lr-btn-sm', textContent: t('Freigeben'), style: 'margin-left:8px' });
+				btn.addEventListener('click', async (e) => {
+					e.preventDefault();
+					await req('/activity/clear', { method: 'POST', headers: { requesttoken: OC.requestToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ channel: f.channel, actor: f.actor }) });
+					loadFlags();
+				});
+				row.append(btn);
+			}
+			flagsBox.append(row);
+		}
+	};
+	form.append(sec2);
+	loadFlags();
 })();
 
 })();

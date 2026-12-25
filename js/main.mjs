@@ -816,7 +816,8 @@ function priceForm(ctx) {
 const regsView = { event: null };
 
 async function regsTab(c, ctx) {
-	const { e, api, canWrite, canVerifyPresale, go } = ctx;
+	const { e, ME, api, canWrite, canVerifyPresale, go } = ctx;
+	ctx.mayLeave = () => true;
 	if (regsView.event !== e.id) Object.assign(regsView, { event: e.id, filter: '', q: '', open: new Set() });
 	const rows = await api('/registrations?event_id=' + e.id);
 	const reload = () => regsTab(c, ctx).catch(er => toast(er.message));
@@ -844,7 +845,18 @@ async function regsTab(c, ctx) {
 	};
 	const taken = takenPlaces(e, rows);
 	const waiting = rows.filter(r => r.status === 'waitlisted').sort((a, b) => a.id - b.id);
-	const top = [registrationStatus(e, taken, waiting.length, { settings: canWrite ? () => go('settings', 'registration') : null })];
+	const registerChild = () => window.LeiterrundeManual.register(c, {
+		e, api, rows, ticketName,
+		cancel: reload,
+		done: (r) => {
+			toast(r.repeated ? _t('Already registered') : _t('Registered: {names}', { names: r.children.map(k => k.name).join(', ') }), false);
+			for (const k of r.children || []) regsView.open.add(k.id);
+			Object.assign(regsView, { filter: '', q: '' });
+			reload();
+		},
+	}).then(view => { ctx.mayLeave = () => !view.dirty() || confirm(_t('Discard the entries?')); }).catch(er => { toast(er.message); reload(); });
+	const top = [registrationStatus(e, taken, waiting.length, { settings: canWrite ? () => go('settings', 'registration') : null }),
+		canWrite && ME.caps['families.read'] ? h('div', { class: 'lr-reg-add' }, h('button', { class: 'lr-btn secondary', type: 'button', onclick: registerChild }, _t('Register a child'))) : null];
 	const offered = [{ id: 'regular' }, ...eventTickets(e)];
 	const actionsOf = (r) => {
 		const menu = canWrite ? [
@@ -1599,7 +1611,10 @@ async function viewFamilien(v, ME, ctx) {
 		empty: _t('No families.'),
 	});
 	lv.setRows(families);
-	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Families'), title: _t('Families') }), familyTabs(ME, 'families'), lv.el);
+	const body = h('div', {}, lv.el);
+	const create = () => window.LeiterrundeManual.newFamily(body, { api, cancel: () => put(body, lv.el), done: (r) => { toast(_t('Saved'), false); location.hash = '#/familie/' + r.guardian_id; } });
+	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Families'), title: _t('Families'),
+		actions: ME.caps['families.write'] ? [h('button', { class: 'lr-btn secondary', type: 'button', onclick: create }, _t('New family'))] : [] }), familyTabs(ME, 'families'), body);
 }
 
 /** Menu of a child. The forms open in `box` below its name. */
@@ -1785,7 +1800,17 @@ async function viewFamilie(v, ME, ctx) {
 					});
 				}))
 				: h('p', { class: 'lr-muted' }, _t('No registrations.'))); }))
-			: emptyState(_t('No children.')));
+			: emptyState(_t('No children.')),
+		canWrite ? addChildBox(g, api, reload) : null);
+}
+
+function addChildBox(g, api, reload) {
+	const box = h('div', {});
+	const closed = () => put(box, h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => window.LeiterrundeManual.newChild(box, {
+		api, family: g, cancel: closed, done: () => { toast(_t('Saved'), false); reload(); },
+	}) }, _t('Add child')));
+	closed();
+	return box;
 }
 
 /* ---- Termine (internal recurring appointments) ---- */

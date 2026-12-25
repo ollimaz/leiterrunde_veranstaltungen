@@ -71,6 +71,13 @@ class SettingsController extends ApiController {
 						throw new ApiException('Invalid value for setting: ' . $k, 422);
 					}
 					$this->config->set($k, (string)(int)$v);
+				} elseif (in_array($k, ['activity_window_min', 'activity_web_watch', 'activity_user_watch', 'activity_user_slow', 'activity_user_lock', 'activity_delay_ms'], true)) {
+					if (!is_numeric($v) || (int)$v < 0 || (int)$v > 100000) {
+						throw new ApiException('Invalid value for setting: ' . $k, 422);
+					}
+					$this->config->set($k, (string)(int)$v);
+				} elseif ($k === 'activity_guard') {
+					$this->config->set($k, ((string)$v === '0' || $v === '' || $v === false) ? '0' : '1');
 				} else {
 					throw new ApiException('Unbekannte Einstellung: ' . $k, 400);
 				}

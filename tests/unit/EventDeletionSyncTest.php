@@ -54,7 +54,8 @@ class EventDeletionSyncTest extends TestCase {
 		$clients->method('newClient')->willReturn($client);
 		$events = $this->createStub(EventMapper::class);
 		$events->method('findSyncPending')->willReturn([]);
-		return new EventSyncService($events, $clients, $settings, $config, $this->createStub(LoggerInterface::class), $this->createStub(MembershipService::class), $this->createStub(MemberListService::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\MailContext::class));
+		return new EventSyncService($events, $clients, $settings, $config, $this->createStub(LoggerInterface::class), $this->createStub(MembershipService::class), $this->createStub(MemberListService::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\MailContext::class),
+			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class));
 	}
 
 	private function event(int $id, string $status = 'published', ?string $remoteId = 'evt-1'): Event {

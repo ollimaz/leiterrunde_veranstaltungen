@@ -451,11 +451,35 @@ Meldet Nextcloud `"registration_changes"` in `features`, holt die Website alle
   `more: true` gibt es sofort weitere. Der erste Aufruf beginnt bei `0`/`0`.
 - Die letzten Sekunden kommen doppelt; die Website darf eine schon bekannte
   Änderung nicht noch einmal melden.
-- Keine personenbezogenen Daten. Gelöschte Anmeldungen erscheinen nicht.
+- Keine personenbezogenen Daten, außer bei den von Hand eingetragenen
+  Anmeldungen (siehe unten). Gelöschte Anmeldungen erscheinen nicht.
 - Damit es schnell geht, schickt Nextcloud nach einer Änderung einen signierten
   Hinweis an die Event-Adresse: `{"registrations_changed": true}`. Er enthält
   nichts Vertrauliches, und die Website fragt daraufhin selbst nach. Ältere
   Plugins antworten mit `422`, das ist folgenlos.
+
+### Vom Team eingetragene Anmeldungen
+
+Trägt das Team ein Kind in Nextcloud ein, kennt die Website die Anmeldung noch
+nicht, soll der Familie aber die üblichen E-Mails schicken. Kann das Plugin das,
+sendet es in `changes` zusätzlich `"manual": true` und nennt
+`manual_registrations` in den `features` seiner Antwort auf den Event-Push.
+Diese Anmeldungen haben eine `id` mit `nc-` am Anfang und bringen mit, was für
+die E-Mails nötig ist:
+
+```json
+{"id": "nc-te7qzt293tzd", "event_id": "evt3", "status": "active", "…": "…",
+ "manual": {"name": "Mia Muster", "email": "familie@example.org", "booking_id": "…"}}
+```
+
+- Ohne `"manual": true` fehlt der Block `manual`; ältere Plugins überspringen
+  die unbekannte `id`.
+- Die Website legt die Anmeldung einmal an und behandelt sie danach wie jede
+  andere. Kinder mit derselben `booking_id` stehen in einer E-Mail.
+- Ohne E-Mail-Adresse, oder wenn das Team keine E-Mails möchte, erfährt die
+  Website nichts von der Anmeldung.
+- Einträge vor der Veröffentlichung meldet Nextcloud mit der ersten
+  Veröffentlichung.
 
 ## Aktion `event_flyer`
 

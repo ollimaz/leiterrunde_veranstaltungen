@@ -40,6 +40,32 @@ class ChildService {
 	) {
 	}
 
+	public function add(int $guardianId, array $data, ?int $now = null): Child {
+		$guardian = $this->guardians->find($guardianId);
+		$new = new Child();
+		$this->families->applyChildData($new, $data);
+		$this->refuseDuplicate($new, $guardianId);
+		return $this->families->addChild($guardian, $data, null, $now ?? time());
+	}
+
+	/** @param list<array> $children at least one */
+	public function createFamily(array $guardian, array $children, bool $consent, ?int $now = null): Guardian {
+		$now ??= time();
+		$children = array_values(array_filter($children, 'is_array'));
+		if ($children === []) {
+			throw new ApiException('Please enter at least one child', 422);
+		}
+		FamilyService::checkContact($guardian);
+		foreach ($children as $c) {
+			$this->families->applyChildData(new Child(), $c); // nothing is stored if one of them is incomplete
+		}
+		$family = $this->families->newFamily($guardian, trim((string)$children[0]['last_name']), $consent, $now);
+		foreach ($children as $c) {
+			$this->families->addChild($family, $c, null, $now);
+		}
+		return $family;
+	}
+
 	public function update(int $id, string $firstName, string $lastName, string $birthdate, ?int $now = null): Child {
 		$child = $this->children->find($id);
 		$before = $child->jsonSerialize();

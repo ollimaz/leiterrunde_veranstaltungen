@@ -11,6 +11,7 @@ namespace OCA\LeiterrundeVeranstaltungen\Service\Sync;
 
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
+use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Service\SettingsService;
 use OCA\LeiterrundeVeranstaltungen\Service\MailContext;
@@ -39,6 +40,7 @@ class EventSyncService {
 		private MembershipService $memberships,
 		private MemberListService $memberList,
 		private MailContext $mailContext,
+		private RegistrationMapper $registrations,
 	) {
 	}
 
@@ -106,6 +108,10 @@ class EventSyncService {
 			$data = json_decode($res['body'], true);
 			if ($res['code'] >= 200 && $res['code'] < 300 && is_array($data)) {
 				if (isset($data['remote_id'])) {
+					if ($event->getRemoteId() === null) {
+						// Entered by the team before the website knew the event: now it can write to these families.
+						$this->registrations->touchLinked($event->getId(), time());
+					}
 					$event->setRemoteId((string)$data['remote_id']);
 				}
 				$features = is_array($data['features'] ?? null) ? array_values(array_filter($data['features'], 'is_string')) : [];
@@ -129,6 +135,14 @@ class EventSyncService {
 	public function websiteHas(string $feature): ?bool {
 		$features = json_decode($this->moduleConfig->get('website_features', 'null'), true);
 		return is_array($features) ? in_array($feature, $features, true) : null;
+	}
+
+	/** The website uses something that its last answer to a push did not mention yet, for example after an update. */
+	public function noteFeature(string $feature): void {
+		if ($this->websiteHas($feature) !== true) {
+			$features = json_decode($this->moduleConfig->get('website_features', '[]'), true);
+			$this->moduleConfig->set('website_features', (string)json_encode([...(is_array($features) ? $features : []), $feature]));
+		}
 	}
 
 	/**

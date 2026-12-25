@@ -128,6 +128,16 @@ class RegistrationMapper extends QBMapper {
 		return $out;
 	}
 
+	/** Report all registrations of an event that the website may know as changed. */
+	public function touchLinked(int $eventId, int $now): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('updated_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
+			->where($qb->expr()->eq('event_id', $qb->createNamedParameter($eventId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNotNull('remote_reg_id'));
+		$qb->executeStatement();
+	}
+
 	public function findByRemote(int $eventId, string $remoteRegId): ?Registration {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')->from($this->getTableName())

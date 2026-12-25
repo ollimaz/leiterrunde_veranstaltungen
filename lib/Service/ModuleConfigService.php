@@ -49,6 +49,13 @@ class ModuleConfigService {
 			'family_grace_days' => $this->get('family_grace_days', '90'),
 			'membership_groups' => $this->get('membership_groups'),
 			'membership_recheck_months' => $this->get('membership_recheck_months', '12'),
+			'activity_guard' => $this->get('activity_guard', '1'),
+			'activity_window_min' => $this->get('activity_window_min', '10'),
+			'activity_web_watch' => $this->get('activity_web_watch', '40'),
+			'activity_user_watch' => $this->get('activity_user_watch', '50'),
+			'activity_user_slow' => $this->get('activity_user_slow', '100'),
+			'activity_user_lock' => $this->get('activity_user_lock', '200'),
+			'activity_delay_ms' => $this->get('activity_delay_ms', '800'),
 		];
 	}
 }

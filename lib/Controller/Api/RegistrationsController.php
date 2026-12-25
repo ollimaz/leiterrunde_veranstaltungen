@@ -11,9 +11,11 @@ namespace OCA\LeiterrundeVeranstaltungen\Controller\Api;
 
 use OCA\Leiterrunde\Controller\Api\ApiController;
 use OCA\Leiterrunde\AppInfo\Application;
+use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\KioskService;
+use OCA\LeiterrundeVeranstaltungen\Service\ManualRegistrationService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationDetailsService;
 use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
@@ -42,6 +44,7 @@ class RegistrationsController extends ApiController {
 		private RegistrationDetailsService $details,
 		private EventSyncService $sync,
 		private KioskService $kiosk,
+		private ManualRegistrationService $manual,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -55,6 +58,38 @@ class RegistrationsController extends ApiController {
 				? $this->details->rows($this->mapper->findAll(), $this->eventMapper->findAll())
 				: $this->details->rows($this->mapper->findForEvent($event_id), [$this->eventMapper->find($event_id)]);
 		});
+	}
+
+	/** What the form needs to know about memberships. */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function manualOptions(int $id): JSONResponse {
+		return $this->wrap(function () use ($id) {
+			$this->manualEvent($id);
+			return $this->manual->options();
+		});
+	}
+
+	/**
+	 * What manualCreate() would do, without storing anything. Registering
+	 * includes entering a new family or child, so it does not need families.write;
+	 * data that is already stored stays as it is.
+	 */
+	#[NoAdminRequired]
+	public function manualPreview(int $id): JSONResponse {
+		return $this->wrap(fn () => $this->manual->preview($this->manualEvent($id), $this->request->getParams(), $this->perm->has('presale.verify')));
+	}
+
+	#[NoAdminRequired]
+	public function manualCreate(int $id): JSONResponse {
+		return $this->wrap(fn () => $this->manual->register($this->manualEvent($id), $this->request->getParams(), $this->perm->has('presale.verify')));
+	}
+
+	private function manualEvent(int $id): Event {
+		foreach (['registrations.read', 'events.write', 'families.read'] as $cap) {
+			$this->perm->require($cap);
+		}
+		return $this->eventMapper->find($id);
 	}
 
 	#[NoAdminRequired]

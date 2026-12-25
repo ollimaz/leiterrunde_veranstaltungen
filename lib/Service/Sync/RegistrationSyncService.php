@@ -16,8 +16,10 @@ use OCA\LeiterrundeVeranstaltungen\Db\Registration;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
+use OCA\LeiterrundeVeranstaltungen\Service\ActivityGuardService;
 use OCA\LeiterrundeVeranstaltungen\Service\FamilyProfileService;
 use OCA\LeiterrundeVeranstaltungen\Service\FamilyService;
+use OCA\LeiterrundeVeranstaltungen\Service\ManualRegistrationService;
 use OCA\LeiterrundeVeranstaltungen\Service\MemberListService;
 use OCA\LeiterrundeVeranstaltungen\Service\MembershipService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
@@ -42,6 +44,8 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		private FlyerSyncService $flyers,
 		private MemberListService $memberList,
 		private FamilyProfileService $profiles,
+		private EventSyncService $events,
+		private ActivityGuardService $activity,
 	) {
 	}
 
@@ -110,10 +114,14 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 			throw new ApiException('Invalid sync payload', 400);
 		}
 		$str = static fn (string $k): string => is_string($p[$k] ?? null) ? $p[$k] : '';
+		if ($action === 'profile_show') {
+			$res = $this->profiles->show($str('session_token'));
+			$this->activity->enterWebRead((int)($res['families'][0]['id'] ?? 0), 'profile_show');
+			return $res;
+		}
 		return match ($action) {
 			'profile_code' => $this->profiles->requestCode($str('email')),
 			'profile_open' => $this->profiles->open($str('email'), $str('challenge_token'), $str('code')),
-			'profile_show' => $this->profiles->show($str('session_token')),
 			'profile_update' => $this->profiles->update($str('session_token'), is_array($p['change'] ?? null) ? $p['change'] : []),
 		};
 	}
@@ -156,6 +164,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		if ($ids === null) {
 			throw new ApiException('invalid or expired verification code', 403);
 		}
+		$this->activity->enterWebRead((int)$ids['guardian_id'], 'family_verify');
 		$now = time();
 		$result = [
 			'verified' => true,
@@ -414,8 +423,10 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 	}
 
 	/**
-	 * Everything that changed since the last call, without personal data. The
-	 * website passes back `since` and `after_id` of the previous answer.
+	 * Everything that changed since the last call. The website passes back
+	 * `since` and `after_id` of the previous answer. Without personal data,
+	 * except for registrations the team entered here: if the website asks for
+	 * them with `manual`, it gets the name and address it needs for its emails.
 	 */
 	private function handleRegistrationChanges(array $payload): array {
 		$c = $payload['changes'] ?? null;
@@ -423,6 +434,10 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 			throw new ApiException('Invalid sync payload', 400);
 		}
 		$now = time();
+		$manual = ($c['manual'] ?? null) === true;
+		if ($manual) {
+			$this->events->noteFeature(ManualRegistrationService::FEATURE);
+		}
 		$rows = $this->regMapper->findChangedSince($c['since'], $c['after_id'], self::CHANGES_LIMIT);
 		$events = [];
 		$out = [];
@@ -438,6 +453,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 				...$this->ticketInfo($event, $r),
 				'payment_state' => $r->getPaymentState(),
 				'payment_ref' => $r->getPaymentRef(),
+				...($manual ? self::manualInfo($r) : []),
 			];
 		}
 		$more = count($rows) === self::CHANGES_LIMIT;
@@ -449,6 +465,13 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 			'since' => $last?->getUpdatedAt() ?? max($c['since'], $now - 10),
 			'after_id' => $last?->getId() ?? 0,
 		];
+	}
+
+	private static function manualInfo(Registration $r): array {
+		if (!str_starts_with((string)$r->getRemoteRegId(), ManualRegistrationService::ID_PREFIX) || (string)$r->getEmail() === '') {
+			return [];
+		}
+		return ['manual' => ['name' => $r->getName(), 'email' => $r->getEmail(), 'booking_id' => (string)$r->getBookingId()]];
 	}
 
 	private function handleEventFlyer(array $payload): array {

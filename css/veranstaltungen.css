@@ -834,3 +834,118 @@
 	text-decoration: underline;
 	cursor: pointer;
 }
+
+/* Forms the team fills in for a family */
+.lr .lr-reg-add {
+	margin: 12px 0;
+}
+
+.lr .lr-manual {
+	max-width: 860px;
+}
+
+.lr .lr-manual .lr-form-actions {
+	margin-top: 16px;
+}
+
+.lr .lr-manual [hidden],
+.lr .lr-manual[hidden] {
+	display: none;
+}
+
+.lr .lr-manual h4 {
+	margin: 0 0 8px;
+	font-weight: 600;
+}
+
+.lr .lr-manual-pick,
+.lr .lr-manual-family {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	margin: 8px 0 16px;
+}
+
+.lr .lr-manual-pick .lr-combo {
+	flex: 1 1 280px;
+	max-width: 480px;
+}
+
+.lr .lr-manual-family {
+	justify-content: space-between;
+}
+
+.lr .lr-manual-child {
+	margin: 0 0 12px;
+	padding: 12px 16px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-container, 12px);
+}
+
+.lr .lr-manual-child > legend {
+	padding: 0 6px;
+	font-weight: 600;
+}
+
+.lr .lr-manual-child > .lr-formgrid {
+	margin: 12px 0 0;
+}
+
+.lr .lr-manual-child.is-taken {
+	opacity: .7;
+}
+
+.lr .lr-manual-contact {
+	margin-bottom: 0;
+}
+
+.lr .lr-manual-member > summary {
+	width: fit-content;
+	padding: 6px 0;
+	color: var(--color-primary-element);
+	cursor: pointer;
+}
+
+.lr .lr-manual-result {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 16px;
+	padding: 12px 16px;
+}
+
+.lr .lr-manual-sum {
+	margin: 8px 16px;
+	font-weight: 600;
+	text-align: end;
+}
+
+.lr .lr-manual-choice,
+.lr .lr-manual-mail {
+	margin: 12px 0;
+}
+
+.lr .lr-manual-note {
+	margin: 16px 0;
+	padding: 12px 16px;
+	border-inline-start: 4px solid var(--color-warning);
+	border-radius: var(--border-radius, 4px);
+	background: var(--color-background-hover);
+}
+
+.lr .lr-manual-note ul {
+	margin: 8px 0;
+	padding: 0;
+	list-style: none;
+}
+
+.lr .lr-manual-note li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 4px 0;
+}

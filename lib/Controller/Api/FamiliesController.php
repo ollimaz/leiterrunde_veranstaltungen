@@ -21,7 +21,9 @@ use OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
+use OCA\LeiterrundeVeranstaltungen\Service\ActivityGuardService;
 use OCA\LeiterrundeVeranstaltungen\Service\AgeRange;
+use OCA\LeiterrundeVeranstaltungen\Service\ChildService;
 use OCA\LeiterrundeVeranstaltungen\Service\FamilyMergeService;
 use OCA\LeiterrundeVeranstaltungen\Service\FamilyService;
 use OCA\LeiterrundeVeranstaltungen\Service\KioskService;
@@ -45,6 +47,8 @@ class FamiliesController extends ApiController {
 		private AuditService $audit,
 		private FamilyMergeService $merge,
 		private KioskService $kiosk,
+		private ChildService $childService,
+		private ActivityGuardService $activity,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -77,6 +81,7 @@ class FamiliesController extends ApiController {
 	public function show(int $id): JSONResponse {
 		return $this->wrap(function () use ($id) {
 			$this->perm->require('families.read');
+			$this->activity->enterUserRead($id, 'family_view');
 			$children = $this->childMapper->findForGuardian($id);
 			$g = self::familyRow($this->guardianMapper->find($id), $children);
 			$g['children'] = [];
@@ -117,6 +122,23 @@ class FamiliesController extends ApiController {
 			$row['family_name'] = ($children === [] ? null : FamilyService::defaultFamilyName($children[0]->getLastName())) ?? $g->getName();
 		}
 		return $row;
+	}
+
+	/** A new family with its children, without a registration. */
+	#[NoAdminRequired]
+	public function create(array $guardian = [], array $children = [], bool $consent = false): JSONResponse {
+		return $this->wrap(function () use ($guardian, $children, $consent) {
+			$this->perm->require('families.write');
+			return ['guardian_id' => $this->childService->createFamily($guardian, $children, $consent)->getId()];
+		});
+	}
+
+	#[NoAdminRequired]
+	public function addChild(int $id, string $first_name = '', string $last_name = '', string $birthdate = ''): JSONResponse {
+		return $this->wrap(function () use ($id, $first_name, $last_name, $birthdate) {
+			$this->perm->require('families.write');
+			return self::childRow($this->childService->add($id, ['first_name' => $first_name, 'last_name' => $last_name, 'birthdate' => $birthdate]));
+		});
 	}
 
 	/** The family from_id becomes part of this one. */

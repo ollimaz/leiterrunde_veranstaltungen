@@ -764,7 +764,7 @@ class FamilyService {
 		return ['guardians' => array_values(array_unique($guardians)), 'children' => array_values(array_unique($children))];
 	}
 
-	private static function isValidDate(string $date): bool {
+	public static function isValidDate(string $date): bool {
 		if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
 			return false;
 		}
@@ -830,6 +830,40 @@ class FamilyService {
 		$g = $this->createGuardian($guardian, ['last_name' => $lastName], ['consent' => $consent], $now);
 		$this->audit->diff('guardian', $g->getId(), null, ['_action' => 'created']);
 		return $g;
+	}
+
+	/** Angaben zu einer neuen Familie. Das Team weiß vielleicht nicht alles; was da ist, muss stimmen. */
+	public static function checkContact(array $guardian): void {
+		if (self::boundedString($guardian['name'] ?? '', 'guardian.name', 255) === '') {
+			throw new ApiException('Please enter the name of the parent or guardian', 422);
+		}
+		$email = self::boundedString($guardian['email'] ?? '', 'guardian.email', 320);
+		if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE) === false) {
+			throw new ApiException('Please enter a valid email address', 422);
+		}
+	}
+
+	/** Weiteres Kind einer Familie; ist es dort schon gespeichert, bleibt es bei diesem Eintrag. */
+	public function addChild(Guardian $guardian, array $child, ?string $eventEnd, int $now): Child {
+		$known = $this->findChildOf($guardian, $child);
+		if ($known !== null) {
+			return $known;
+		}
+		$c = $this->createChild($child, $guardian, $eventEnd, $now);
+		$this->audit->diff('child', $c->getId(), null, ['_action' => 'created']);
+		return $c;
+	}
+
+	/** Anmeldung durch das Team: Ohne Einwilligung bleiben die Daten so lange, wie diese Veranstaltung sie braucht. */
+	public function keepForEvent(Guardian $guardian, Child $child, ?string $eventEnd, int $now): void {
+		$this->touchUsage($guardian, $child, $now);
+		if (!$guardian->getConsent()) {
+			$child->setPurgeAfter(self::laterPurge($child->getPurgeAfter(), $this->computeChildPurge(false, $eventEnd, $now)));
+		}
+		$guardian->setUpdatedAt($now);
+		$child->setUpdatedAt($now);
+		$this->guardianMapper->update($guardian);
+		$this->childMapper->update($child);
 	}
 
 	private function createGuardian(array $d, array $childData, array $reg, int $now): Guardian {

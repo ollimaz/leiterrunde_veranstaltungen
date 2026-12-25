@@ -41,6 +41,7 @@ class PageController extends Controller {
 		Util::addStyle(Application::APP_ID, 'veranstaltungen');
 		Util::addScript(Application::CORE_APP_ID, 'lr-common');
 		Util::addScript(Application::APP_ID, 'kiosk', Application::CORE_APP_ID);
+		Util::addScript(Application::APP_ID, 'manual', Application::CORE_APP_ID);
 		// Finances brings the "Receipts" tab for the event page since 0.0.9.
 		if ($this->appManager->isEnabledForUser('leiterrunde_finanzen')
 			&& version_compare($this->appManager->getAppVersion('leiterrunde_finanzen'), '0.0.9', '>=')) {
