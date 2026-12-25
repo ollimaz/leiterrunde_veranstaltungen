@@ -109,7 +109,6 @@
         "Registration fields (JSON)": "Anmeldefelder (JSON)",
         "Read events": "Veranstaltungen lesen",
         "Write events": "Veranstaltungen schreiben",
-        "Read registrations": "Anmeldungen lesen",
         "Website URL (https)": "Website-URL (https)",
         "Default registration fields (JSON)": "Standard-Anmeldefelder (JSON)",
         "Invalid payment status": "Invalid payment status",
@@ -1074,7 +1073,13 @@
         "Merge": "Zusammenführen",
         "Children merged": "Kinder zusammengeführt",
         "Merge with another child": "Mit anderem Kind zusammenführen",
-        "This family already has a child with this name and birthdate. Is it the same child? Then merge the two.": "In dieser Familie gibt es schon ein Kind mit diesem Namen und Geburtsdatum. Ist es dasselbe Kind? Dann führe die beiden zusammen."
+        "This family already has a child with this name and birthdate. Is it the same child? Then merge the two.": "In dieser Familie gibt es schon ein Kind mit diesem Namen und Geburtsdatum. Ist es dasselbe Kind? Dann führe die beiden zusammen.",
+        "See who is registered, and everything about it in the own team": "Sehen, wer angemeldet ist, im eigenen Team mit allen Angaben",
+        "See all data of registrations without being in the team": "Alle Angaben zu Anmeldungen sehen, auch ohne im Team zu sein",
+        "Only the team of this event can see and change its registrations": "Nur das Team dieser Veranstaltung kann die Anmeldungen einsehen und ändern",
+        "You see who is registered. Contact details, answers and payments are only visible to the team of this event.": "Du siehst, wer angemeldet ist. Kontaktdaten, Antworten und Zahlungen sieht nur das Team dieser Veranstaltung.",
+        "No account linked": "Kein Konto verknüpft",
+        "Without a linked Nextcloud account, this person only sees the names of the registrations. Link the account under “People” in Leiterrunde.": "Ohne verknüpftes Nextcloud-Konto sieht diese Person nur die Namen der Angemeldeten. Verknüpft das Konto in Leiterrunde unter „Personen“."
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }

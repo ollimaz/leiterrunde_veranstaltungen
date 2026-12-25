@@ -53,7 +53,8 @@ class VeranstaltungenModule implements IModule, \OCA\Leiterrunde\Module\IEventCa
 		return [
 			new CapabilityDefinition('events.read', $this->l10n->t('Read events'), $this->l10n->t('Events'), ['any']),
 			new CapabilityDefinition('events.write', $this->l10n->t('Write events'), $this->l10n->t('Events'), ['vorstand', 'admin']),
-			new CapabilityDefinition('registrations.read', $this->l10n->t('Read registrations'), $this->l10n->t('Events'), ['vorstand', 'kasse', 'admin']),
+			new CapabilityDefinition('registrations.read', $this->l10n->t('See who is registered, and everything about it in the own team'), $this->l10n->t('Events'), ['vorstand', 'kasse', 'admin']),
+			new CapabilityDefinition('registrations.details', $this->l10n->t('See all data of registrations without being in the team'), $this->l10n->t('Events'), ['admin']),
 			new CapabilityDefinition('messages.send', $this->l10n->t('Write emails to families'), $this->l10n->t('Events'), ['vorstand', 'admin']),
 			new CapabilityDefinition('kiosk.sell', $this->l10n->t('Sell at the kiosk'), $this->l10n->t('Events'), ['vorstand', 'kasse', 'admin']),
 			new CapabilityDefinition('kiosk.manage', $this->l10n->t('Manage pocket money and limits'), $this->l10n->t('Events'), ['vorstand', 'kasse', 'admin']),

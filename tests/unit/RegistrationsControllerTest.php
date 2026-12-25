@@ -52,6 +52,7 @@ class RegistrationsControllerTest extends TestCase {
 			$sync,
 			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\KioskService::class),
 			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\ManualRegistrationService::class),
+			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\RegistrationAccessService::class),
 		);
 		$sync->expects($this->once())->method('announceRegistrations');
 
@@ -84,7 +85,8 @@ class RegistrationsControllerTest extends TestCase {
 		$controller = new RegistrationsController($this->createStub(\OCP\IRequest::class), $log,
 			$this->createStub(\OCA\Leiterrunde\Service\PermissionService::class), $mapper, $events, $approval, $audit, $modules,
 			$this->createStub($ns . 'Service\\RegistrationDetailsService'), $this->createStub($ns . 'Service\\Sync\\EventSyncService'),
-			$this->createStub($ns . 'Service\\KioskService'), $this->createStub($ns . 'Service\\ManualRegistrationService'));
+			$this->createStub($ns . 'Service\\KioskService'), $this->createStub($ns . 'Service\\ManualRegistrationService'),
+			$this->createStub($ns . 'Service\\RegistrationAccessService'));
 		$this->assertSame(200, $controller->update(88, 'cancelled')->getStatus());
 		$this->assertSame(['cancelled', $payment, 12], [$registration->getStatus(), $registration->getPaymentState(), $registration->getObligationId()]);
 	}

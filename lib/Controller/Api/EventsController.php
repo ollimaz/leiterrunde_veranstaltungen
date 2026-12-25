@@ -33,6 +33,7 @@ use OCA\LeiterrundeVeranstaltungen\Service\EventMilestoneService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventTemplateService;
 use OCA\LeiterrundeVeranstaltungen\Service\KioskService;
 use OCA\LeiterrundeVeranstaltungen\Service\MailContext;
+use OCA\LeiterrundeVeranstaltungen\Service\RegistrationAccessService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
 use OCA\LeiterrundeVeranstaltungen\Service\TicketService;
 use OCA\Leiterrunde\Module\ITrainingCheckProvider;
@@ -68,6 +69,7 @@ class EventsController extends ApiController {
 		private KioskService $kiosk,
 		private SettingsService $settings,
 		private AuditService $audit,
+		private RegistrationAccessService $access,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -86,7 +88,7 @@ class EventsController extends ApiController {
 	public function show(int $id): JSONResponse {
 		return $this->wrap(function () use ($id) {
 			$this->perm->require('events.read');
-			return $this->mapper->find($id)->jsonSerialize();
+			return $this->mapper->find($id)->jsonSerialize() + ['registration_details' => $this->access->seesDetails($id)];
 		});
 	}
 
@@ -261,6 +263,7 @@ class EventsController extends ApiController {
 				$row = $t->jsonSerialize();
 				try {
 					$p = $this->personMapper->find($t->getPersonId());
+					$row['has_account'] = (string)$p->getNcUserId() !== '';
 					$row['person_name'] = trim($p->getFirstName() . ' ' . $p->getLastName());
 					$checkProvider = $this->modules->provider(ITrainingCheckProvider::class);
 					if ($checkProvider !== null) {

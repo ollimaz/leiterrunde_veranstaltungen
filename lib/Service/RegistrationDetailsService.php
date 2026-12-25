@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace OCA\LeiterrundeVeranstaltungen\Service;
 
-use OCA\Leiterrunde\Service\PermissionService;
 use OCA\LeiterrundeVeranstaltungen\Db\Child;
 use OCA\LeiterrundeVeranstaltungen\Db\ChildMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
@@ -18,13 +17,12 @@ use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Registration;
 
 /**
- * Adds what is known about the person to a list of registrations. Everyone
- * who may read registrations sees the age; birthdate and family data need
- * families.read, the membership needs presale.verify.
+ * Adds what is known about the person to a list of registrations. Whoever is
+ * not in the team of the event only gets the names, see RegistrationAccessService.
  */
 class RegistrationDetailsService {
 	public function __construct(
-		private PermissionService $perm,
+		private RegistrationAccessService $access,
 		private ChildMapper $children,
 		private GuardianMapper $guardians,
 		private MembershipVerificationMapper $memberships,
@@ -38,15 +36,23 @@ class RegistrationDetailsService {
 	 */
 	public function rows(array $registrations, array $events): array {
 		$events = self::byKey($events, 'getId');
+		$names = [];
+		$full = [];
+		foreach ($registrations as $r) {
+			if ($this->access->seesDetails($r->getEventId())) {
+				$full[] = $r;
+			} elseif ($r->getStatus() !== 'cancelled') {
+				$names[] = RegistrationAccessService::nameOnly($r);
+			}
+		}
+		$registrations = $full;
 		$childIds = self::ids($registrations, 'getChildId');
 		$children = self::byKey($this->children->findByIds($childIds), 'getId');
-		$guardians = $this->perm->has('families.read')
-			? self::byKey($this->guardians->findByIds(self::ids($registrations, 'getGuardianId')), 'getId') : null;
-		$memberships = $this->perm->has('presale.verify')
-			? self::byKey($this->memberships->findForChildren($childIds), 'getChildId') : null;
+		$guardians = self::byKey($this->guardians->findByIds(self::ids($registrations, 'getGuardianId')), 'getId');
+		$memberships = self::byKey($this->memberships->findForChildren($childIds), 'getChildId');
 
 		$doubles = self::doubles($registrations, $children);
-		$out = [];
+		$out = $names;
 		foreach ($registrations as $r) {
 			$event = $events[$r->getEventId()] ?? null;
 			$child = $children[$r->getChildId()] ?? null;
@@ -54,27 +60,23 @@ class RegistrationDetailsService {
 			$row['double_of'] = $doubles[$r->getId()] ?? [];
 			$row['age'] = AgeRange::ageOn($child?->getBirthdate(), $event?->getStartDate());
 			$row['age_warning'] = $event === null ? null : AgeRange::check($event, $row['age']);
-			if ($guardians !== null) {
-				$g = $guardians[$r->getGuardianId()] ?? null;
-				$row['birthdate'] = $child?->getBirthdate();
-				$row['guardian'] = $g === null ? null : [
-					'name' => $g->getName(),
-					'email' => $g->getEmail(),
-					'phone' => $g->getPhone(),
-					'mobile' => $g->getMobile(),
-					'street' => trim($g->getStreet() . ' ' . $g->getHouseNumber()),
-					'city' => trim($g->getZip() . ' ' . $g->getCity()),
-					'emergency_contacts' => $g->emergencyContacts(),
-				];
-			}
-			if ($memberships !== null) {
-				$m = $memberships[$r->getChildId()] ?? null;
-				$row['membership'] = $m === null ? null : [
-					'status' => $m->getStatus(),
-					'group_name' => $m->getGroupName(),
-					'member_number' => $m->getMemberNumber(),
-				];
-			}
+			$g = $guardians[$r->getGuardianId()] ?? null;
+			$row['birthdate'] = $child?->getBirthdate();
+			$row['guardian'] = $g === null ? null : [
+				'name' => $g->getName(),
+				'email' => $g->getEmail(),
+				'phone' => $g->getPhone(),
+				'mobile' => $g->getMobile(),
+				'street' => trim($g->getStreet() . ' ' . $g->getHouseNumber()),
+				'city' => trim($g->getZip() . ' ' . $g->getCity()),
+				'emergency_contacts' => $g->emergencyContacts(),
+			];
+			$m = $memberships[$r->getChildId()] ?? null;
+			$row['membership'] = $m === null ? null : [
+				'status' => $m->getStatus(),
+				'group_name' => $m->getGroupName(),
+				'member_number' => $m->getMemberNumber(),
+			];
 			$out[] = $row;
 		}
 		return $out;

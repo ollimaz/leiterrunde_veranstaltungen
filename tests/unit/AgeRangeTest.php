@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace OCA\LeiterrundeVeranstaltungen\Tests\Unit;
 
 use OCA\Leiterrunde\Exception\ApiException;
-use OCA\Leiterrunde\Service\PermissionService;
 use OCA\LeiterrundeVeranstaltungen\Db\Child;
 use OCA\LeiterrundeVeranstaltungen\Db\ChildMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
@@ -20,6 +19,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerification;
 use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Registration;
 use OCA\LeiterrundeVeranstaltungen\Service\AgeRange;
+use OCA\LeiterrundeVeranstaltungen\Service\RegistrationAccessService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationDetailsService;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -64,32 +64,19 @@ class AgeRangeTest extends TestCase {
 		}
 	}
 
-	public function testEveryReaderSeesTheAgeWarningButNoFamilyData(): void {
-		$row = $this->row([]);
+	public function testTheTeamSeesEverything(): void {
+		$row = $this->row(true);
 		$this->assertSame(5, $row['age']);
 		$this->assertSame(AgeRange::YOUNG, $row['age_warning']);
-		foreach (['birthdate', 'guardian', 'membership'] as $key) {
-			$this->assertArrayNotHasKey($key, $row);
-		}
-	}
-
-	public function testFamilyDataNeedsItsPermission(): void {
-		$row = $this->row(['families.read']);
 		$this->assertSame('2021-12-01', $row['birthdate']);
 		$this->assertSame('Kim Muster', $row['guardian']['name']);
 		$this->assertSame('12345 Musterstadt', $row['guardian']['city']);
 		$this->assertSame([['name' => 'Oma', 'phone' => '0123']], $row['guardian']['emergency_contacts']);
-		$this->assertArrayNotHasKey('membership', $row);
-	}
-
-	public function testMembershipNeedsItsPermission(): void {
-		$row = $this->row(['presale.verify']);
 		$this->assertSame('1024', $row['membership']['member_number']);
-		$this->assertArrayNotHasKey('guardian', $row);
 	}
 
 	public function testRegistrationWithoutFamily(): void {
-		$row = $this->row(['families.read', 'presale.verify'], false);
+		$row = $this->row(true, false);
 		$this->assertNull($row['age']);
 		$this->assertNull($row['age_warning']);
 		$this->assertNull($row['guardian']);
@@ -105,7 +92,7 @@ class AgeRangeTest extends TestCase {
 		return $e;
 	}
 
-	private function row(array $caps, bool $family = true): array {
+	private function row(bool $team, bool $family = true): array {
 		$child = new Child();
 		$child->setId(7);
 		$child->setBirthdate('2021-12-01');
@@ -124,14 +111,14 @@ class AgeRangeTest extends TestCase {
 		$r->setChildId($family ? 7 : null);
 		$r->setGuardianId($family ? 9 : null);
 
-		$perm = $this->createStub(PermissionService::class);
-		$perm->method('has')->willReturnCallback(static fn (string $cap) => in_array($cap, $caps, true));
+		$access = $this->createStub(RegistrationAccessService::class);
+		$access->method('seesDetails')->willReturn($team);
 		$children = $this->createStub(ChildMapper::class);
 		$children->method('findByIds')->willReturnCallback(static fn (array $ids) => $ids === [7] ? [$child] : []);
 		$guardians = $this->createStub(GuardianMapper::class);
 		$guardians->method('findByIds')->willReturnCallback(static fn (array $ids) => $ids === [9] ? [$guardian] : []);
 		$memberships = $this->createStub(MembershipVerificationMapper::class);
 		$memberships->method('findForChildren')->willReturnCallback(static fn (array $ids) => $ids === [7] ? [$membership] : []);
-		return (new RegistrationDetailsService($perm, $children, $guardians, $memberships))->rows([$r], [self::event(6, 12)])[0];
+		return (new RegistrationDetailsService($access, $children, $guardians, $memberships))->rows([$r], [self::event(6, 12)])[0];
 	}
 }

@@ -16,6 +16,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\KioskService;
 use OCA\LeiterrundeVeranstaltungen\Service\ManualRegistrationService;
+use OCA\LeiterrundeVeranstaltungen\Service\RegistrationAccessService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationDetailsService;
 use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
@@ -45,6 +46,7 @@ class RegistrationsController extends ApiController {
 		private EventSyncService $sync,
 		private KioskService $kiosk,
 		private ManualRegistrationService $manual,
+		private RegistrationAccessService $access,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -98,6 +100,7 @@ class RegistrationsController extends ApiController {
 			$this->perm->require('registrations.read');
 			$this->perm->require('events.write');
 			$r = $this->mapper->find($id);
+			$this->access->requireDetails($r->getEventId());
 			$before = $r->jsonSerialize();
 			if ($ticket_id !== null) {
 				$event = $this->eventMapper->find($r->getEventId());
@@ -149,6 +152,7 @@ class RegistrationsController extends ApiController {
 			$this->perm->require('registrations.read');
 			$this->perm->require('events.write');
 			$r = $this->mapper->find($id);
+			$this->access->requireDetails($r->getEventId());
 			$this->kiosk->requirePaidOut([$r]);
 			if ($r->getObligationId() !== null) {
 				$provider = $this->modules->provider(IObligationProvider::class);

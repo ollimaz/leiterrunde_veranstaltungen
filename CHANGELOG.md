@@ -10,6 +10,7 @@ What is new for the people using this app. Older versions: https://github.com/ol
 
 ### Changed
 
+- **Details only for the team:** Everyone with the permission sees who is registered. Contact details, birthdates, answers, payments and messages are now only visible to the team of that event, and only the team can change its registrations. For this, the person in the team must be linked to a Nextcloud account under “People”. Leiterrunde admins still see everything. You can give this to other roles with the new permission “See all data of registrations without being in the team”.
 - **Places at a glance:** The bar under “Registrations” now also shows registrations that are not confirmed yet, hatched and with their number. If there are more than places, a line marks the last place.
 - **Confirming when full:** If you confirm a single registration although all places are taken, the app asks first.
 

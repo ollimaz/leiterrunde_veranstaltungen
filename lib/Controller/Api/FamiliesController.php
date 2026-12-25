@@ -27,6 +27,7 @@ use OCA\LeiterrundeVeranstaltungen\Service\ChildService;
 use OCA\LeiterrundeVeranstaltungen\Service\FamilyMergeService;
 use OCA\LeiterrundeVeranstaltungen\Service\FamilyService;
 use OCA\LeiterrundeVeranstaltungen\Service\KioskService;
+use OCA\LeiterrundeVeranstaltungen\Service\RegistrationAccessService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationDetailsService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -50,6 +51,7 @@ class FamiliesController extends ApiController {
 		private KioskService $kiosk,
 		private ChildService $childService,
 		private ActivityGuardService $activity,
+		private RegistrationAccessService $access,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -103,7 +105,9 @@ class FamiliesController extends ApiController {
 				$row = self::childRow($c);
 				$row['membership'] = $memberships[$c->getId()] ?? null;
 				$row['registrations'] = array_map(
-					static fn ($r) => $r->jsonSerialize() + ['double_of' => $doubles[$r->getId()] ?? []],
+					fn ($r) => $this->access->seesDetails($r->getEventId())
+						? $r->jsonSerialize() + ['double_of' => $doubles[$r->getId()] ?? []]
+						: RegistrationAccessService::nameOnly($r),
 					$regs[$i]
 				);
 				$g['children'][] = $row;

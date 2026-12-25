@@ -25,6 +25,7 @@ use OCA\LeiterrundeVeranstaltungen\Service\EventMailService;
 use OCA\LeiterrundeVeranstaltungen\Service\MailContext;
 use OCA\LeiterrundeVeranstaltungen\Service\MailText;
 use OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService;
+use OCA\LeiterrundeVeranstaltungen\Service\RegistrationAccessService;
 use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -52,6 +53,7 @@ class MailsController extends ApiController {
 		private ModuleConfigService $config,
 		private AuditService $audit,
 		private IMailer $mailer,
+		private RegistrationAccessService $access,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -59,6 +61,12 @@ class MailsController extends ApiController {
 	private function requireAccess(): void {
 		$this->perm->require('messages.send');
 		$this->perm->require('registrations.read');
+	}
+
+	/** Messages name the families and their addresses, so they are for the team of the event. */
+	private function requireTeam(int $eventId): void {
+		$this->requireAccess();
+		$this->access->requireDetails($eventId);
 	}
 
 	/* ---- Emails of an event ---- */
@@ -75,13 +83,15 @@ class MailsController extends ApiController {
 	private function overview(Event $event): array {
 		$context = $this->context->values($event);
 		$confirmation = MailText::confirmationText($event);
-		$candidates = $this->service->candidates($event);
+		// Without the team, only the confirmation of the event is left, without any family.
+		$team = $this->access->seesDetails($event->getId());
+		$candidates = $team ? $this->service->candidates($event) : [];
 		$names = [];
 		foreach ($candidates as $c) {
 			$names[$c['registration']->getId()] = $c['registration']->getName();
 		}
 		return [
-			'mails' => array_map(fn (EventMail $m) => $this->mailRow($m, $names), $this->mails->findForEvent($event->getId())),
+			'mails' => array_map(fn (EventMail $m) => $this->mailRow($m, $names), $team ? $this->mails->findForEvent($event->getId()) : []),
 			'recipients' => array_map(static fn (array $c) => [
 				'id' => $c['registration']->getId(),
 				'name' => $c['registration']->getName(),
@@ -129,7 +139,7 @@ class MailsController extends ApiController {
 		?int $expected = null,
 	): JSONResponse {
 		return $this->wrap(function () use ($id, $subject, $body, $fields, $audience, $registration_ids, $auto_later, $send_at, $request_id, $expected) {
-			$this->requireAccess();
+			$this->requireTeam($id);
 			$event = $this->saveFields($this->events->find($id), $fields);
 			$user = $this->perm->requireLoggedIn();
 			$mail = $this->service->create($event, compact('subject', 'body', 'audience', 'registration_ids', 'auto_later', 'send_at', 'request_id', 'expected'), $user->getUID(), $user->getEMailAddress());
@@ -145,7 +155,7 @@ class MailsController extends ApiController {
 	#[NoAdminRequired]
 	public function preview(int $id, string $subject = '', string $body = '', array $fields = [], bool $confirmation = false, ?int $registration_id = null): JSONResponse {
 		return $this->wrap(function () use ($id, $subject, $body, $fields, $confirmation, $registration_id) {
-			$this->requireAccess();
+			$confirmation ? $this->requireAccess() : $this->requireTeam($id);
 			return $this->example($id, $subject, $body, $fields, $confirmation, $registration_id);
 		});
 	}
@@ -154,7 +164,7 @@ class MailsController extends ApiController {
 	#[NoAdminRequired]
 	public function test(int $id, string $subject = '', string $body = '', array $fields = [], bool $confirmation = false, ?int $registration_id = null): JSONResponse {
 		return $this->wrap(function () use ($id, $subject, $body, $fields, $confirmation, $registration_id) {
-			$this->requireAccess();
+			$confirmation ? $this->requireAccess() : $this->requireTeam($id);
 			$email = (string)$this->perm->requireLoggedIn()->getEMailAddress();
 			if ($email === '' || !$this->mailer->validateMailAddress($email)) {
 				throw new ApiException('Your Nextcloud account has no email address', 422);
@@ -205,7 +215,9 @@ class MailsController extends ApiController {
 	public function stop(int $id): JSONResponse {
 		return $this->wrap(function () use ($id) {
 			$this->requireAccess();
-			$mail = $this->service->stop($this->mails->find($id));
+			$mail = $this->mails->find($id);
+			$this->requireTeam($mail->getEventId());
+			$mail = $this->service->stop($mail);
 			$this->audit->diff('event_mail', $id, null, ['_action' => 'stopped']);
 			return $this->overview($this->events->find($mail->getEventId()));
 		});
@@ -216,6 +228,7 @@ class MailsController extends ApiController {
 		return $this->wrap(function () use ($id) {
 			$this->requireAccess();
 			$mail = $this->mails->find($id);
+			$this->requireTeam($mail->getEventId());
 			$event = $this->events->find($mail->getEventId());
 			$this->service->retry($mail, $event);
 			$this->audit->diff('event_mail', $id, null, ['_action' => 'retried']);

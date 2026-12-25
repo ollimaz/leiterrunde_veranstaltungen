@@ -79,7 +79,7 @@ const factGroups = (groups) => h('div', { class: 'lr-reg-groups' }, ...groups
 		h('dl', { class: 'lr-pcard-dl' }, ...rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, ...(Array.isArray(v) ? v : [v]))])))));
 
 /** Everything known about a registration. The server only sends what this user may see. */
-function registrationDetails(r, e, siblings = []) {
+function registrationDetails(r, e, siblings = [], family = false) {
 	const g = r.guardian;
 	const groups = [
 		[_t('Person'), [
@@ -106,7 +106,7 @@ function registrationDetails(r, e, siblings = []) {
 		]],
 	];
 	return [factGroups(groups),
-		g && r.guardian_id ? h('a', { href: '#/familie/' + r.guardian_id }, _t('Open family')) : null];
+		family && g && r.guardian_id ? h('a', { href: '#/familie/' + r.guardian_id }, _t('Open family')) : null];
 }
 
 /** The price, null for free events and for people without a place. */
@@ -118,7 +118,10 @@ const isUnpaid = (r, e) => r.status !== 'pending' && r.payment_state === 'open' 
 
 /** One line per person: click to see everything. `open` remembers the ids of the open rows. */
 const doubleBadge = (r) => ((r.double_of || []).length ? h('span', { class: 'lr-badge warn', title: _t('This child is registered more than once for this event.') }, _t('Registered twice?')) : null);
-function registrationRow(r, e, { info = [], badges = [], actions = [], siblings = [], open = new Set() }) {
+function registrationRow(r, e, { info = [], badges = [], actions = [], siblings = [], open = new Set(), family = false }) {
+	if (r.limited) return h('li', { class: 'lr-reg' }, h('div', { class: 'lr-reg-head' },
+		h('div', { class: 'lr-reg-plain' }, h('span', { class: 'lr-reg-name' }, r.name), h('span', { class: 'lr-small lr-muted' }, info.filter(Boolean).join(' · '))),
+		h('div', { class: 'lr-reg-side' }, ...badges, ...actions)));
 	const id = 'lr-reg-' + r.id;
 	const amount = amountDue(r, e);
 	const body = h('div', { class: 'lr-reg-body', id });
@@ -129,7 +132,7 @@ function registrationRow(r, e, { info = [], badges = [], actions = [], siblings 
 		const on = open.has(r.id);
 		btn.setAttribute('aria-expanded', String(on));
 		body.hidden = !on;
-		if (on && !body.childNodes.length) body.append(...registrationDetails(r, e, siblings).filter(Boolean));
+		if (on && !body.childNodes.length) body.append(...registrationDetails(r, e, siblings, family).filter(Boolean));
 	};
 	draw();
 	return h('li', { class: 'lr-reg' + (r.status === 'cancelled' ? ' is-cancelled' : '') },
@@ -281,10 +284,11 @@ async function viewDetail(v, ME, { api, coreApi }) {
 	const content = h('div', {});
 	const ctx = { e, ME, api, coreApi, canWrite, canVerifyPresale: !!ME.caps['presale.verify'], mayLeave: () => true };
 	const readsRegs = !!ME.caps['registrations.read'];
+	const inTeam = !!e.registration_details; // everyone else only sees the names
 	const defs = [
 		['overview', _t('Overview'), overviewTab],
-		readsRegs ? ['registrations', _t('Registrations'), regsTab] : null,
-		readsRegs && ME.caps['messages.send'] ? ['messages', _t('Messages'), mailsTab] : null,
+		readsRegs ? ['registrations', _t('Registrations'), inTeam ? regsTab : namesTab] : null,
+		inTeam && ME.caps['messages.send'] ? ['messages', _t('Messages'), mailsTab] : null,
 		['money', _t('Money'), moneyTab],
 		e.kiosk_enabled && ME.caps['kiosk.sell'] ? ['kiosk', _t('Kiosk'), window.LeiterrundeKiosk.tab] : null,
 		['settings', _t('Settings'), settingsTab],
@@ -359,7 +363,7 @@ async function openTasks({ e, ME, api, canWrite, canVerifyPresale, go }) {
 	const quiet = (promise) => promise.catch(() => []);
 	const over = (e.end_date || e.start_date) < localDate();
 	const [regs, milestones, flyers, receipts, pocketMoney] = await Promise.all([
-		caps['registrations.read'] ? quiet(api('/registrations?event_id=' + e.id)) : [],
+		e.registration_details ? quiet(api('/registrations?event_id=' + e.id)) : [],
 		quiet(api('/events/' + e.id + '/milestones')),
 		caps['flyer.approve'] ? quiet(api('/events/' + e.id + '/flyers')) : [],
 		seesReceipts(ME) && caps['expenses.readAll'] ? quiet(finances('/expenses?event_id=' + e.id)) : [],
@@ -404,7 +408,7 @@ async function overviewTab(c, ctx) {
 async function moneyTab(c, ctx) {
 	const { e, ME, api } = ctx;
 	const budget = h('div', {}), receipts = h('div', {}), fees = h('div', {});
-	const readsRegs = ME.caps['registrations.read'];
+	const readsRegs = e.registration_details;
 	put(c, readsRegs ? card(_t('Fees'), fees) : null, card(_t('Budget'), budget), seesReceipts(ME) ? card(_t('Receipts'), receipts) : null);
 	const sum = (rows) => formatMoney(rows.reduce((n, r) => n + amountDue(r, e), 0));
 	await Promise.all([
@@ -547,6 +551,7 @@ async function teamTab(c, { e, canWrite, api, coreApi }) {
 		team.length ? h('div', { class: 'lr-chips' }, ...team.map(t => h('span', { class: 'lr-chip' },
 			h('span', {}, name(t) + (t.role ? ' · ' + t.role : '')),
 			t.check ? badge(t.check.overall, 'overall') : null,
+			canWrite && t.has_account === false ? h('span', { class: 'lr-badge warn', title: _t('Without a linked Nextcloud account, this person only sees the names of the registrations. Link the account under “People” in Leiterrunde.') }, _t('No account linked')) : null,
 			canWrite ? h('button', { class: 'lr-chip-x', type: 'button', 'aria-label': _t('Remove'), onclick: () => remove(t) }, '×') : null)))
 			: h('p', { class: 'lr-muted' }, _t('No team members.')),
 		canWrite ? opener(_t('Add person'), h('div', { class: 'lr-form lr-formgrid' },
@@ -826,6 +831,43 @@ function priceForm(ctx) {
 		}));
 }
 
+/** Opens the form for registering a child by hand in place of the tab. */
+const registerChildButton = (c, ctx, rows, reload, done = () => {}) => {
+	const { e, ME, api, canWrite } = ctx;
+	if (!canWrite || !ME.caps['families.read']) return null;
+	const open = () => window.LeiterrundeManual.register(c, {
+		e, api, rows, ticketName,
+		cancel: reload,
+		done: (r) => {
+			toast(r.repeated ? _t('Already registered') : _t('Registered: {names}', { names: r.children.map(k => k.name).join(', ') }), false);
+			done(r);
+			reload();
+		},
+	}).then(view => { ctx.mayLeave = () => !view.dirty() || confirm(_t('Discard the entries?')); }).catch(er => { toast(er.message); reload(); });
+	return h('div', { class: 'lr-reg-add' }, h('button', { class: 'lr-btn secondary', type: 'button', onclick: open }, _t('Register a child')));
+};
+
+const REG_GROUPS = [
+	['pending', _t('Not confirmed yet')], ['active', _t('Confirmed')], ['waitlisted', _t('Waiting list')], ['cancelled', _t('Cancelled registrations')],
+];
+
+/** Who is registered, for everyone who is not in the team of the event. */
+async function namesTab(c, ctx) {
+	const { e, api } = ctx;
+	ctx.mayLeave = () => true;
+	const rows = await api('/registrations?event_id=' + e.id);
+	const reload = () => namesTab(c, ctx).catch(er => toast(er.message));
+	put(c, registrationStatus(e, rows, {}), registerChildButton(c, ctx, rows, reload),
+		h('p', { class: 'lr-small lr-muted' }, _t('You see who is registered. Contact details, answers and payments are only visible to the team of this event.')),
+		...REG_GROUPS.map(([status, title]) => {
+			const part = rows.filter(r => r.status === status).sort((a, b) => a.name.localeCompare(b.name, lrLocale()));
+			return part.length ? h('section', { class: 'lr-reg-section' },
+				h('div', { class: 'lr-reg-sectionhead' }, h('h4', {}, title, ' ', h('span', { class: 'lr-muted' }, part.length))),
+				h('ul', { class: 'lr-reglist' }, ...part.map(r => registrationRow(r, e, {})))) : null;
+		}),
+		rows.length ? null : emptyState(_t('No registrations.')));
+}
+
 /** Filter, search and open rows survive the reload after an action. */
 const regsView = { event: null };
 
@@ -862,18 +904,11 @@ async function regsTab(c, ctx) {
 		reload();
 	};
 	const waiting = rows.filter(r => r.status === 'waitlisted').sort((a, b) => a.id - b.id);
-	const registerChild = () => window.LeiterrundeManual.register(c, {
-		e, api, rows, ticketName,
-		cancel: reload,
-		done: (r) => {
-			toast(r.repeated ? _t('Already registered') : _t('Registered: {names}', { names: r.children.map(k => k.name).join(', ') }), false);
+	const top = [registrationStatus(e, rows, { settings: canWrite ? () => go('settings', 'registration') : null }),
+		registerChildButton(c, ctx, rows, reload, (r) => {
 			for (const k of r.children || []) regsView.open.add(k.id);
 			Object.assign(regsView, { filter: '', q: '' });
-			reload();
-		},
-	}).then(view => { ctx.mayLeave = () => !view.dirty() || confirm(_t('Discard the entries?')); }).catch(er => { toast(er.message); reload(); });
-	const top = [registrationStatus(e, rows, { settings: canWrite ? () => go('settings', 'registration') : null }),
-		canWrite && ME.caps['families.read'] ? h('div', { class: 'lr-reg-add' }, h('button', { class: 'lr-btn secondary', type: 'button', onclick: registerChild }, _t('Register a child'))) : null];
+		})];
 	const offered = [{ id: 'regular' }, ...eventTickets(e)];
 	const actionsOf = (r) => {
 		const menu = canWrite ? [
@@ -909,9 +944,6 @@ async function regsTab(c, ctx) {
 		{ key: 'double', label: _t('Registered twice?'), test: r => (r.double_of || []).length > 0 },
 	].map(f => ({ ...f, count: rows.filter(f.test).length })).filter(f => !f.key || f.count);
 	if (!filters.some(f => f.key === regsView.filter)) regsView.filter = '';
-	const groups = [
-		['pending', _t('Not confirmed yet')], ['active', _t('Confirmed')], ['waitlisted', _t('Waiting list')], ['cancelled', _t('Cancelled registrations')],
-	];
 	const byName = (a, b) => a.name.localeCompare(b.name, lrLocale());
 	const list = h('div', {});
 	const draw = () => {
@@ -923,7 +955,7 @@ async function regsTab(c, ctx) {
 			b.classList.toggle('active', on);
 			b.setAttribute('aria-pressed', String(on));
 		}
-		put(list, ...groups.map(([status, title]) => {
+		put(list, ...REG_GROUPS.map(([status, title]) => {
 			const part = hits.filter(r => r.status === status).sort(status === 'waitlisted' ? (a, b) => a.id - b.id : byName);
 			return part.length ? h('section', { class: 'lr-reg-section' },
 				h('div', { class: 'lr-reg-sectionhead' }, h('h4', {}, title, ' ', h('span', { class: 'lr-muted' }, part.length)),
@@ -931,7 +963,7 @@ async function regsTab(c, ctx) {
 				h('ul', { class: 'lr-reglist' }, ...part.map(r => registrationRow(r, e, {
 					info: [status === 'waitlisted' ? _t('No. {n} on the waiting list', { n: waiting.indexOf(r) + 1 }) : null,
 						r.ticket_id && r.ticket_id !== 'regular' ? ticketName(r) : null],
-					actions: actionsOf(r), siblings: siblingsOf(r, rows), open: regsView.open,
+					actions: actionsOf(r), siblings: siblingsOf(r, rows), open: regsView.open, family: !!ME.caps['families.read'],
 				})))) : null;
 		}), hits.length ? null : emptyState(_t('Nothing found.')));
 	};
@@ -1584,7 +1616,7 @@ async function viewAnmeldungen(v, ME, { api }) {
 			info: [evTitle(r.event_id)],
 			badges: r.status === 'active' ? [] : [registrationBadge(r)],
 			actions: [h('a', { class: 'lr-btn quiet', href: '#/detail/' + r.event_id }, _t('Open event'))],
-			siblings: siblingsOf(r, rows), open,
+			siblings: siblingsOf(r, rows), open, family: !!ME.caps['families.read'],
 		}),
 		empty: _t('No registrations.'),
 	});
