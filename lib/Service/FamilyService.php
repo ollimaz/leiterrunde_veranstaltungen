@@ -21,6 +21,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\PresaleAccess;
 use OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
+use OCP\IConfig;
 use OCP\Mail\IMailer;
 use Psr\Log\LoggerInterface;
 
@@ -61,6 +62,7 @@ class FamilyService {
 		private AuditService $audit,
 		private IMailer $mailer,
 		private LoggerInterface $logger,
+		private IConfig $config,
 	) {
 	}
 
@@ -198,8 +200,13 @@ class FamilyService {
 		], $g->emergencyContacts());
 	}
 
+	/** Signs tokens that only Nextcloud issues and checks. */
 	private function mac(string $context, string $body): string {
-		return hash_hmac('sha256', $context . '|' . $body, $this->settings->get('shared_secret'));
+		$secret = $this->config->getSystemValueString('secret');
+		if ($secret === '') {
+			throw new ApiException('not configured', 503);
+		}
+		return hash_hmac('sha256', $context . '|' . $body, $secret);
 	}
 
 	public function issueLookupToken(int $childId, int $guardianId, ?int $now = null): string {
@@ -407,7 +414,10 @@ class FamilyService {
 			if ($child->getGuardianId() !== $guardian->getId()) {
 				throw new ApiException('lookup token mismatch', 422);
 			}
-			$this->applyGuardianData($guardian, $reg['guardian'] ?? [], $now);
+			// The team changes the email address of a family in Nextcloud.
+			$guardianData = $reg['guardian'] ?? [];
+			unset($guardianData['email']);
+			$this->applyGuardianData($guardian, $guardianData, $now);
 			if (!empty($reg['consent'])) {
 				$guardian->setConsent(true);
 			}

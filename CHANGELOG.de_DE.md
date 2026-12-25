@@ -2,7 +2,7 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
-## 0.0.26 – 2026-12-25
+## 0.0.27 – 2026-12-25
 
 ### Neu
 
@@ -20,6 +20,8 @@ Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiter
 - **Übersichtlichere Veranstaltungsseite:** weniger Reiter, eine Liste mit offenen Aufgaben und alle Einstellungen an einem Ort.
 - **Geschwisterpreis:** Er gilt jetzt auch, wenn ein Geschwisterkind erst später angemeldet wird.
 - **Eine Bestätigung je Familie:** Bestätigt das Team Geschwister, bekommt die Familie eine gemeinsame E-Mail.
+- **Bekannte Familien:** Anmeldungen von Familien, die ihr schon kennt, werden zuverlässiger geprüft.
+- **E-Mail-Adresse einer Familie:** Eine Anmeldung ändert die gespeicherte Adresse nicht mehr. Das Team ändert sie unter „Familien“.
 
 ### Behoben
 
@@ -29,3 +31,4 @@ Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiter
 
 - Vorstand, Kasse und Admins können den Kiosk nutzen. Anderen gebt ihr das Recht unter „Rollen & Berechtigungen“.
 - Öffnet jede veröffentlichte Veranstaltung einmal und speichert sie, damit die Website die neuen Angaben bekommt.
+- Links zum Zusammenführen von Familien aus E-Mails, die vor dem Update verschickt wurden, gelten nicht mehr. Führt die Einträge dann unter „Familien“ von Hand zusammen.

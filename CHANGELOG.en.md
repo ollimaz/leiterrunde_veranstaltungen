@@ -2,7 +2,7 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
-## 0.0.26 – 2026-12-25
+## 0.0.27 – 2026-12-25
 
 ### New
 
@@ -20,6 +20,8 @@ What is new for the people using this app. Older versions: https://github.com/ol
 - **Clearer event page:** Fewer tabs, a list of what needs to be done and all settings in one place.
 - **Sibling price:** It now also applies when a brother or sister is registered later.
 - **One confirmation per family:** Siblings confirmed by the team get one email together.
+- **Known families:** Registrations of families you already know are checked more reliably.
+- **Email address of a family:** A registration no longer changes the stored address. The team changes it under "Families".
 
 ### Fixed
 
@@ -29,3 +31,4 @@ What is new for the people using this app. Older versions: https://github.com/ol
 
 - Members of the board, treasurers and administrators can use the kiosk. Give others the right under "Roles & permissions".
 - Open and save each published event once, so that the website gets the new details.
+- Links for merging families from emails sent before the update no longer work. If a family has such a link, merge the two entries by hand under "Families".

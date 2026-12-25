@@ -97,8 +97,10 @@ class FamilyProfileServiceTest extends TestCase {
 		});
 		$mailer->method('send')->willReturnCallback(fn () => $this->mailFails ? throw new \RuntimeException('smtp down') : []);
 		$logger = $this->createStub(LoggerInterface::class);
+		$sysConfig = $this->createStub(\OCP\IConfig::class);
+		$sysConfig->method('getSystemValueString')->willReturn('nc-test-secret');
 		$families = new FamilyService($gm, $cm, $rm, $this->createStub(PresaleAccessMapper::class), $this->createStub(MembershipVerificationMapper::class),
-			$this->createStub(ModuleConfigService::class), $settings, $audit, $mailer, $logger);
+			$this->createStub(ModuleConfigService::class), $settings, $audit, $mailer, $logger, $sysConfig);
 		$this->svc = new FamilyProfileService($families, $gm, $cm, $rm, $em, $approval, $config, $audit, $mailer, $logger);
 	}
 

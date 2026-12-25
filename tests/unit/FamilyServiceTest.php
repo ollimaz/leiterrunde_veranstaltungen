@@ -40,9 +40,12 @@ class FamilyServiceTest extends TestCase {
 			'audit' => $this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
 			'logger' => $this->createMock(\Psr\Log\LoggerInterface::class),
 		];
+		$sysConfig = $this->createStub(\OCP\IConfig::class);
+		$sysConfig->method('getSystemValueString')->willReturn('nc-test-secret');
 		return new FamilyService(
 			$deps['guardianMapper'], $deps['childMapper'], $deps['regMapper'], $deps['presaleAccessMapper'], $deps['membershipMapper'],
 			$deps['moduleConfig'], $deps['settings'], $deps['audit'], $deps['mailer'], $deps['logger'],
+			$sysConfig,
 		);
 	}
 
@@ -341,6 +344,24 @@ class FamilyServiceTest extends TestCase {
 		$this->assertSame($guardian, $r['guardian']);
 		$this->assertFalse($r['email_match']);
 		$this->assertGreaterThan(time(), $child->getPurgeAfter());
+	}
+
+	public function testResolveFamilyWithTokenKeepsStoredEmail(): void {
+		$token = $this->service()->issueLookupToken(5, 2);
+		$child = $this->child(5, 2);
+		$guardian = $this->guardian(2);
+		$cm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
+		$cm->method('find')->willReturn($child);
+		$gm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('find')->willReturn($guardian);
+		$svc = $this->service(['childMapper' => $cm, 'guardianMapper' => $gm]);
+		$svc->resolveFamily([
+			'lookup_token' => $token,
+			'guardian' => ['email' => 'neu@example.org', 'mobile' => '0170 9999999'],
+		], null, time());
+		// Die E-Mail bleibt die gespeicherte Kennung; andere Kontaktangaben dürfen sich ändern.
+		$this->assertSame('max@example.org', $guardian->getEmail());
+		$this->assertSame('0170 9999999', $guardian->getMobile());
 	}
 
 	public function testResolveFamilyBadToken(): void {

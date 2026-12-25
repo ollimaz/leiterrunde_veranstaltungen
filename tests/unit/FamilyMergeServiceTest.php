@@ -82,7 +82,9 @@ class FamilyMergeServiceTest extends TestCase {
 		$log = $this->createStub(\Psr\Log\LoggerInterface::class);
 		$settings = $this->createStub(\OCA\Leiterrunde\Service\SettingsService::class);
 		$settings->method('get')->willReturn('secret');
-		$f = new FamilyService($g, $c, $r, $p, $m, $config, $settings, $audit, $this->createStub(\OCP\Mail\IMailer::class), $log);
+		$sysConfig = $this->createStub(\OCP\IConfig::class);
+		$sysConfig->method('getSystemValueString')->willReturn('nc-test-secret');
+		$f = new FamilyService($g, $c, $r, $p, $m, $config, $settings, $audit, $this->createStub(\OCP\Mail\IMailer::class), $log, $sysConfig);
 		return [new FamilyMergeService($g, $c, $r, $e, $f, $audit, $this->createStub(\OCP\IDBConnection::class), $log), $f];
 	}
 
