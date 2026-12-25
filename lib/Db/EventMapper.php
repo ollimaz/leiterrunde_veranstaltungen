@@ -77,6 +77,16 @@ class EventMapper extends QBMapper {
 	}
 
 	/** Push all published events again with the next SyncRetryJob run. */
+	/** Send events with a chosen bank account to the website again. */
+	public function markBankAccountsForSync(): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('sync_pending', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL))
+			->where($qb->expr()->eq('status', $qb->createNamedParameter('published')))
+			->andWhere($qb->expr()->isNotNull('bank_account_id'));
+		$qb->executeStatement();
+	}
+
 	public function markPublishedForSync(): void {
 		$qb = $this->db->getQueryBuilder();
 		$qb->update($this->getTableName())

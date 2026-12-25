@@ -184,6 +184,12 @@ müssen gemeinsam kommen.
   Ablehnungen ohne Speicherung: `409 registration not open`,
   `422 unknown ticket`, `422 member number not confirmed`,
   `422 sibling ticket not available`.
+- Geschwisterpreis (`features`: `sibling_price`, ab App 0.0.23): Ist für die
+  Veranstaltung schon ein anderes Kind derselben Familie angemeldet und nicht
+  storniert, gilt für `regular` und `member` das Ticket `sibling`, wenn es
+  günstiger ist. Dieselbe Familie heißt: gleiche Buchung oder gleiche E-Mail,
+  gleicher Nachname und gleiche Adresse der sorgeberechtigten Person. Frei
+  gewählte weitere Tickets und bestehende Anmeldungen bleiben, wie sie sind.
 - Die Antwort (auch bei `registration_status`) enthält `ticket`, `price` und
   `awaiting_membership`. Der Preis ist verbindlich. Lehnt das Team eine
   Mitgliedschaft ab, wechselt die Anmeldung auf den Geschwister- oder
@@ -606,3 +612,18 @@ profile session`, 404 `unknown family` oder `unknown registration`, 409 `family
 changed meanwhile` (jemand hat die Familie inzwischen geändert), 422 `last
 emergency contact`, `too many emergency contacts`, `cancellation period over`
 und `invalid …` bei ungültigen Angaben.
+
+## Eigene Anmeldebestätigung und Bankkonto (ab App 0.0.23, Plugin 3.10.0)
+
+Zwei optionale Felder im Event-Push. Fehlen sie, gilt das bisherige Verhalten.
+
+- `confirmation_mail`: `{subject, body}` ersetzt die normale Bestätigung. Alles,
+  was zur Veranstaltung gehört, ist schon eingesetzt. Das Plugin ersetzt nur noch
+  `{kind}`, `{zahlung}`, `{überweisung}`, `{familie}`, `{widerruf}` und `{kontakt}`.
+  Solange eine Angabe fehlt, sendet Nextcloud das Feld nicht.
+- `bank_account`: `{holder, iban, bic, bank}`, Konto aus `leiterrunde_finanzen`.
+  Das Plugin nutzt es für diese Veranstaltung statt des Kontos in seinen
+  Einstellungen. `holder`, `bic` und `bank` können leer sein.
+
+Die Antwort nennt in `features`, was das Plugin davon kennt, zum Beispiel
+`["confirmation_mail", "bank_account"]`.

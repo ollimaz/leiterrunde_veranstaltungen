@@ -19,6 +19,14 @@ use OCA\LeiterrundeVeranstaltungen\Service\Sync\RegistrationSyncService;
 use PHPUnit\Framework\TestCase;
 
 class SyncActionsTest extends TestCase {
+	private function families(): \PHPUnit\Framework\MockObject\MockObject {
+		$families = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$families->method('sameFamily')->willReturnCallback(static fn (?int $guardianId, mixed $data, array $child) => [
+			'guardians' => array_values(array_filter([$guardianId])), 'children' => array_values(array_filter([$child['child_id'] ?? null])),
+		]);
+		return $families;
+	}
+
 	private function service(array $deps = []): RegistrationSyncService {
 		$deps += [
 			'eventMapper' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class),
@@ -30,7 +38,7 @@ class SyncActionsTest extends TestCase {
 			'memberList' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\MemberListService::class),
 			'modules' => $this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class),
 			'profiles' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyProfileService::class),
-			'families' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class),
+			'families' => $this->families(),
 		];
 		$deps += [
 			'approval' => new RegistrationApprovalService(
@@ -58,7 +66,7 @@ class SyncActionsTest extends TestCase {
 	}
 
 	public function testFamilyLookupAction(): void {
-		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam = $this->families();
 		$fam->expects($this->once())->method('lookup')
 			->with('Emma', 'Mustermann', '2014-03-02')
 			->willReturn(['found' => false]);
@@ -70,7 +78,7 @@ class SyncActionsTest extends TestCase {
 	}
 
 	public function testGuardianVerifyAction(): void {
-		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam = $this->families();
 		$fam->method('verifyMergeToken')->willReturn(
 			['child_id' => 7, 'provisional_guardian_id' => 9, 'existing_guardian_id' => 2]
 		);
@@ -83,7 +91,7 @@ class SyncActionsTest extends TestCase {
 	}
 
 	public function testGuardianVerifyBadToken(): void {
-		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam = $this->families();
 		$fam->method('verifyMergeToken')->willReturn(null);
 		$svc = $this->service(['families' => $fam]);
 		$this->expectException(ApiException::class);
@@ -101,7 +109,7 @@ class SyncActionsTest extends TestCase {
 		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
 		$rm->method('findByRemote')->willReturn(null);
 		$rm->method('insert')->willReturnCallback(function ($r) { $r->setId(88); return $r; });
-		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam = $this->families();
 		$fam->expects($this->once())->method('resolveFamily')
 			->willReturn(['child' => $child, 'guardian' => $guardian, 'email_match' => false, 'merge_token' => null]);
 		$modules = $this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class);
@@ -130,7 +138,7 @@ class SyncActionsTest extends TestCase {
 		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
 		$rm->method('findByRemote')->willReturn($existing);
 		$rm->method('update')->willReturnCallback(fn ($r) => $r);
-		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam = $this->families();
 		$fam->expects($this->never())->method('resolveFamily');
 		$modules = $this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class);
 		$modules->method('provider')->willReturn(null);
@@ -150,7 +158,7 @@ class SyncActionsTest extends TestCase {
 		$access->setChildId(7);
 		$access->setExpiresAt(time() + 3600);
 
-		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam = $this->families();
 		$fam->method('verifyLookupChallenge')->with('challenge-token', 'ABCD2345')->willReturn(['child_id' => 7, 'guardian_id' => 2]);
 		$fam->method('issueLookupToken')->with(7, 2)->willReturn('lookup-token');
 		$em = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
@@ -170,7 +178,7 @@ class SyncActionsTest extends TestCase {
 	}
 
 	public function testFamilyVerifyRejectsBadCode(): void {
-		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam = $this->families();
 		$fam->method('verifyLookupChallenge')->willReturn(null);
 		$em = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
 		$em->expects($this->never())->method('findByRemoteId');
@@ -197,7 +205,7 @@ class SyncActionsTest extends TestCase {
 		$rm->method('insert')->willReturnCallback(function ($r) { $r->setId(88); return $r; });
 		$am = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class);
 		$am->method('findActive')->willReturn(null);
-		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam = $this->families();
 		$fam->method('resolveFamily')->willReturn(['child' => $child, 'guardian' => $guardian, 'email_match' => false, 'merge_token' => null]);
 		$modules = $this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class);
 		$modules->expects($this->never())->method('provider');
@@ -228,7 +236,7 @@ class SyncActionsTest extends TestCase {
 		$rm->method('insert')->willReturnCallback(function ($r) { $r->setId(88); return $r; });
 		$am = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class);
 		$am->method('findActive')->willReturn($access);
-		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam = $this->families();
 		$fam->method('resolveFamily')->willReturn(['child' => $child, 'guardian' => $guardian, 'email_match' => false, 'merge_token' => null]);
 		$svc = $this->service(['eventMapper' => $em, 'regMapper' => $rm, 'accessMapper' => $am, 'families' => $fam]);
 
@@ -253,7 +261,7 @@ class SyncActionsTest extends TestCase {
 		$rm->method('update')->willReturnCallback(fn ($r) => $r);
 		$am = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper::class);
 		$am->method('findActive')->willReturn(null);
-		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam = $this->families();
 		$fam->expects($this->never())->method('resolveFamily');
 		$svc = $this->service(['eventMapper' => $em, 'regMapper' => $rm, 'accessMapper' => $am, 'families' => $fam]);
 
@@ -313,7 +321,7 @@ class SyncActionsTest extends TestCase {
 		$em->method('findByRemoteId')->willReturn($this->event());
 		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
 		$rm->method('findByRemote')->willReturn(null);
-		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam = $this->families();
 		$fam->expects($this->never())->method('resolveFamily');
 		$svc = $this->service(['eventMapper' => $em, 'regMapper' => $rm, 'families' => $fam]);
 
@@ -359,7 +367,7 @@ class SyncActionsTest extends TestCase {
 		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
 		$rm->method('findByRemote')->willReturn(null);
 		$rm->method('insert')->willReturnCallback(function ($r) { $r->setId(88); return $r; });
-		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam = $this->families();
 		$fam->method('resolveFamily')
 			->willReturn(['child' => $child, 'guardian' => $guardian, 'email_match' => false, 'merge_token' => null]);
 		$modules = $this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class);
@@ -389,7 +397,7 @@ class SyncActionsTest extends TestCase {
 		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
 		$rm->method('findByRemote')->willReturn(null);
 		$rm->method('insert')->willReturnCallback(function ($r) { $r->setId(88); return $r; });
-		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam = $this->families();
 		$fam->method('resolveFamily')
 			->willReturn(['child' => $child, 'guardian' => $guardian, 'email_match' => false, 'merge_token' => null]);
 		$modules = $this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class);
@@ -419,7 +427,7 @@ class SyncActionsTest extends TestCase {
 		$rm = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class);
 		$rm->method('findByRemote')->willReturn(null);
 		$rm->method('insert')->willReturnCallback(function ($r) { $r->setId(88); return $r; });
-		$fam = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyService::class);
+		$fam = $this->families();
 		$fam->method('resolveFamily')
 			->willReturn(['child' => $child, 'guardian' => $guardian, 'email_match' => false, 'merge_token' => null]);
 		$modules = $this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class);
@@ -476,7 +484,7 @@ class SyncActionsTest extends TestCase {
 		$flyers->expects($this->once())->method('approvedFlyer')->with(3, $known)->willReturn($flyer);
 		$svc = $this->service(['eventMapper' => $em, 'flyers' => $flyers]);
 
-		$this->assertSame(['flyer' => $flyer, 'features' => ['emergency_contacts', 'registration_changes', 'family_profile'],
+		$this->assertSame(['flyer' => $flyer, 'features' => ['emergency_contacts', 'registration_changes', 'family_profile', 'sibling_price'],
 			'places' => ['free' => null, 'waitlist' => false]], $svc->handleV2([
 			'action' => 'event_flyer',
 			'flyer' => ['event_id' => 'evt3', 'known_sha256' => $known],

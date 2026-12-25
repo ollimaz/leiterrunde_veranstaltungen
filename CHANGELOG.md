@@ -1,0 +1,31 @@
+# Changelog
+
+What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
+
+## 0.0.26 – 2026-12-25
+
+### New
+
+- **Kiosk with pocket money:** Pay in pocket money and let children shop at the till on a laptop, with pictures of the products. A daily limit applies to everyone, and you can change it for single children and days. The till shows in grey what a child can no longer afford.
+- **Selling without internet:** If the connection drops, keep selling. The till sends the sales as soon as it is back online. Use only one laptop while offline, keep the page open and don't log out of Nextcloud before everything is sent.
+- **Correcting mistakes:** Every kiosk booking can be undone and stays visible in the history.
+- **Messages to families:** Write to all families of an event or only to some. A packing list, for example, can also go to families who register later.
+- **Email templates:** Save texts with placeholders for name, event and price, and use them again.
+- **Your own registration confirmation:** Set your own text for each event. This needs the WordPress plugin 3.10.0.
+- **Bank account per event:** Choose which account families pay into. This needs the Finances app 0.0.10.
+- **Receipts:** Upload and check receipts on the event page.
+
+### Changed
+
+- **Clearer event page:** Fewer tabs, a list of what needs to be done and all settings in one place.
+- **Sibling price:** It now also applies when a brother or sister is registered later.
+- **One confirmation per family:** Siblings confirmed by the team get one email together.
+
+### Fixed
+
+- Installing the app on a completely new Nextcloud 29, 30, 31 or 32 works now. Until now it stopped with an error. Existing installations were not affected.
+
+### After the update
+
+- Members of the board, treasurers and administrators can use the kiosk. Give others the right under "Roles & permissions".
+- Open and save each published event once, so that the website gets the new details.

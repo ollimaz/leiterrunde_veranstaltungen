@@ -57,7 +57,7 @@ class ChildServiceTest extends TestCase {
 		$audit = $this->createStub(\OCA\Leiterrunde\Service\AuditService::class);
 		$families = new FamilyService($gm, $cm, $rm, $pm, $mm, $config, $this->createStub(\OCA\Leiterrunde\Service\SettingsService::class), $audit,
 			$this->createStub(\OCP\Mail\IMailer::class), $this->createStub(\Psr\Log\LoggerInterface::class));
-		return new ChildService($cm, $gm, $rm, $pm, $mm, $em, $families, $audit);
+		return new ChildService($cm, $gm, $rm, $pm, $mm, $em, $families, $audit, $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\KioskService::class));
 	}
 
 	protected function setUp(): void {

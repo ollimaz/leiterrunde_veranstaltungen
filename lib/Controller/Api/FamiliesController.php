@@ -24,6 +24,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\AgeRange;
 use OCA\LeiterrundeVeranstaltungen\Service\FamilyMergeService;
 use OCA\LeiterrundeVeranstaltungen\Service\FamilyService;
+use OCA\LeiterrundeVeranstaltungen\Service\KioskService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -43,6 +44,7 @@ class FamiliesController extends ApiController {
 		private MembershipVerificationMapper $memberships,
 		private AuditService $audit,
 		private FamilyMergeService $merge,
+		private KioskService $kiosk,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -169,6 +171,10 @@ class FamiliesController extends ApiController {
 		return $this->wrap(function () use ($id) {
 			$this->perm->require('families.write');
 			$g = $this->guardianMapper->find($id);
+			$this->kiosk->requirePaidOut($this->regMapper->findForGuardian($id));
+			foreach ($this->childMapper->findForGuardian($id) as $c) {
+				$this->kiosk->requirePaidOut($this->regMapper->findForChild($c->getId()));
+			}
 			foreach ($this->childMapper->findForGuardian($id) as $c) {
 				foreach ($this->regMapper->findForChild($c->getId()) as $r) {
 					$this->anonymize($r);

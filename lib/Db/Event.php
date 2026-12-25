@@ -62,6 +62,16 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setLastSyncStatus(?string $v)
  * @method bool getSyncPending()
  * @method void setSyncPending(bool $v)
+ * @method ?string getMailConfirmation()
+ * @method void setMailConfirmation(?string $v)
+ * @method ?string getMailFields()
+ * @method void setMailFields(?string $v)
+ * @method ?int getBankAccountId()
+ * @method void setBankAccountId(?int $v)
+ * @method int getKioskEnabled()
+ * @method void setKioskEnabled(int $v)
+ * @method ?int getKioskDailyLimit()
+ * @method void setKioskDailyLimit(?int $v)
  * @method int getCreatedAt()
  * @method void setCreatedAt(int $v)
  * @method int getUpdatedAt()
@@ -97,6 +107,15 @@ class Event extends BaseEntity {
 	protected ?int $lastPushedAt = null;
 	protected ?string $lastSyncStatus = null;
 	protected bool $syncPending = false;
+	/** Own confirmation email: JSON {subject, body}; null for the usual one of the website. */
+	protected ?string $mailConfirmation = null;
+	/** Values for the team's own placeholders in emails: JSON {name: value}. */
+	protected ?string $mailFields = null;
+	/** Account from leiterrunde_finanzen for the fee; null: the one in the plugin settings. */
+	protected ?int $bankAccountId = null;
+	protected int $kioskEnabled = 0;
+	/** Cents a child may spend per day; null: no limit. */
+	protected ?int $kioskDailyLimit = null;
 	protected int $createdAt = 0;
 	protected int $updatedAt = 0;
 
@@ -105,7 +124,7 @@ class Event extends BaseEntity {
 	}
 
 	public function __construct() {
-		foreach (['capacity', 'ageMin', 'ageMax', 'regStartAt', 'regPausedAt', 'lastPushedAt', 'createdAt', 'updatedAt'] as $p) {
+		foreach (['capacity', 'ageMin', 'ageMax', 'regStartAt', 'regPausedAt', 'lastPushedAt', 'bankAccountId', 'kioskEnabled', 'kioskDailyLimit', 'createdAt', 'updatedAt'] as $p) {
 			$this->addType($p, 'integer');
 		}
 		$this->addType('syncPending', 'boolean');

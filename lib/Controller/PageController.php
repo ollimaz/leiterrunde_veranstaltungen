@@ -39,6 +39,13 @@ class PageController extends Controller {
 			return new TemplateResponse(Application::APP_ID, 'core-required', [], 'blank');
 		}
 		Util::addStyle(Application::APP_ID, 'veranstaltungen');
+		Util::addScript(Application::CORE_APP_ID, 'lr-common');
+		Util::addScript(Application::APP_ID, 'kiosk', Application::CORE_APP_ID);
+		// Finances brings the "Receipts" tab for the event page since 0.0.9.
+		if ($this->appManager->isEnabledForUser('leiterrunde_finanzen')
+			&& version_compare($this->appManager->getAppVersion('leiterrunde_finanzen'), '0.0.9', '>=')) {
+			Util::addScript('leiterrunde_finanzen', 'receipts', Application::CORE_APP_ID);
+		}
 		return (new ModulePageController(Application::APP_ID, $this->request, $this->appManager))->index();
 	}
 }

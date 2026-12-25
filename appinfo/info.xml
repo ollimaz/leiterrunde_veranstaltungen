@@ -17,20 +17,28 @@ Event planning and registration management:
 • Events with team roles, team check and linked staff
 • Budget calculation and cost tracking per event
 • Registrations for participants
+• Kiosk with pocket money, daily limits and a till for the laptop
 • Configurable verified pre-sale access with pending registrations
 • Appointment sync (Termine) to the public website with retry via background job
 • Publish workflow with secret-key settings
 • Backfill of payment obligations to the Finances module
 
 Requires the Leiterrunde app for persons, roles and permissions.]]></description>
-	<version>0.0.22</version>
+	<version>0.0.26</version>
 	<licence>agpl</licence>
 	<author>Leiterrunde</author>
 	<namespace>LeiterrundeVeranstaltungen</namespace>
 	<category>organization</category>
 	<bugs>https://github.com/ollimaz/leiterrunde_veranstaltungen/issues</bugs>
 	<repository>https://github.com/ollimaz/leiterrunde_veranstaltungen</repository>
+	<screenshot small-thumbnail="https://raw.githubusercontent.com/ollimaz/leiterrunde_veranstaltungen/main/.github/screenshots/veranstaltung-klein.png">https://raw.githubusercontent.com/ollimaz/leiterrunde_veranstaltungen/main/.github/screenshots/veranstaltung.png</screenshot>
+	<screenshot small-thumbnail="https://raw.githubusercontent.com/ollimaz/leiterrunde_veranstaltungen/main/.github/screenshots/anmeldungen-klein.png">https://raw.githubusercontent.com/ollimaz/leiterrunde_veranstaltungen/main/.github/screenshots/anmeldungen.png</screenshot>
+	<screenshot small-thumbnail="https://raw.githubusercontent.com/ollimaz/leiterrunde_veranstaltungen/main/.github/screenshots/kiosk-klein.png">https://raw.githubusercontent.com/ollimaz/leiterrunde_veranstaltungen/main/.github/screenshots/kiosk.png</screenshot>
+	<screenshot small-thumbnail="https://raw.githubusercontent.com/ollimaz/leiterrunde_veranstaltungen/main/.github/screenshots/taschengeld-klein.png">https://raw.githubusercontent.com/ollimaz/leiterrunde_veranstaltungen/main/.github/screenshots/taschengeld.png</screenshot>
 	<dependencies>
+		<database>mysql</database>
+		<database>pgsql</database>
+		<database>sqlite</database>
 		<nextcloud min-version="29" max-version="36"/>
 		<app min-version="0.0.13">leiterrunde</app>
 	</dependencies>
@@ -38,6 +46,7 @@ Requires the Leiterrunde app for persons, roles and permissions.]]></description
 		<job>OCA\LeiterrundeVeranstaltungen\BackgroundJob\SyncRetryJob</job>
 		<job>OCA\LeiterrundeVeranstaltungen\BackgroundJob\ApprovePendingRegistrationsJob</job>
 		<job>OCA\LeiterrundeVeranstaltungen\BackgroundJob\PurgeFamilyDataJob</job>
+		<job>OCA\LeiterrundeVeranstaltungen\BackgroundJob\EventMailJob</job>
 	</background-jobs>
 	<repair-steps>
 		<post-migration>

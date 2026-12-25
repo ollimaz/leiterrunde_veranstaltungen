@@ -137,10 +137,14 @@ class RegistrationApprovalService {
 		return $event->getRegPausedAt() === null || $acceptedAt < $event->getRegPausedAt();
 	}
 
-	/** Another child of the same family or booking already has a place. */
-	public function hasSibling(Event $event, ?int $guardianId, ?string $bookingId, ?int $childId, ?int $exceptId = null): bool {
+	/**
+	 * Another child of the same family or booking is already registered.
+	 * @param int[] $guardianIds records of the family
+	 * @param int[] $childIds records of the child itself
+	 */
+	public function hasSibling(Event $event, array $guardianIds, ?string $bookingId, array $childIds, ?int $exceptId = null): bool {
 		$rows = $bookingId === null ? [] : $this->regMapper->findForBooking($event->getId(), $bookingId);
-		if ($guardianId !== null) {
+		foreach ($guardianIds as $guardianId) {
 			$rows = array_merge($rows, array_filter(
 				$this->regMapper->findForGuardian($guardianId),
 				static fn (Registration $r) => $r->getEventId() === $event->getId()
@@ -148,7 +152,7 @@ class RegistrationApprovalService {
 		}
 		foreach ($rows as $r) {
 			if ($r->getStatus() !== 'cancelled' && ($exceptId === null || $r->getId() !== $exceptId)
-				&& ($childId === null || $r->getChildId() !== $childId)) {
+				&& !in_array($r->getChildId(), $childIds, true)) {
 				return true;
 			}
 		}
@@ -182,7 +186,7 @@ class RegistrationApprovalService {
 				continue;
 			}
 			$before = $r->jsonSerialize();
-			$ticket = $this->hasSibling($event, $r->getGuardianId(), $r->getBookingId(), $childId, $r->getId())
+			$ticket = $this->hasSibling($event, array_filter([$r->getGuardianId()]), $r->getBookingId(), [$childId], $r->getId())
 				? TicketService::find($event, TicketService::SIBLING) : null;
 			$this->applyTicket($r, $ticket ?? TicketService::find($event, TicketService::REGULAR));
 			$r->setUpdatedAt(time());

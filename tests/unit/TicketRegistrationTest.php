@@ -41,6 +41,8 @@ class TicketRegistrationTest extends TestCase {
 	/** @var array<int, string> price per registration id */
 	private array $claims = [];
 	private ?int $guardianUsed = null;
+	/** What the families' records say about the next registration. */
+	private array $sameFamily = ['guardians' => [], 'children' => []];
 	private RegistrationSyncService $sync;
 	private MembershipService $memberships;
 
@@ -94,6 +96,7 @@ class TicketRegistrationTest extends TestCase {
 
 		$families = $this->createMock(FamilyService::class);
 		$families->method('peekChild')->willReturnCallback(fn (array $reg) => ['child_id' => null, 'guardian_id' => null] + $reg['child']);
+		$families->method('sameFamily')->willReturnCallback(fn () => $this->sameFamily);
 		$families->method('resolveFamily')->willReturnCallback(function (array $reg, $end, $now, $guardianId) {
 			$this->guardianUsed = $guardianId;
 			$c = new Child();
@@ -176,6 +179,33 @@ class TicketRegistrationTest extends TestCase {
 		$this->regs[0]->setStatus('cancelled');
 		$this->regs[1]->setStatus('cancelled');
 		$this->assertRefused(422, ['ticket' => 'sibling', 'booking_id' => 'b1']);
+	}
+
+	public function testLaterSiblingGetsTheSiblingPrice(): void {
+		$this->register(['booking_id' => 'b1']);
+		$this->sameFamily = ['guardians' => [$this->regs[0]->getGuardianId()], 'children' => []];
+		$r = $this->register(['booking_id' => 'b2'], 'Tom');
+		$this->assertSame(['sibling', 60.0, '60.00'], [$r['ticket'], $r['price'], $this->claims[2]]);
+		$this->assertSame('80.00', $this->claims[1], 'the first child keeps its price');
+
+		// A cheaper member price stays, a ticket chosen by the family too.
+		$this->assertSame('member', $this->register(['ticket' => 'member', 'member_number' => '123'])['ticket']);
+		$this->event->setTickets('[{"id":"sibling","label":"","price":"60.00"},{"id":"member","label":"","price":"70.00"},{"id":"t12345678","label":"Tagesgast","price":"75.00"}]');
+		$this->assertSame('sibling', $this->register(['ticket' => 'member', 'member_number' => '123'])['ticket']);
+		$this->assertSame('t12345678', $this->register(['ticket' => 't12345678'], 'Lea')['ticket']);
+		$this->event->setTickets('[{"id":"sibling","label":"","price":"90.00"}]');
+		$this->assertSame('regular', $this->register([], 'Lea')['ticket'], 'never more expensive');
+		$this->event->setTickets(null);
+		$this->assertSame('regular', $this->register([], 'Ben')['ticket']);
+	}
+
+	public function testNoSiblingPriceForTheSameChildOrAfterCancelling(): void {
+		$this->register();
+		$this->sameFamily = ['guardians' => [$this->regs[0]->getGuardianId()], 'children' => [$this->regs[0]->getChildId()]];
+		$this->assertSame('regular', $this->register()['ticket'], 'the same child again');
+		$this->sameFamily['children'] = [];
+		$this->regs[0]->setStatus('cancelled');
+		$this->assertSame('regular', $this->register([], 'Tom')['ticket']);
 	}
 
 	public function testFullEventPutsFurtherRegistrationsOnTheWaitingList(): void {

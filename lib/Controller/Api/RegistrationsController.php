@@ -13,6 +13,7 @@ use OCA\Leiterrunde\Controller\Api\ApiController;
 use OCA\Leiterrunde\AppInfo\Application;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
+use OCA\LeiterrundeVeranstaltungen\Service\KioskService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationDetailsService;
 use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
@@ -40,6 +41,7 @@ class RegistrationsController extends ApiController {
 		private ModuleRegistry $modules,
 		private RegistrationDetailsService $details,
 		private EventSyncService $sync,
+		private KioskService $kiosk,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -110,6 +112,7 @@ class RegistrationsController extends ApiController {
 			$this->perm->require('registrations.read');
 			$this->perm->require('events.write');
 			$r = $this->mapper->find($id);
+			$this->kiosk->requirePaidOut([$r]);
 			if ($r->getObligationId() !== null) {
 				$provider = $this->modules->provider(IObligationProvider::class);
 				$provider?->cancelIfUnpaid($r->getObligationId());

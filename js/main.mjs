@@ -10,9 +10,8 @@ const NAV = [
 	{ route: '#/liste', label: _t('Events'), cap: 'events.read', icon: 'calendar' },
 	{ route: '#/termine', label: _t('Termine'), cap: 'events.read', icon: 'clock' },
 	{ route: '#/anmeldungen', label: _t('Registrations'), cap: 'registrations.read', icon: 'clipboard' },
-	{ route: '#/familien', label: _t('Families'), cap: 'families.read', icon: 'people' },
-	{ route: '#/mitgliedschaften', label: _t('Memberships'), cap: 'presale.verify', icon: 'people' },
-	{ route: '#/templates', label: _t('Templates'), cap: 'events.write', section: _t('Administration'), icon: 'list' },
+	{ route: '#/familien', label: _t('Families'), cap: ['families.read', 'presale.verify'], icon: 'people' },
+	{ route: '#/einstellungen', label: _t('Settings'), cap: ['events.write', 'messages.send'], icon: 'list' },
 ];
 
 const localDate = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -238,13 +237,15 @@ function eventForm(v, ME, { api }) {
 		field(_t('Title'), titleI, 8), field(_t('Location'), loc, 4),
 		field(_t('Start'), start, 3), field(_t('End'), end, 3),
 		field(_t('Description'), desc, 12),
-		h('p', { class: 'lr-f col-12 lr-small lr-muted' }, _t('Prices, places, deadlines and pre-sale follow in the next step, in the "Registrations" tab.')),
+		h('p', { class: 'lr-f col-12 lr-small lr-muted' }, _t('Prices, places, deadlines and pre-sale follow in the next step, in the event under "Settings".')),
 		formActions(h('button', { class: 'lr-btn', onclick: async () => {
 			try {
 				const json = { title: titleI.value, start_date: start.value, template: templateSel.value || null, end_date: end.value || null, location: loc.value || null, description: desc.value || null };
 				if (!json.template) json.reg_fields = defaultFields;
 				const e = await api('/events', { method: 'POST', json });
-				draft.clear(); toast(_t('Created'), false); location.hash = '#/detail/' + e.id;
+				draft.clear(); toast(_t('Created'), false);
+				Object.assign(detailView, { event: +e.id, tab: 'settings', section: 'registration' });
+				location.hash = '#/detail/' + e.id;
 			} catch (e) { toast(e.message); }
 		} }, _t('Create')),
 		h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/liste' }, _t('Cancel'))));
@@ -268,28 +269,47 @@ function formatDateRange(start, end) {
 	return new Intl.DateTimeFormat(lrLocale(), { day: 'numeric', month: 'long', year: 'numeric' }).formatRange(day(start), day(end || start));
 }
 
+/** The open tab and settings section survive a reload of the event page. */
+const detailView = { event: null, tab: 'overview', section: null };
+
 async function viewDetail(v, ME, { api, coreApi }) {
 	const id = location.hash.split('/')[2];
 	const e = await api('/events/' + id);
 	const canWrite = ME.caps['events.write'];
-	const canVerifyPresale = ME.caps['presale.verify'];
+	if (detailView.event !== +e.id) Object.assign(detailView, { event: +e.id, tab: 'overview', section: null });
 	const tabs = h('div', { class: 'lr-tabs' });
 	const content = h('div', {});
-	const show = (name, fn) => {
-		content.textContent = '';
-		renderHead();
-		fn(content);
-		for (const b of tabs.children) b.className = (b.textContent === name ? 'active' : '');
-	};
+	const ctx = { e, ME, api, coreApi, canWrite, canVerifyPresale: !!ME.caps['presale.verify'], mayLeave: () => true };
+	const readsRegs = !!ME.caps['registrations.read'];
 	const defs = [
-		[_t('Details'), (c) => dataTab(c, e, canWrite, api, () => renderHead())],
-		[_t('Timeline'), (c) => timelineTab(c, e, canWrite, api)],
-		[_t('Team'), (c) => teamTab(c, e, canWrite, api, coreApi)],
-		[_t('Budget'), (c) => calcTab(c, e, canWrite, api)],
-		[_t('Registrations'), (c) => regsTab(c, e, api, canWrite, canVerifyPresale)],
-	];
-	defs.push([_t('Flyer'), (c) => flyerTab(c, e, api, canWrite, !!ME.caps['flyer.approve'])]);
-	for (const [n, fn] of defs) tabs.append(h('button', { onclick: () => show(n, fn) }, n));
+		['overview', _t('Overview'), overviewTab],
+		readsRegs ? ['registrations', _t('Registrations'), regsTab] : null,
+		readsRegs && ME.caps['messages.send'] ? ['messages', _t('Messages'), mailsTab] : null,
+		['money', _t('Money'), moneyTab],
+		e.kiosk_enabled && ME.caps['kiosk.sell'] ? ['kiosk', _t('Kiosk'), window.LeiterrundeKiosk.tab] : null,
+		['settings', _t('Settings'), settingsTab],
+	].filter(Boolean);
+	const show = (id) => {
+		const [key, , draw] = defs.find(d => d[0] === id) || defs[0];
+		detailView.tab = key;
+		ctx.mayLeave = () => true;
+		renderHead();
+		const box = h('div', {}); // its own box, so that a slow answer never lands in another tab
+		put(content, box);
+		for (const b of tabs.children) {
+			b.className = b.dataset.tab === key ? 'active' : '';
+			b.setAttribute('aria-current', b.dataset.tab === key ? 'page' : 'false');
+		}
+		draw(box, ctx).catch(er => toast(er.message));
+	};
+	/** Opens a tab, and in the settings one of the sections. Asks first if there is something unsaved. */
+	ctx.go = (tab, section = null) => {
+		if (!ctx.mayLeave()) return;
+		if (section) detailView.section = section;
+		show(tab);
+	};
+	ctx.onSaved = () => renderHead();
+	for (const [key, label] of defs) tabs.append(h('button', { type: 'button', 'data-tab': key, onclick: () => ctx.go(key) }, label));
 	const del = async () => {
 		if (!confirm(_t('Delete event "{title}"? This cannot be undone.', { title: e.title }))) return;
 		try { await api('/events/' + id, { method: 'DELETE' }); toast(_t('Deleted'), false); location.hash = '#/liste'; }
@@ -302,6 +322,7 @@ async function viewDetail(v, ME, { api, coreApi }) {
 			viewDetail(v, ME, { api, coreApi });
 		} catch (er) { toast(er.message); }
 	};
+	ctx.publish = publish;
 	const head = h('div', { class: 'lr-eventhead' });
 	const renderHead = () => {
 		const [cls, label, error] = websiteState(e);
@@ -325,10 +346,140 @@ async function viewDetail(v, ME, { api, coreApi }) {
 		head.querySelector('.lr-menuwrap > button')?.setAttribute('aria-label', _t('Actions'));
 	};
 	put(v, head, tabs, content);
-	show(...defs[0]);
+	show(detailView.tab);
 }
 
-async function dataTab(c, e, canWrite, api, onSaved) {
+const finances = (path) => window.LeiterrundeUI.api('leiterrunde_finanzen', path);
+const seesReceipts = (ME) => window.LeiterrundeReceipts && (ME.caps['expenses.submitOwn'] || ME.caps['expenses.readAll']);
+const card = (title, ...children) => h('section', { class: 'lr-eventcard' }, h('h2', {}, title), ...children);
+
+/** What is waiting for somebody: [text, what to do, where]. Only what this user may see and do. */
+async function openTasks({ e, ME, api, canWrite, canVerifyPresale, go }) {
+	const caps = ME.caps;
+	const quiet = (promise) => promise.catch(() => []);
+	const over = (e.end_date || e.start_date) < localDate();
+	const [regs, milestones, flyers, receipts, pocketMoney] = await Promise.all([
+		caps['registrations.read'] ? quiet(api('/registrations?event_id=' + e.id)) : [],
+		quiet(api('/events/' + e.id + '/milestones')),
+		caps['flyer.approve'] ? quiet(api('/events/' + e.id + '/flyers')) : [],
+		seesReceipts(ME) && caps['expenses.readAll'] ? quiet(finances('/expenses?event_id=' + e.id)) : [],
+		over && e.kiosk_enabled && caps['kiosk.sell'] ? window.LeiterrundeKiosk.unpaidCount(e, api).catch(() => 0) : 0,
+	]);
+	const list = (filter) => () => { Object.assign(regsView, { event: e.id, filter, q: '', open: new Set() }); go('registrations'); };
+	const look = _t('View');
+	const pending = regs.filter(r => r.status === 'pending').length;
+	const unpaid = regs.filter(r => isUnpaid(r, e)).length;
+	const doubles = regs.filter(r => (r.double_of || []).length).length;
+	const waiting = regs.filter(r => r.status === 'waitlisted').length;
+	const free = e.capacity ? e.capacity - takenPlaces(e, regs) : 0;
+	const late = milestones.filter(m => m.status === 'open' && m.due_date < localDate());
+	const newFlyers = flyers.filter(f => f.status === 'pending').length;
+	const newReceipts = receipts.filter(x => x.status === 'pending').length;
+	return [
+		...late.map(m => [_t('Overdue since {date}: {label}', { date: formatDate(m.due_date), label: m.label })]),
+		pending && canWrite && canVerifyPresale ? [_n('%n registration waits for confirmation', '%n registrations wait for confirmation', pending), look, list('pending')] : null,
+		waiting && free > 0 && canWrite && canVerifyPresale ? [_n('%n registration on the waiting list could move up', '%n registrations on the waiting list could move up', Math.min(waiting, free)), look, list('waitlisted')] : null,
+		doubles ? [_n('%n registration may be a double', '%n registrations may be doubles', doubles), look, list('double')] : null,
+		unpaid ? [_n('%n registration is not paid yet', '%n registrations are not paid yet', unpaid), look, list('unpaid')] : null,
+		newFlyers ? [_n('%n flyer waits for approval', '%n flyers wait for approval', newFlyers), look, () => go('settings', 'website')] : null,
+		newReceipts ? [_n('%n receipt has to be checked', '%n receipts have to be checked', newReceipts), look, () => go('money')] : null,
+		pocketMoney ? [_n('%n child still has pocket money', '%n children still have pocket money', pocketMoney), look, () => go('kiosk')] : null,
+	].filter(Boolean);
+}
+
+/** First tab: what has to be done, by when, and who takes part. */
+async function overviewTab(c, ctx) {
+	const tasks = h('div', {}), timeline = h('div', {}), team = h('div', {});
+	put(c, card(_t('To do'), tasks), h('div', { class: 'lr-eventcards' }, card(_t('Timeline'), timeline), card(_t('Team'), team)));
+	await Promise.all([
+		openTasks(ctx).then(list => put(tasks, list.length ? h('ul', { class: 'lr-tasks' }, ...list.map(([text, label, act]) => h('li', {}, h('span', {}, text),
+			act ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: act }, label) : null)))
+			: h('p', { class: 'lr-muted' }, _t('Nothing to do right now.')))),
+		timelineTab(timeline, ctx),
+		teamTab(team, ctx),
+	]);
+}
+
+/** Fees, budget and receipts of the event. */
+async function moneyTab(c, ctx) {
+	const { e, ME, api } = ctx;
+	const budget = h('div', {}), receipts = h('div', {}), fees = h('div', {});
+	const readsRegs = ME.caps['registrations.read'];
+	put(c, readsRegs ? card(_t('Fees'), fees) : null, card(_t('Budget'), budget), seesReceipts(ME) ? card(_t('Receipts'), receipts) : null);
+	const sum = (rows) => formatMoney(rows.reduce((n, r) => n + amountDue(r, e), 0));
+	await Promise.all([
+		readsRegs ? api('/registrations?event_id=' + e.id).then(rows => {
+			const due = rows.filter(r => amountDue(r, e) !== null);
+			put(fees, h('p', {}, _t('{paid} paid, {open} still open.', { paid: sum(due.filter(r => r.payment_state === 'paid')), open: sum(due.filter(r => isUnpaid(r, e))) })));
+		}) : null,
+		calcTab(budget, ctx),
+		seesReceipts(ME) ? window.LeiterrundeReceipts.eventTab(receipts, e, ME) : null,
+	]);
+}
+
+/** Registration settings with the state on top. Whoever may only decide about the pre-sale sees the exceptions. */
+async function registrationSection(c, ctx) {
+	const { e, ME, api, canWrite, canVerifyPresale } = ctx;
+	const rows = ME.caps['registrations.read'] ? await api('/registrations?event_id=' + e.id).catch(() => []) : null;
+	let exceptions = null;
+	if (canVerifyPresale && presaleIsActive(e)) {
+		const box = h('div', {});
+		const registered = new Set((rows || []).filter(r => r.child_id && r.status !== 'cancelled').map(r => r.child_id));
+		exceptions = h('details', { class: canWrite ? 'lr-exceptions-panel' : 'lr-panel' }, h('summary', {}, _t('Exceptions for single children')), box);
+		exceptions.addEventListener('toggle', () => { if (exceptions.open && !box.childNodes.length) presaleExceptions(box, e, api, registered).catch(er => toast(er.message)); });
+		box.addEventListener('input', (ev) => ev.stopPropagation()); // saved on its own, not with the form
+	}
+	put(c, rows && canWrite ? registrationStatus(e, takenPlaces(e, rows), rows.filter(r => r.status === 'waitlisted').length, { pause: { api, done: ctx.saved } }) : null,
+		canWrite ? registrationForm(ctx, exceptions) : exceptions);
+}
+
+/** Where the event stands on the website, and its flyers. */
+async function websiteSection(c, ctx) {
+	const { e, canWrite, publish } = ctx;
+	const [cls, label, error] = websiteState(e);
+	const flyers = h('div', {});
+	put(c,
+		h('div', { class: 'lr-regstate' },
+			h('div', { class: 'lr-regstate-text' }, h('div', {}, h('strong', {}, _t('Website')), ' ', h('span', { class: 'lr-badge ' + cls }, label)),
+				e.last_pushed_at ? h('div', { class: 'lr-small lr-muted' }, _t('Last sent on {time}', { time: formatDateTime(e.last_pushed_at) })) : null,
+				error ? h('p', { class: 'lr-eventerror' }, error) : null),
+			canWrite ? h('div', { class: 'lr-regstate-actions' }, h('button', { class: 'lr-btn secondary', type: 'button', onclick: publish },
+				cls === 'ok' ? _t('Send again') : (e.last_sync_status ? _t('Retry') : _t('Publish to website')))) : null),
+		flyers);
+	await flyerTab(flyers, ctx);
+}
+
+/** All settings of the event, one section at a time. */
+async function settingsTab(c, ctx) {
+	const { e, ME, canWrite, canVerifyPresale } = ctx;
+	const sections = [
+		['details', _t('Title, date and place'), dataTab],
+		canWrite || (canVerifyPresale && presaleIsActive(e)) ? ['registration', _t('Registration'), registrationSection] : null,
+		canWrite ? ['prices', _t('Prices and bank account'), async (box, x) => put(box, priceForm(x))] : null,
+		ME.caps['messages.send'] && ME.caps['registrations.read'] ? ['confirmation', _t('Confirmation email'), confirmationSection] : null,
+		['website', _t('Website and flyer'), websiteSection],
+		canWrite ? ['kiosk', _t('Kiosk'), window.LeiterrundeKiosk.settings] : null,
+	].filter(Boolean);
+	const box = h('div', { class: 'lr-eventsettings-body' });
+	let dirty = false;
+	ctx.mayLeave = () => !dirty || confirm(_t('Discard the changes you have not saved?'));
+	const menu = h('nav', { class: 'lr-eventsettings-nav', 'aria-label': _t('Settings') });
+	const open = (id) => {
+		const [key, label, draw] = sections.find(x => x[0] === id) || sections[0];
+		detailView.section = key;
+		dirty = false;
+		for (const b of menu.children) b.setAttribute('aria-current', b.dataset.section === key ? 'page' : 'false');
+		const body = h('div', {});
+		if (key !== 'website') body.addEventListener('input', () => { dirty = true; });
+		put(box, h('h2', {}, label), body);
+		draw(body, { ...ctx, saved: () => { if (detailView.section === key && body.isConnected) open(key); } }).catch(er => toast(er.message));
+	};
+	menu.append(...sections.map(([key, label]) => h('button', { type: 'button', 'data-section': key, onclick: () => { if (ctx.mayLeave()) open(key); } }, label)));
+	put(c, h('div', { class: 'lr-eventsettings' }, menu, box));
+	open(detailView.section);
+}
+
+async function dataTab(c, { e, canWrite, api, onSaved, saved }) {
 	if (!canWrite) {
 		put(c, h('dl', { class: 'lr-facts' }, ...[
 			[_t('Title'), e.title], [_t('Location'), e.location],
@@ -357,21 +508,29 @@ async function dataTab(c, e, canWrite, api, onSaved) {
 				}});
 				if (r.sync_result && !r.sync_result.ok) toast(_t('Saved, sync error: ') + r.sync_result.error);
 				else toast(_t('Saved'), false);
-				Object.assign(e, r); onSaved(); dataTab(c, e, canWrite, api, onSaved);
+				Object.assign(e, r); onSaved(); saved();
 			} catch (err) { toast(err.message); }
 		} }, _t('Save'))));
 	}
 	put(c, form);
 }
 
-async function teamTab(c, e, canWrite, api, coreApi) {
+/** A button that shows a form in its place. */
+function opener(label, form) {
+	const btn = h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => open(true) }, label);
+	const open = (on) => { btn.hidden = on; form.hidden = !on; if (on) form.querySelector('input')?.focus(); };
+	form.hidden = true;
+	return { el: h('div', { class: 'lr-opener' }, btn, form), open };
+}
+
+async function teamTab(c, { e, canWrite, api, coreApi }) {
 	const [team, persons, roles] = await Promise.all([
 		api('/events/' + e.id + '/team'),
 		coreApi('/persons/options').catch(() => []),
 		api('/events/team-roles').catch(() => []),
 	]);
 	const name = (t) => t.person_name || (() => { const p = persons.find(x => x.id === t.person_id); return p ? p.last_name + ', ' + p.first_name : '#' + t.person_id; })();
-	const reload = () => teamTab(c, e, canWrite, api, coreApi);
+	const reload = () => teamTab(c, { e, canWrite, api, coreApi }).catch(er => toast(er.message));
 	let pSel = null;
 	const roleI = h('input', { list: 'lr-roles' });
 	const add = h('button', { class: 'lr-btn', onclick: async () => {
@@ -385,20 +544,20 @@ async function teamTab(c, e, canWrite, api, coreApi) {
 		catch (er) { toast(er.message); }
 	};
 	put(c, h('datalist', { id: 'lr-roles' }, ...roles.map(r => h('option', { value: r }))),
-		canWrite ? h('div', { class: 'lr-form lr-formgrid' },
-			field(_t('Person'), window.LeiterrundeUI.personPicker({ persons, onChange: (id) => { pSel = id; } }), 6),
-			field(_t('Role'), roleI, 4),
-			formActions(add)) : null,
 		team.length ? h('div', { class: 'lr-chips' }, ...team.map(t => h('span', { class: 'lr-chip' },
 			h('span', {}, name(t) + (t.role ? ' · ' + t.role : '')),
 			t.check ? badge(t.check.overall, 'overall') : null,
 			canWrite ? h('button', { class: 'lr-chip-x', type: 'button', 'aria-label': _t('Remove'), onclick: () => remove(t) }, '×') : null)))
-			: emptyState(_t('No team members.')));
+			: h('p', { class: 'lr-muted' }, _t('No team members.')),
+		canWrite ? opener(_t('Add person'), h('div', { class: 'lr-form lr-formgrid' },
+			field(_t('Person'), window.LeiterrundeUI.personPicker({ persons, onChange: (id) => { pSel = id; } }), 12),
+			field(_t('Role'), roleI, 12),
+			formActions(add))).el : null);
 }
 
-async function calcTab(c, e, canWrite, api) {
+async function calcTab(c, { e, canWrite, api }) {
 	const [calc, costs] = await Promise.all([api('/events/' + e.id + '/calculation'), api('/events/' + e.id + '/costs')]);
-	const reload = () => calcTab(c, e, canWrite, api);
+	const reload = () => calcTab(c, { e, canWrite, api }).catch(er => toast(er.message));
 	const label = h('input', {}), amount = h('input', { type: 'number', step: '0.01', min: '0', inputmode: 'decimal' }), cat = h('input', {});
 	const add = h('button', { class: 'lr-btn', onclick: async () => {
 		if (!label.value.trim() || amount.value === '') { toast(_t('Please enter a label and an amount')); return; }
@@ -418,14 +577,14 @@ async function calcTab(c, e, canWrite, api) {
 			h('tbody', {}, ...calc.actual.books.map(b => h('tr', {},
 				h('td', {}, b.name), h('td', { class: 'num' }, formatMoney(b.income)), h('td', { class: 'num' }, formatMoney(b.outgoing)),
 				h('td', { class: 'num' }, formatMoney(b.committed)), h('td', { class: 'num' }, formatMoney(b.balance)))))) : null,
-		canWrite ? h('div', { class: 'lr-form lr-formgrid' },
-			field(_t('Label'), label, 6), field(_t('Amount'), amount, 3), field(_t('Category'), cat, 3),
-			formActions(add)) : null,
-		h('table', { class: 'lr-table' },
+		costs.length ? h('table', { class: 'lr-table' },
 			h('thead', {}, h('tr', {}, h('th', {}, _t('Label')), h('th', { class: 'num' }, _t('Amount')), h('th', {}, _t('Category')), canWrite ? h('th', {}, '') : null)),
 			h('tbody', {}, ...costs.map(k => h('tr', {},
 				h('td', {}, k.label), h('td', { class: 'num' }, formatMoney(k.amount)), h('td', {}, k.category || ''),
-				canWrite ? h('td', { class: 'lr-actions' }, h('button', { class: 'lr-btn quiet', onclick: () => remove(k) }, _t('Delete'))) : null)))));
+				canWrite ? h('td', { class: 'lr-actions' }, h('button', { class: 'lr-btn quiet', onclick: () => remove(k) }, _t('Delete'))) : null)))) : null,
+		canWrite ? opener(_t('Add cost item'), h('div', { class: 'lr-form lr-formgrid' },
+			field(_t('Label'), label, 6), field(_t('Amount'), amount, 3), field(_t('Category'), cat, 3),
+			formActions(add))).el : null);
 }
 
 
@@ -473,23 +632,19 @@ async function presaleExceptions(c, e, api, registered) {
 			: h('p', { class: 'lr-small' }, _t('There is no child to choose from. You can choose children from “Families” who are not registered for this event yet.')));
 }
 
-/** Status line with the pause switch. */
-function registrationStatus(e, taken, canWrite, api, reload, waiting, settings) {
+/** Status line. `settings` leads to the settings, `pause` ({ api, done }) shows the pause switch. */
+function registrationStatus(e, taken, waiting, { pause = null, settings = null }) {
 	const [cls, label, text] = registrationState(e, taken, waiting);
 	const toggle = async (ev) => {
 		ev.target.disabled = true;
 		try {
-			const r = await api('/events/' + e.id, { method: 'PUT', json: { reg_paused: !e.reg_paused_at } });
+			const r = await pause.api('/events/' + e.id, { method: 'PUT', json: { reg_paused: !e.reg_paused_at } });
 			Object.assign(e, r);
 			if (r.sync_result && !r.sync_result.ok) toast(_t('Saved, sync error: ') + r.sync_result.error);
 			else toast(e.reg_paused_at ? _t('Registration paused') : _t('Registration resumed'), false);
-			reload();
+			pause.done();
 		} catch (er) { toast(er.message); ev.target.disabled = false; }
 	};
-	const showSettings = settings ? h('button', { class: 'lr-btn secondary', type: 'button', 'aria-expanded': String(!settings.hidden), onclick: () => {
-		settings.hidden = !settings.hidden;
-		showSettings.setAttribute('aria-expanded', String(!settings.hidden));
-	} }, _t('Settings')) : null;
 	const share = e.capacity ? Math.min(100, Math.round(100 * taken / e.capacity)) : 0;
 	return h('div', { class: 'lr-regstate' },
 		h('div', { class: 'lr-regstate-text' },
@@ -497,21 +652,108 @@ function registrationStatus(e, taken, canWrite, api, reload, waiting, settings) 
 			e.capacity ? h('div', { class: 'lr-places' },
 				h('div', { class: 'lr-places-bar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + share + '%' })),
 				h('span', { class: 'lr-small' }, _t('{reg} of {cap} places taken', { reg: taken, cap: e.capacity }))) : null),
-		canWrite ? h('div', { class: 'lr-regstate-actions' }, showSettings,
-			h('button', { class: 'lr-btn ' + (e.reg_paused_at ? '' : 'secondary'), type: 'button', onclick: toggle },
-				e.reg_paused_at ? _t('Resume registration') : _t('Pause registration'))) : null);
+		settings || pause ? h('div', { class: 'lr-regstate-actions' },
+			settings ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: settings }, _t('Set up registration')) : null,
+			pause ? h('button', { class: 'lr-btn ' + (e.reg_paused_at ? '' : 'secondary'), type: 'button', onclick: toggle },
+				e.reg_paused_at ? _t('Resume registration') : _t('Pause registration')) : null) : null);
 }
 
-/** Everything that controls the registration: period, places, prices, pre-sale, form fields. */
-function registrationSettings(e, api, reload, exceptions) {
-	const input = (type, value, extra = {}) => h('input', { type, value: value ?? '', ...extra });
-	const money = (value) => input('number', value, { step: '0.01', min: '0', inputmode: 'decimal' });
+/** Choose a bank account of the finance app. The field stays away if there is no such app. */
+function bankAccountField(api, current, hint) {
+	const select = h('select', {}, h('option', { value: '' }, _t('From the settings of the website')));
+	const note = h('p', { class: 'lr-small lr-muted' });
+	const el = h('div', { class: 'lr-f col-12' }, field(_t('Bank account for the fee'), select, 12, hint), note);
+	const add = (value, label) => select.append(h('option', { value: String(value) }, label));
+	if (current) { add(current, _t('Bank account {id}', { id: current })); select.value = String(current); }
+	el.hidden = true;
+	const loaded = api('/bank-accounts').then(({ available, accounts }) => {
+		if (!available && !current) return;
+		el.hidden = false;
+		const chosen = select.value;
+		select.replaceChildren(select.options[0]);
+		for (const a of accounts) add(a.id, a.name + ' (… ' + a.iban_end + ')');
+		if (chosen && !accounts.some(a => String(a.id) === chosen)) {
+			add(chosen, _t('Not available any more'));
+			note.textContent = _t('This bank account was deleted or switched off in the finance app. Please choose another one.');
+			note.className = 'lr-eventerror';
+		} else if (!accounts.length) note.textContent = _t('There is no bank account with an IBAN yet. Add one in the finance app under "Bank accounts".');
+		select.value = chosen;
+	}).catch(() => {});
+	return { el, loaded, value: () => (select.value ? +select.value : null) };
+}
+
+const input = (type, value, extra = {}) => h('input', { type, value: value ?? '', ...extra });
+const settingsGroup = (title, ...children) => h('section', { class: 'lr-settings-group' }, h('h4', {}, title), ...children);
+
+/** Save button of a settings section. `collect` returns only the values of that section, the others stay as they are. */
+const saveButton = ({ e, api, onSaved, saved }, collect) => formActions(h('button', { class: 'lr-btn', type: 'button', onclick: async (ev) => {
+	const btn = ev.currentTarget;
+	btn.disabled = true;
+	try {
+		const r = await api('/events/' + e.id, { method: 'PUT', json: collect() });
+		Object.assign(e, r);
+		if (r.sync_result && !r.sync_result.ok) toast(_t('Saved, sync error: ') + r.sync_result.error);
+		else toast(_t('Saved'), false);
+		onSaved();
+		saved();
+	} catch (er) { toast(er.message); btn.disabled = false; }
+} }, _t('Save')));
+
+/** Who can register, when, and what they are asked. */
+function registrationForm(ctx, exceptions) {
+	const { e } = ctx;
 	const start = input('datetime-local', toLocalInput(e.reg_start_at));
 	const deadline = input('date', e.reg_deadline);
 	const capacity = input('number', e.capacity, { min: '1' });
 	const ageMin = input('number', e.age_min, { min: '0', max: '120', step: '1', 'aria-label': _t('Minimum age') });
 	const ageMax = input('number', e.age_max, { min: '0', max: '120', step: '1', 'aria-label': _t('Maximum age') });
+	const manual = e.confirmation === 'manual';
+	const confirmChoice = (value, title, hint) => h('label', { class: 'lr-choice' },
+		h('input', { type: 'radio', name: 'lr-confirmation-' + e.id, value, ...((value === 'manual') === manual ? { checked: true } : {}) }),
+		h('span', {}, title, h('span', { class: 'lr-small lr-muted' }, hint)));
+	const confirmation = h('div', { class: 'lr-choices', role: 'radiogroup', 'aria-label': _t('Confirmation') },
+		confirmChoice('auto', _t('Automatically'), _t('Whoever gets a place is confirmed at once. The pre-sale and pending memberships still apply.')),
+		confirmChoice('manual', _t('By the team'), _t('Every registration waits until you confirm it in the list. It keeps its place until then, and the family learns that you will check it.')));
+
+	const presaleOn = h('input', { type: 'checkbox' });
+	presaleOn.checked = !!e.presale_enabled;
+	const presaleUntil = input('date', e.presale_until);
+	const presaleFields = h('div', { class: 'lr-formgrid lr-f col-12' },
+		field(_t('Pre-sale end'), presaleUntil, 6), exceptions ? h('div', { class: 'lr-f col-12' }, exceptions) : null);
+	const applyPresale = () => { presaleFields.style.display = presaleOn.checked ? '' : 'none'; };
+	presaleOn.addEventListener('change', applyPresale);
+	applyPresale();
+
+	const fields = h('textarea', { rows: 8, class: 'lr-mono' }, e.reg_fields || '[]');
+	const group = settingsGroup;
+	return h('div', { class: 'lr-settings' },
+		group(_t('Period and places'), h('div', { class: 'lr-formgrid' },
+			field(_t('Registration opens'), start, 5, _t('Leave empty to open immediately.')),
+			field(_t('Registration deadline'), deadline, 4), field(_t('Capacity'), capacity, 3))),
+		group(_t('Confirmation'), confirmation,
+			manual ? h('p', { class: 'lr-small lr-muted' }, _t('If you switch to automatic, open registrations are confirmed within a few minutes, as far as there are places.')) : null),
+		group(_t('Age range'), h('p', { class: 'lr-small lr-muted' }, _t('The age on the first day of the event counts. Anyone younger or older sees a note in the form but can still register. You see the note on the registration.')),
+			h('div', { class: 'lr-formgrid' }, field(_t('Minimum age'), ageMin, 3), field(_t('Maximum age'), ageMax, 3))),
+		group(_t('Pre-sale'), checkField(_t('Members register first'), presaleOn),
+			h('p', { class: 'lr-small lr-muted' }, _t('Until the pre-sale ends, confirmed members get a place at once. Everyone else is put on hold until then.')),
+			presaleFields),
+		h('details', { class: 'lr-settings-group' }, h('summary', {}, _t('Form fields (advanced)')), field(_t('Registration fields (JSON)'), fields, 12)),
+		saveButton(ctx, () => ({
+			reg_start_at: fromLocalInput(start.value), reg_deadline: deadline.value || null,
+			capacity: capacity.value ? +capacity.value : null,
+			age_min: ageMin.value === '' ? null : +ageMin.value, age_max: ageMax.value === '' ? null : +ageMax.value,
+			confirmation: confirmation.querySelector('input:checked').value,
+			presale_enabled: presaleOn.checked, presale_until: presaleUntil.value || null,
+			reg_fields: fields.value,
+		})));
+}
+
+/** Prices and where families pay them. */
+function priceForm(ctx) {
+	const { e, api } = ctx;
+	const money = (value) => input('number', value, { step: '0.01', min: '0', inputmode: 'decimal' });
 	const fee = money(e.fee);
+	const account = bankAccountField(api, e.bank_account_id, _t('Families transfer the fee to this account. Emails use it for {konto}, {iban} and the payment details.'));
 	const suggested = h('span', { class: 'lr-muted lr-small' });
 	api('/events/' + e.id + '/calculation').then(cal => {
 		if (cal.suggested_fee !== null) suggested.textContent = _t('Suggestion from budget: ') + formatMoney(cal.suggested_fee);
@@ -556,71 +798,28 @@ function registrationSettings(e, api, reload, exceptions) {
 	};
 	tickets.filter(t => !['sibling', 'member'].includes(t.id)).forEach(addExtra);
 
-	const manual = e.confirmation === 'manual';
-	const confirmChoice = (value, title, hint) => h('label', { class: 'lr-choice' },
-		h('input', { type: 'radio', name: 'lr-confirmation-' + e.id, value, ...((value === 'manual') === manual ? { checked: true } : {}) }),
-		h('span', {}, title, h('span', { class: 'lr-small lr-muted' }, hint)));
-	const confirmation = h('div', { class: 'lr-choices', role: 'radiogroup', 'aria-label': _t('Confirmation') },
-		confirmChoice('auto', _t('Automatically'), _t('Whoever gets a place is confirmed at once. The pre-sale and pending memberships still apply.')),
-		confirmChoice('manual', _t('By the team'), _t('Every registration waits until you confirm it in the list. It keeps its place until then, and the family learns that you will check it.')));
-
-	const presaleOn = h('input', { type: 'checkbox' });
-	presaleOn.checked = !!e.presale_enabled;
-	const presaleUntil = input('date', e.presale_until);
-	const presaleFields = h('div', { class: 'lr-formgrid lr-f col-12' },
-		field(_t('Pre-sale end'), presaleUntil, 6), exceptions ? h('div', { class: 'lr-f col-12' }, exceptions) : null);
-	const applyPresale = () => { presaleFields.style.display = presaleOn.checked ? '' : 'none'; };
-	presaleOn.addEventListener('change', applyPresale);
-	applyPresale();
-
-	const fields = h('textarea', { rows: 8, class: 'lr-mono' }, e.reg_fields || '[]');
-	const save = async () => {
-		try {
-			const list = [sibling.collect(), member.collect(), ...[...extraRows.children].map(r => r._collect())].filter(Boolean);
-			if (list.length && fee.value === '') throw new Error(_t('Please enter the regular price first'));
-			const r = await api('/events/' + e.id, { method: 'PUT', json: {
-				reg_start_at: fromLocalInput(start.value), reg_deadline: deadline.value || null,
-				capacity: capacity.value ? +capacity.value : null,
-				age_min: ageMin.value === '' ? null : +ageMin.value, age_max: ageMax.value === '' ? null : +ageMax.value, fee: fee.value === '' ? null : +fee.value, tickets: list,
-				confirmation: confirmation.querySelector('input:checked').value,
-				presale_enabled: presaleOn.checked, presale_until: presaleUntil.value || null,
-				reg_fields: fields.value,
-			} });
-			Object.assign(e, r);
-			if (r.sync_result && !r.sync_result.ok) toast(_t('Saved, sync error: ') + r.sync_result.error);
-			else toast(_t('Saved'), false);
-			reload();
-		} catch (er) { toast(er.message); }
-	};
-	const group = (title, ...children) => h('section', { class: 'lr-settings-group' }, h('h4', {}, title), ...children);
 	return h('div', { class: 'lr-settings' },
-		group(_t('Period and places'), h('div', { class: 'lr-formgrid' },
-			field(_t('Registration opens'), start, 5, _t('Leave empty to open immediately.')),
-			field(_t('Registration deadline'), deadline, 4), field(_t('Capacity'), capacity, 3))),
-		group(_t('Confirmation'), confirmation,
-			manual ? h('p', { class: 'lr-small lr-muted' }, _t('If you switch to automatic, open registrations are confirmed within a few minutes, as far as there are places.')) : null),
-		group(_t('Age range'), h('p', { class: 'lr-small lr-muted' }, _t('The age on the first day of the event counts. Anyone younger or older sees a note in the form but can still register. You see the note on the registration.')),
-			h('div', { class: 'lr-formgrid' }, field(_t('Minimum age'), ageMin, 3), field(_t('Maximum age'), ageMax, 3))),
-		group(_t('Prices'),
+		settingsGroup(_t('Prices'),
 			h('div', { class: 'lr-ticket' }, h('div', { class: 'lr-ticket-name' }, h('strong', {}, TICKET_LABELS.regular), suggested),
 				h('label', { class: 'lr-ticket-price' }, h('span', {}, _t('Price (EUR)')), fee)),
 			sibling.el, member.el, extraRows,
 			h('button', { class: 'lr-btn quiet', type: 'button', onclick: () => addExtra().focus() }, _t('Add further ticket type'))),
-		group(_t('Pre-sale'), checkField(_t('Members register first'), presaleOn),
-			h('p', { class: 'lr-small lr-muted' }, _t('Until the pre-sale ends, confirmed members get a place at once. Everyone else is put on hold until then.')),
-			presaleFields),
-		h('details', { class: 'lr-settings-group' }, h('summary', {}, _t('Form fields (advanced)')), field(_t('Registration fields (JSON)'), fields, 12)),
-		formActions(h('button', { class: 'lr-btn', type: 'button', onclick: save }, _t('Save'))));
+		settingsGroup(_t('Payment'), account.el),
+		saveButton(ctx, () => {
+			const list = [sibling.collect(), member.collect(), ...[...extraRows.children].map(r => r._collect())].filter(Boolean);
+			if (list.length && fee.value === '') throw new Error(_t('Please enter the regular price first'));
+			return { fee: fee.value === '' ? null : +fee.value, tickets: list, bank_account_id: account.value() };
+		}));
 }
 
 /** Filter, search and open rows survive the reload after an action. */
 const regsView = { event: null };
 
-async function regsTab(c, e, api, canWrite, canVerifyPresale) {
+async function regsTab(c, ctx) {
+	const { e, api, canWrite, canVerifyPresale, go } = ctx;
 	if (regsView.event !== e.id) Object.assign(regsView, { event: e.id, filter: '', q: '', open: new Set() });
-	let rows = null;
-	try { rows = await api('/registrations?event_id=' + e.id); } catch { /* the settings stay usable without access to the list */ }
-	const reload = () => regsTab(c, e, api, canWrite, canVerifyPresale);
+	const rows = await api('/registrations?event_id=' + e.id);
+	const reload = () => regsTab(c, ctx).catch(er => toast(er.message));
 	const canApprove = canWrite && canVerifyPresale;
 	const patch = async (r, body) => {
 		try { await api('/registrations/' + r.id, { method: 'PUT', json: body }); toast(_t('Saved'), false); reload(); }
@@ -631,7 +830,7 @@ async function regsTab(c, e, api, canWrite, canVerifyPresale) {
 		patch(r, { status: 'active' });
 	};
 	// Whoever still waits for the membership decision is confirmed one by one: the price depends on it.
-	const confirmable = canApprove ? (rows || []).filter(r => r.status === 'pending' && !(r.ticket_id === 'member' && !(r.membership && r.membership.status === 'verified'))) : [];
+	const confirmable = canApprove ? rows.filter(r => r.status === 'pending' && !(r.ticket_id === 'member' && !(r.membership && r.membership.status === 'verified'))) : [];
 	const confirmAll = async (ev) => {
 		const active = rows.filter(r => r.status === 'active').length;
 		const text = e.capacity && active + confirmable.length > e.capacity
@@ -643,22 +842,9 @@ async function regsTab(c, e, api, canWrite, canVerifyPresale) {
 		catch (er) { toast(er.message); }
 		reload();
 	};
-	const taken = takenPlaces(e, rows || []);
-	const waiting = (rows || []).filter(r => r.status === 'waitlisted').sort((a, b) => a.id - b.id);
-	let exceptions = null;
-	if (canVerifyPresale && presaleIsActive(e)) {
-		const box = h('div', {});
-		const registered = new Set((rows || []).filter(r => r.child_id && r.status !== 'cancelled').map(r => r.child_id));
-		exceptions = h('details', { class: canWrite ? 'lr-exceptions-panel' : 'lr-panel' }, h('summary', {}, _t('Exceptions for single children')), box);
-		exceptions.addEventListener('toggle', () => { if (exceptions.open && !box.childNodes.length) presaleExceptions(box, e, api, registered).catch(er => toast(er.message)); });
-	}
-	let settings = null;
-	if (canWrite) {
-		settings = h('div', { class: 'lr-panel lr-panel-open' }, registrationSettings(e, api, reload, exceptions));
-		settings.hidden = !!(rows && rows.length);
-	}
-	const top = [registrationStatus(e, taken, canWrite, api, reload, waiting.length, settings), settings || exceptions];
-	if (rows === null) { put(c, ...top, h('p', {}, _t('No access to registrations.'))); return; }
+	const taken = takenPlaces(e, rows);
+	const waiting = rows.filter(r => r.status === 'waitlisted').sort((a, b) => a.id - b.id);
+	const top = [registrationStatus(e, taken, waiting.length, { settings: canWrite ? () => go('settings', 'registration') : null })];
 	const offered = [{ id: 'regular' }, ...eventTickets(e)];
 	const actionsOf = (r) => {
 		const menu = canWrite ? [
@@ -734,11 +920,12 @@ async function regsTab(c, e, api, canWrite, canVerifyPresale) {
 const flyerBadge = (f) => h('span', { class: 'lr-badge ' + (f.status === 'approved' ? 'ok' : (f.status === 'rejected' ? 'cancelled' : 'warn')) },
 	f.status === 'approved' ? _t('Approved') : (f.status === 'rejected' ? _t('Rejected') : _t('Pending approval')));
 
-async function flyerTab(c, e, api, canWrite, canApprove) {
+async function flyerTab(c, { e, api, canWrite, ME }) {
+	const canApprove = !!ME.caps['flyer.approve'];
 	let rows = [];
 	try { rows = await api('/events/' + e.id + '/flyers'); }
 	catch { put(c, h('p', {}, _t('No access to flyers.'))); return; }
-	const reload = () => flyerTab(c, e, api, canWrite, canApprove);
+	const reload = () => flyerTab(c, { e, api, canWrite, ME }).catch(er => toast(er.message));
 	const fileIn = h('input', { type: 'file', accept: '.pdf,application/pdf', style: 'display:none', onchange: async () => {
 		if (!fileIn.files[0]) return;
 		const fd = new FormData();
@@ -878,23 +1065,7 @@ async function viewMitgliedschaften(v, ME, { api }) {
 	const pending = all.filter(m => m.status === 'pending');
 	const verified = all.filter(m => m.status === 'verified');
 	const closed = all.filter(m => ['rejected', 'revoked'].includes(m.status));
-	const settings = [];
 	const sections = [];
-	if (ME.caps['settings.manage']) {
-		const groupsTa = h('textarea', { rows: 4, class: 'lr-mono' }, (data.groups || []).join('\n'));
-		const recheckIn = h('input', { type: 'number', min: 1, max: 120, value: data.recheck_months || 12 });
-		settings.push(h('details', { class: 'lr-panel' },
-			h('summary', {}, _t('Partner associations')),
-			h('div', { class: 'lr-form lr-formgrid' },
-				h('div', { class: 'lr-f col-8' }, h('label', { class: 'lr-flabel' }, _t('Partner associations (one per line)')), groupsTa),
-				h('div', { class: 'lr-f col-4' }, h('label', { class: 'lr-flabel' }, _t('Re-check reminder (months)')), recheckIn),
-				formActions(h('button', { class: 'lr-btn', onclick: async () => {
-					try {
-						await api('/settings', { method: 'PUT', json: { membership_groups: groupsTa.value, membership_recheck_months: recheckIn.value ? +recheckIn.value : 12 } });
-						toast(_t('Saved'), false); reload();
-					} catch (er) { toast(er.message); }
-				} }, _t('Save'))))));
-	}
 	sections.push(
 		lrFigures([
 			{ label: _t('Pending claims'), value: pending.length, state: pending.length ? 'warn' : 'ok' },
@@ -906,15 +1077,14 @@ async function viewMitgliedschaften(v, ME, { api }) {
 		h('h3', { class: 'lr-subhead' }, _t('Verified members')),
 		verified.length ? h('div', { class: 'lr-cardsgrid' }, ...verified.map(card)) : emptyState(_t('No verified members yet.')),
 	);
-	sections.push(memberListPanel(members, api, reload), ...settings);
+	sections.push(memberListPanel(members, api, reload));
 	if (closed.length) {
 		sections.push(h('details', {}, h('summary', {}, _t('Rejected and revoked')), h('div', { class: 'lr-cardsgrid' }, ...closed.map(card))));
 	}
 	put(v, lrPageHeader({
-		kicker: _t('Leiterrunde · Events'),
-		title: _t('Memberships'),
-		lede: _t('Confirmed members get the member price and register first during a pre-sale.'),
-	}), ...sections);
+		kicker: _t('Leiterrunde · Families'),
+		title: _t('Families'),
+	}), familyTabs(ME, 'memberships'), h('p', { class: 'lr-muted' }, _t('Confirmed members get the member price and register first during a pre-sale.')), ...sections);
 }
 
 /* ---- Timeline / deadlines / subsidies ---- */
@@ -948,9 +1118,9 @@ function milestoneBadge(item) {
 	return h('span', { class: 'lr-badge ' + cls }, label);
 }
 
-async function timelineTab(c, e, canWrite, api) {
+async function timelineTab(c, { e, canWrite, api }) {
 	const rows = await api('/events/' + e.id + '/milestones');
-	const reload = () => timelineTab(c, e, canWrite, api);
+	const reload = () => timelineTab(c, { e, canWrite, api }).catch(er => toast(er.message));
 	let editing = null;
 	const labelI = h('input', {});
 	const dueI = h('input', { type: 'date' });
@@ -958,7 +1128,7 @@ async function timelineTab(c, e, canWrite, api) {
 	const amountI = h('input', { type: 'number', step: '0.01', min: '0', inputmode: 'decimal' });
 	const statusS = h('select', {}, ...Object.entries(MS_STATUS_LABELS).map(([v, l]) => h('option', { value: v }, l)));
 	const notesI = h('textarea', { rows: 2 });
-	const amountField = field(_t('Amount (EUR)'), amountI, 2);
+	const amountField = field(_t('Amount (EUR)'), amountI, 6);
 	const applyKind = () => { amountField.style.display = kindS.value === 'subsidy' ? '' : 'none'; };
 	kindS.addEventListener('change', applyKind);
 	const cancelEdit = h('button', { class: 'lr-btn secondary', type: 'button', style: 'display:none', onclick: () => resetForm() }, _t('Cancel edit'));
@@ -984,6 +1154,7 @@ async function timelineTab(c, e, canWrite, api) {
 		kindS.value = 'deadline'; statusS.value = 'open'; applyKind();
 		submit.textContent = _t('Add milestone');
 		cancelEdit.style.display = 'none';
+		add.open(false);
 	}
 	function edit(item) {
 		editing = item;
@@ -996,7 +1167,8 @@ async function timelineTab(c, e, canWrite, api) {
 		applyKind();
 		submit.textContent = _t('Save milestone');
 		cancelEdit.style.display = '';
-		window.scrollTo({ top: 0, behavior: 'smooth' });
+		add.open(true);
+		form.scrollIntoView({ block: 'nearest' });
 	}
 	const remove = async (item) => {
 		if (!confirm(_t('Delete timeline entry "{label}"?', { label: item.label }))) return;
@@ -1010,11 +1182,11 @@ async function timelineTab(c, e, canWrite, api) {
 	].filter(Boolean);
 	const entries = fixed.concat(rows).sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)) || String(a.label).localeCompare(String(b.label)));
 	const form = canWrite ? h('div', { class: 'lr-form lr-formgrid lr-timeline-form' },
-		field(_t('Label'), labelI, 4), field(_t('Due date'), dueI, 2), field(_t('Type'), kindS, 2), amountField,
-		field(_t('Status'), statusS, 2), field(_t('Notes'), notesI, 12),
+		field(_t('Label'), labelI, 12), field(_t('Due date'), dueI, 6), field(_t('Type'), kindS, 6), amountField,
+		field(_t('Status'), statusS, 6), field(_t('Notes'), notesI, 12),
 		formActions(submit, cancelEdit)) : null;
+	const add = form ? opener(_t('Add timeline entry'), form) : null;
 	put(c,
-		form,
 		entries.length ? h('div', { class: 'lr-timeline' }, ...entries.map(item => h('div', { class: 'lr-tl-item lr-tl-' + (item.kind || 'deadline') },
 			h('div', { class: 'lr-tl-rail' }, h('span', { class: 'lr-tl-dot' })),
 			h('div', { class: 'lr-tl-date' }, formatDate(item.due_date)),
@@ -1028,7 +1200,8 @@ async function timelineTab(c, e, canWrite, api) {
 				canWrite && item.id ? h('div', { class: 'lr-pcard-actions' },
 					h('button', { class: 'lr-btn quiet', onclick: () => edit(item) }, _t('Edit')),
 					h('button', { class: 'lr-btn quiet', onclick: () => remove(item) }, _t('Delete'))) : null)))
-		) : emptyState(_t('No timeline entries.')));
+		) : h('p', { class: 'lr-muted' }, _t('No timeline entries.')),
+		add && add.el);
 }
 
 /* ---- Configurable event templates ---- */
@@ -1093,7 +1266,7 @@ async function viewTemplates(v, ME, { api }) {
 		});
 	}));
 	put(v,
-		lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: _t('Templates'),
+		lrPageHeader({ kicker: settingsBack(), title: _t('Templates'),
 			lede: _t('Templates prefill event settings and create timeline entries for deadlines and subsidies.'),
 			actions: [menuButton(_t('Create'), [
 				{ label: _t('New template'), onclick: () => location.hash = '#/template-new' },
@@ -1160,7 +1333,18 @@ function milestoneRowsEditor(initial = []) {
 	};
 }
 
-function templateForm(tpl = {}, presets = { reg_field_sets: [], milestone_sets: [] }) {
+function templateForm(tpl = {}, presets = { reg_field_sets: [], milestone_sets: [] }, api, ME) {
+	const account = bankAccountField(api, tpl.bank_account_id, _t('New events from this template start with it. You can still change it per event.'));
+	const mailS = h('select', {}, h('option', { value: '' }, _t('Usual text')));
+	const mailBox = field(_t('Confirmation email'), mailS, 12, _t('New events from this template start with this text. Families get it once all its placeholders are filled in.'));
+	mailBox.hidden = true;
+	if (tpl.mail_template_id) { mailS.append(h('option', { value: tpl.mail_template_id }, '…')); mailS.value = String(tpl.mail_template_id); }
+	if (ME.caps['messages.send']) api('/mail-templates').then(({ own }) => {
+		const chosen = mailS.value;
+		mailS.replaceChildren(mailS.options[0], ...own.map(t => h('option', { value: t.id }, t.name)));
+		mailS.value = own.some(t => String(t.id) === chosen) ? chosen : '';
+		mailBox.hidden = !own.length;
+	}).catch(() => {});
 	const isEdit = !!tpl.id;
 	const idI = h('input', { value: tpl.id || '', placeholder: 'zeltlager', disabled: isEdit });
 	const labelI = h('input', { value: tpl.label || '' });
@@ -1193,6 +1377,7 @@ function templateForm(tpl = {}, presets = { reg_field_sets: [], milestone_sets: 
 		field(_t('Capacity'), capacityI, 3),
 		field(_t('Fee (EUR)'), feeI, 3),
 		field(_t('Registration deadline offset'), regOffsetI, 3, _t('Negative values are days before the start.')),
+		account.el, mailBox,
 		field(_t('Shared registration field set'), regSetS, 6),
 		field(_t('Shared timeline preset'), msSetS, 6),
 		field(_t('Additional registration fields (JSON)'), regFieldsI, 12, _t('These fields are added to the selected shared field set.')),
@@ -1212,6 +1397,8 @@ function templateForm(tpl = {}, presets = { reg_field_sets: [], milestone_sets: 
 			title_suggestion: titleI.value || null,
 			capacity: capacityI.value === '' ? null : +capacityI.value,
 			fee: feeI.value === '' ? null : +feeI.value,
+			bank_account_id: account.value(),
+			mail_template_id: mailS.value ? +mailS.value : null,
 			reg_deadline_offset: regOffsetI.value === '' ? null : +regOffsetI.value,
 			reg_fields_set: regSetS.value || null,
 			reg_fields: regFields,
@@ -1224,8 +1411,8 @@ function templateForm(tpl = {}, presets = { reg_field_sets: [], milestone_sets: 
 
 async function viewTemplateNew(v, ME, { api }) {
 	const presets = await api('/template-presets').catch(() => ({ reg_field_sets: [], milestone_sets: [] }));
-	const { el, collect } = templateForm({ reg_fields: [] }, presets);
-	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: _t('New template') }), el,
+	const { el, collect } = templateForm({ reg_fields: [] }, presets, api, ME);
+	put(v, lrPageHeader({ kicker: settingsBack('#/einstellungen/vorlagen', _t('Templates')), title: _t('New template') }), el,
 		formActions(
 			h('button', { class: 'lr-btn', onclick: async () => {
 				try {
@@ -1233,7 +1420,7 @@ async function viewTemplateNew(v, ME, { api }) {
 					toast(_t('Created'), false); location.hash = '#/template/' + tpl.id;
 				} catch (er) { toast(er.message); }
 			} }, _t('Create')),
-			h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/templates' }, _t('Cancel'))));
+			h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/einstellungen/vorlagen' }, _t('Cancel'))));
 }
 
 async function viewTemplate(v, ME, { api }) {
@@ -1243,18 +1430,18 @@ async function viewTemplate(v, ME, { api }) {
 		api('/template-presets').catch(() => ({ reg_field_sets: [], milestone_sets: [] })),
 	]);
 	const tpl = templates.find(t => t.id === id);
-	if (!tpl) { toast(_t('Unknown template')); location.hash = '#/templates'; return; }
-	const { el, collect } = templateForm(tpl, presets);
-	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: tpl.label,
+	if (!tpl) { toast(_t('Unknown template')); location.hash = '#/einstellungen/vorlagen'; return; }
+	const { el, collect } = templateForm(tpl, presets, api, ME);
+	put(v, lrPageHeader({ kicker: settingsBack('#/einstellungen/vorlagen', _t('Templates')), title: tpl.label,
 		lede: tpl.builtin ? _t('Changes are stored as a customized copy of the built-in template.') : null }), el,
 		formActions(
 			h('button', { class: 'lr-btn', onclick: async () => {
 				try {
 					await api('/templates/' + encodeURIComponent(tpl.id), { method: 'PUT', json: collect() });
-					toast(_t('Saved'), false); location.hash = '#/templates';
+					toast(_t('Saved'), false); location.hash = '#/einstellungen/vorlagen';
 				} catch (er) { toast(er.message); }
 			} }, _t('Save')),
-			h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/templates' }, _t('Cancel'))));
+			h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/einstellungen/vorlagen' }, _t('Cancel'))));
 }
 
 function presetForm(kind, set = {}) {
@@ -1286,56 +1473,56 @@ function presetForm(kind, set = {}) {
 
 async function viewFieldSetNew(v, ME, { api }) {
 	const { el, collect } = presetForm('reg_fields');
-	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: _t('New field set') }), el,
+	put(v, lrPageHeader({ kicker: settingsBack('#/einstellungen/vorlagen', _t('Templates')), title: _t('New field set') }), el,
 		formActions(h('button', { class: 'lr-btn', onclick: async () => {
 			try {
 				const set = await api('/template-presets/reg-fields', { method: 'POST', json: collect() });
 				toast(_t('Created'), false); location.hash = '#/fieldset/' + set.id;
 			} catch (er) { toast(er.message); }
-		} }, _t('Create')), h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/templates' }, _t('Cancel'))));
+		} }, _t('Create')), h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/einstellungen/vorlagen' }, _t('Cancel'))));
 }
 
 async function viewFieldSet(v, ME, { api }) {
 	const id = location.hash.split('/')[2];
 	const presets = await api('/template-presets');
 	const set = (presets.reg_field_sets || []).find(x => x.id === id);
-	if (!set) { toast(_t('Unknown preset')); location.hash = '#/templates'; return; }
+	if (!set) { toast(_t('Unknown preset')); location.hash = '#/einstellungen/vorlagen'; return; }
 	const { el, collect } = presetForm('reg_fields', set);
-	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: set.label,
+	put(v, lrPageHeader({ kicker: settingsBack('#/einstellungen/vorlagen', _t('Templates')), title: set.label,
 		lede: set.builtin ? _t('Changes are stored as a customized copy of the built-in preset.') : null }), el,
 		formActions(h('button', { class: 'lr-btn', onclick: async () => {
 			try {
 				await api('/template-presets/reg-fields/' + encodeURIComponent(set.id), { method: 'PUT', json: collect() });
-				toast(_t('Saved'), false); location.hash = '#/templates';
+				toast(_t('Saved'), false); location.hash = '#/einstellungen/vorlagen';
 			} catch (er) { toast(er.message); }
-		} }, _t('Save')), h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/templates' }, _t('Cancel'))));
+		} }, _t('Save')), h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/einstellungen/vorlagen' }, _t('Cancel'))));
 }
 
 async function viewMilestoneSetNew(v, ME, { api }) {
 	const { el, collect } = presetForm('milestones');
-	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: _t('New timeline preset') }), el,
+	put(v, lrPageHeader({ kicker: settingsBack('#/einstellungen/vorlagen', _t('Templates')), title: _t('New timeline preset') }), el,
 		formActions(h('button', { class: 'lr-btn', onclick: async () => {
 			try {
 				const set = await api('/template-presets/milestones', { method: 'POST', json: collect() });
 				toast(_t('Created'), false); location.hash = '#/milestoneset/' + set.id;
 			} catch (er) { toast(er.message); }
-		} }, _t('Create')), h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/templates' }, _t('Cancel'))));
+		} }, _t('Create')), h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/einstellungen/vorlagen' }, _t('Cancel'))));
 }
 
 async function viewMilestoneSet(v, ME, { api }) {
 	const id = location.hash.split('/')[2];
 	const presets = await api('/template-presets');
 	const set = (presets.milestone_sets || []).find(x => x.id === id);
-	if (!set) { toast(_t('Unknown preset')); location.hash = '#/templates'; return; }
+	if (!set) { toast(_t('Unknown preset')); location.hash = '#/einstellungen/vorlagen'; return; }
 	const { el, collect } = presetForm('milestones', set);
-	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: set.label,
+	put(v, lrPageHeader({ kicker: settingsBack('#/einstellungen/vorlagen', _t('Templates')), title: set.label,
 		lede: set.builtin ? _t('Changes are stored as a customized copy of the built-in preset.') : null }), el,
 		formActions(h('button', { class: 'lr-btn', onclick: async () => {
 			try {
 				await api('/template-presets/milestones/' + encodeURIComponent(set.id), { method: 'PUT', json: collect() });
-				toast(_t('Saved'), false); location.hash = '#/templates';
+				toast(_t('Saved'), false); location.hash = '#/einstellungen/vorlagen';
 			} catch (er) { toast(er.message); }
-		} }, _t('Save')), h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/templates' }, _t('Cancel'))));
+		} }, _t('Save')), h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/einstellungen/vorlagen' }, _t('Cancel'))));
 }
 
 /* ---- Registrations across all events ---- */
@@ -1378,7 +1565,16 @@ async function viewAnmeldungen(v, ME, { api }) {
 
 /* ---- Families (guardians + children) ---- */
 
-async function viewFamilien(v, ME, { api }) {
+/** Switch between the families and the memberships. Whoever may only see one of them gets no switch. */
+function familyTabs(ME, current) {
+	if (!ME.caps['families.read'] || !ME.caps['presale.verify']) return null;
+	const tab = (id, label, hash) => h('button', { type: 'button', class: id === current ? 'active' : '', 'aria-current': id === current ? 'page' : 'false', onclick: () => { location.hash = hash; } }, label);
+	return h('div', { class: 'lr-tabs' }, tab('families', _t('All families'), '#/familien'), tab('memberships', _t('Memberships'), '#/familien/mitgliedschaften'));
+}
+
+async function viewFamilien(v, ME, ctx) {
+	if (!ME.caps['families.read']) return viewMitgliedschaften(v, ME, ctx);
+	const { api } = ctx;
 	const families = await api('/families');
 	const lv = listView({
 		scope: 'familien',
@@ -1403,7 +1599,7 @@ async function viewFamilien(v, ME, { api }) {
 		empty: _t('No families.'),
 	});
 	lv.setRows(families);
-	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Families'), title: _t('Families') }), lv.el);
+	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Families'), title: _t('Families') }), familyTabs(ME, 'families'), lv.el);
 }
 
 /** Menu of a child. The forms open in `box` below its name. */
@@ -1764,6 +1960,382 @@ async function viewTermin(v, ME, ctx) {
 		} }, _t('Save'))));
 }
 
+/* ---- Emails to families ---- */
+
+const ownFieldsOf = (text, known) => [...new Set([...text.matchAll(/\{([\p{L}\p{N}][\p{L}\p{N} _-]{0,39})\}/gu)].map(m => m[1].toLowerCase()))].filter(n => !known.has(n));
+const BANK_NAMES = ['konto', 'kontoinhaber', 'iban', 'bic', 'bank'];
+/** Sections {wenn x} ... {ende x} that the team switches on per event. */
+const SECTION = /\{wenn ([\p{L}\p{N}][\p{L}\p{N} _-]{0,34})\}\n?([\s\S]*?)\{ende \1\}\n?/giu;
+const sectionNames = (text) => [...new Map([...text.matchAll(SECTION)].map(m => [m[1].toLowerCase(), m[1]])).values()];
+const PLACEHOLDER_HINTS = {
+	kind: _t('Name of the child, or of all siblings'), eltern: _t('Name of the parent'), veranstaltung: _t('Title of the event'), zeitraum: _t('First to last day'),
+	beginn: _t('First day'), ende: _t('Last day'), ort: _t('Location'), beschreibung: _t('Description'), beitrag: _t('Amount for the whole family'),
+	familie: _t('Link to the family page'), absender: _t('Name of the sender'), zahlung: _t('Amount, bank account and reference'), überweisung: _t('Amount and reference, without the bank account'),
+	konto: _t('Bank account of the event: holder, IBAN, BIC and bank'), kontoinhaber: _t('Holder of the bank account'), iban: _t('IBAN of the bank account'), bic: _t('BIC of the bank account'), bank: _t('Name of the bank'),
+	widerruf: _t('Link for the withdrawal'), kontakt: _t('Contact from the settings of the website plugin'),
+};
+const MAIL_ERRORS = {
+	no_address: _t('No valid email address'), not_sent: _t('The email server did not accept it'),
+	missing: _t('A placeholder has no value any more'), unclear: _t('Interrupted while sending. It may have arrived.'), internal: _t('Internal error'),
+};
+const familyCount = (list) => new Set(list.filter(r => r.email).map(r => r.email.toLowerCase())).size;
+const newRequestId = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+
+/** Subject and text with buttons for the placeholders. onChange runs after every edit. */
+function mailTextFields({ subject = '', body = '', known, onChange = () => {} }) {
+	const subjectIn = h('input', { type: 'text', maxlength: 200, value: subject, oninput: onChange });
+	const bodyIn = h('textarea', { rows: 14, maxlength: 8000, oninput: onChange });
+	bodyIn.value = body;
+	let last = bodyIn;
+	for (const el of [subjectIn, bodyIn]) el.addEventListener('focus', () => { last = el; });
+	const insert = (name) => {
+		last.setRangeText('{' + name + '}', last.selectionStart ?? last.value.length, last.selectionEnd ?? last.value.length, 'end');
+		last.focus();
+		onChange();
+	};
+	const chips = h('div', { class: 'lr-mail-chips', role: 'group', 'aria-label': _t('Insert placeholder') },
+		...known.map(n => h('button', { class: 'lr-chip', type: 'button', title: PLACEHOLDER_HINTS[n] || null, onclick: () => insert(n) }, '{' + n + '}')));
+	return {
+		el: h('div', { class: 'lr-formgrid' }, field(_t('Subject'), subjectIn, 12), field(_t('Text'), bodyIn, 12),
+			h('div', { class: 'lr-f col-12' }, chips, h('p', { class: 'lr-small lr-muted' },
+				_t('Click to insert. You can also make up your own, for example {example}: you then fill it in per event.', { example: '{versicherung}' })),
+				h('p', { class: 'lr-small lr-muted' }, _t('A section that only some events need goes between {start} and {end}. You switch it on per event.', { start: '{wenn vortreffen}', end: '{ende vortreffen}' })))),
+		get: () => ({ subject: subjectIn.value, body: bodyIn.value }),
+		set: (t) => { subjectIn.value = t.subject; bodyIn.value = t.body; onChange(); },
+	};
+}
+
+const mailPreview = (box, text) => {
+	put(box, h('section', { class: 'lr-mail-preview' }, h('h4', {}, text.subject), h('div', { class: 'lr-mail-body' }, text.body)));
+	box.scrollIntoView({ block: 'nearest' });
+};
+
+/** Form for a message or for the event's own confirmation. */
+function mailComposer(e, api, data, templates, { confirmation = false, start = {}, done, cancel }) {
+	const known = new Set([...data.known.message, ...data.known.confirmation]);
+	const values = new Map(Object.entries(data.fields));
+	const requestId = newRequestId();
+	const ownBox = h('div', {});
+	const previewBox = h('div', { 'aria-live': 'polite' });
+	let shown = null;
+	const drawOwn = () => {
+		const { subject, body } = text.get();
+		const all = subject + '\n' + body;
+		const sections = sectionNames(all);
+		const visible = withSections(all);
+		const names = ownFieldsOf(visible, known);
+		const missing = ownEventValues(visible);
+		const key = [sections, names, missing].map(x => x.join('|')).join('#');
+		if (key === shown) return;
+		shown = key;
+		put(ownBox, sections.length ? h('section', { class: 'lr-settings-group' }, h('h4', {}, _t('Sections for this event')),
+			...sections.map(n => {
+				const on = h('input', { type: 'checkbox', onchange: () => { values.set('wenn ' + n.toLowerCase(), on.checked ? 'ja' : ''); drawOwn(); } });
+				on.checked = !!values.get('wenn ' + n.toLowerCase());
+				return checkField(n[0].toUpperCase() + n.slice(1), on);
+			})) : null,
+		names.length ? h('section', { class: 'lr-settings-group' }, h('h4', {}, _t('Details for this event')),
+			h('div', { class: 'lr-formgrid' }, ...names.map(n => {
+				const el = h('textarea', { rows: n === 'packliste' ? 8 : 1, maxlength: 2000, oninput: () => values.set(n, el.value) });
+				el.value = values.get(n) || '';
+				return field('{' + n + '}', el, 12);
+			}))) : null,
+		missingNote(missing.filter(n => !BANK_NAMES.includes(n)), (names) => _t('Not entered for this event yet: {names}. Add it under "Settings".', { names })),
+		missingNote(missing.filter(n => BANK_NAMES.includes(n)), (names) => (e.bank_account_id ? _t('The bank account has no value for {names}. Add it in the finance app under "Bank accounts".', { names })
+			: _t('No bank account chosen yet for {names}. Choose it under "Settings", "Prices and bank account".', { names }))));
+	};
+	const missingNote = (names, sentence) => (names.length ? h('p', { class: 'lr-eventerror' }, sentence(names.map(n => '{' + n + '}').join(', '))) : null);
+	const withSections = (all) => all.replace(SECTION, (_, n, inner) => (values.get('wenn ' + n.toLowerCase()) ? inner : ''));
+	const ownEventValues = (all) => ['ort', 'beschreibung', ...BANK_NAMES].filter(n => all.toLowerCase().includes('{' + n + '}') && !data.event_values[n]);
+	const text = mailTextFields({ subject: start.subject, body: start.body, known: confirmation ? data.known.confirmation : data.known.message, onChange: () => drawOwn() });
+	const fields = () => {
+		const { subject, body } = text.get();
+		const all = subject + '\n' + body;
+		return Object.fromEntries([...ownFieldsOf(withSections(all), known), ...sectionNames(all).map(n => 'wenn ' + n.toLowerCase())].map(n => [n, values.get(n) || '']));
+	};
+
+	const all = [...templates.own.map(t => ({ ...t, key: 'own-' + t.id })), ...templates.builtin.map(t => ({ ...t, key: t.id }))];
+	const pick = h('select', { onchange: () => {
+		const t = all.find(x => x.key === pick.value);
+		const now = text.get();
+		if (!t) return;
+		if ((now.subject || now.body) && !confirm(_t('Replace the current text with this template?'))) { pick.value = ''; return; }
+		text.set(t);
+	} }, h('option', { value: '' }, _t('Choose a template …')),
+	templates.own.length ? h('optgroup', { label: _t('Your templates') }, ...templates.own.map(t => h('option', { value: 'own-' + t.id }, t.name))) : null,
+	h('optgroup', { label: _t('Examples') }, ...templates.builtin.map(t => h('option', { value: t.id }, t.name))));
+
+	// Recipients
+	const confirmed = data.recipients.filter(r => r.status === 'active');
+	const selected = new Set();
+	const later = h('input', { type: 'checkbox' });
+	const sendAt = h('input', { type: 'datetime-local' });
+	const radio = (value, title, hint) => h('label', { class: 'lr-choice' }, h('input', { type: 'radio', name: 'lr-mail-to', value, onchange: () => drawTo() }),
+		h('span', {}, title, h('span', { class: 'lr-small lr-muted' }, hint)));
+	const counter = h('p', { class: 'lr-small lr-muted', 'aria-live': 'polite' });
+	const STATUS = { active: _t('Confirmed'), pending: _t('Not confirmed yet'), waitlisted: _t('Waiting list') };
+	const people = [...data.recipients].sort((a, b) => a.name.localeCompare(b.name, lrLocale()));
+	const boxes = new Map(people.map(r => {
+		const box = h('input', { type: 'checkbox', onchange: () => { box.checked ? selected.add(r.id) : selected.delete(r.id); count(); } });
+		if (!r.email) box.disabled = true;
+		return [r.id, box];
+	}));
+	const rows = people.map(r => {
+		const row = h('li', {}, h('label', { class: 'lr-check' }, boxes.get(r.id), h('span', {}, r.name, h('span', { class: 'lr-small lr-muted' }, [r.email || _t('No valid email address'), r.status === 'active' ? null : STATUS[r.status]].filter(Boolean).join(' · ')))));
+		row._text = (r.name + ' ' + (r.email || '')).toLowerCase();
+		return row;
+	});
+	const search = h('input', { type: 'search', placeholder: _t('Search registrations …'), 'aria-label': _t('Search registrations …'), oninput: () => {
+		const q = search.value.trim().toLowerCase();
+		for (const row of rows) row.hidden = !row._text.includes(q);
+	} });
+	const chooser = h('div', { class: 'lr-mail-people' }, search, h('ul', {}, ...rows));
+	const to = h('div', { class: 'lr-choices', role: 'radiogroup', 'aria-label': _t('Recipients') },
+		radio('confirmed', _t('All confirmed registrations'), _n('%n family', '%n families', familyCount(confirmed))),
+		radio('selected', _t('Only selected ones'), _t('Also possible for registrations on the waiting list or not confirmed yet.')),
+		radio('later', _t('Nobody now, only later registrations'), _t('Whoever is confirmed from now on gets the email automatically.')));
+	to.querySelector('input').checked = true;
+	const audience = () => to.querySelector('input:checked').value;
+	const targets = () => (audience() === 'confirmed' ? confirmed : (audience() === 'selected' ? data.recipients.filter(r => selected.has(r.id)) : []));
+	const count = () => { counter.textContent = audience() === 'later' ? '' : _n('%n family gets this email. Siblings share one.', '%n families get this email. Siblings share one.', familyCount(targets())); };
+	const over = (e.end_date || e.start_date) < localDate();
+	const laterBox = h('div', {}, checkField(_t('Later registrations get this email too'), later),
+		h('p', { class: 'lr-small lr-muted' }, _t('Once each, within a few minutes after the confirmation, until the event is over. You can stop it at any time.')));
+	const whenBox = field(_t('Send at'), sendAt, 6, _t('Leave empty to send now.'));
+	const drawTo = () => {
+		chooser.hidden = audience() !== 'selected';
+		laterBox.hidden = over || audience() === 'later';
+		whenBox.hidden = audience() === 'later';
+		count();
+	};
+	if (over) to.querySelector('[value=later]').disabled = true;
+
+	const sample = () => (confirmation ? confirmed : targets())[0]?.id ?? null;
+	const busy = (fn) => async (ev) => {
+		const btn = ev.currentTarget;
+		btn.disabled = true;
+		try { await fn(); } catch (er) { toast(er.message); }
+		btn.disabled = false;
+	};
+	const example = () => ({ ...text.get(), fields: fields(), confirmation, registration_id: sample() });
+	const send = busy(async () => {
+		if (confirmation) {
+			const r = await api('/events/' + e.id + '/confirmation-mail', { method: 'PUT', json: { ...text.get(), fields: fields() } });
+			if (r.sync_result && !r.sync_result.ok) toast(_t('Saved, sync error: ') + r.sync_result.error);
+			else toast(_t('Saved'), false);
+			done();
+			return;
+		}
+		const n = familyCount(targets());
+		const at = audience() === 'later' ? null : fromLocalInput(sendAt.value);
+		if (at !== null && at * 1000 <= Date.now()) throw new Error(_t('This time is in the past'));
+		if (audience() !== 'later' && !n && !(at && audience() === 'confirmed')) throw new Error(_t('Please choose who gets the email'));
+		const question = audience() === 'later' ? _t('Send this email to all registrations that are confirmed from now on?')
+			: (at ? (audience() === 'confirmed' ? _t('Send this email on {time} to everyone who is confirmed by then?', { time: formatDateTime(at) }) : _n('Send this email on {time} to %n family?', 'Send this email on {time} to %n families?', n, { time: formatDateTime(at) }))
+				: _n('Send this email to %n family now? This cannot be undone.', 'Send this email to %n families now? This cannot be undone.', n));
+		if (!confirm(question)) return;
+		await api('/events/' + e.id + '/mails', { method: 'POST', json: {
+			...text.get(), fields: fields(), audience: audience(), registration_ids: audience() === 'selected' ? [...selected] : [],
+			auto_later: audience() === 'later' || (!over && later.checked), send_at: at, request_id: requestId, expected: n,
+		} });
+		toast(at ? _t('Planned') : (audience() === 'later' ? _t('Saved') : _t('Sending')), false);
+		done();
+	});
+	const saveTemplate = busy(async () => {
+		const name = prompt(_t('Name of the template'), text.get().subject.replace(/[:\s]*\{veranstaltung\}/i, ''));
+		if (!name) return;
+		const t = await api('/mail-templates', { method: 'POST', json: { name, ...text.get() } });
+		templates.own.push(t);
+		toast(_t('Template saved'), false);
+	});
+	const group = (title, ...children) => h('section', { class: 'lr-settings-group' }, h('h4', {}, title), ...children);
+	const el = h('div', { class: 'lr-panel lr-panel-open lr-mail-form' },
+		h('h3', {}, confirmation ? _t('Own confirmation email') : _t('New message')),
+		confirmation ? h('p', { class: 'lr-muted' }, _t('Families get this text instead of the usual confirmation, as soon as their registration is confirmed. Payment details, the link to the family page and the withdrawal are added at the end if you leave them out.')) : null,
+		group(_t('Template'), pick),
+		group(_t('Email'), text.el),
+		ownBox,
+		confirmation ? null : group(_t('Recipients'), to, chooser, counter, laterBox, h('div', { class: 'lr-formgrid' }, whenBox)),
+		previewBox,
+		formActions(
+			h('button', { class: 'lr-btn', type: 'button', onclick: send }, confirmation ? _t('Save') : _t('Send …')),
+			h('button', { class: 'lr-btn secondary', type: 'button', onclick: busy(async () => mailPreview(previewBox, await api('/events/' + e.id + '/mails/preview', { method: 'POST', json: example() }))) }, _t('Preview')),
+			h('button', { class: 'lr-btn secondary', type: 'button', title: data.my_email || null, onclick: busy(async () => {
+				const r = await api('/events/' + e.id + '/mails/test', { method: 'POST', json: example() });
+				toast(_t('Test sent to {email}', { email: r.email }), false);
+			}) }, _t('Test to me')),
+			h('button', { class: 'lr-btn quiet', type: 'button', onclick: saveTemplate }, _t('Save as template')),
+			h('button', { class: 'lr-btn quiet', type: 'button', onclick: cancel }, _t('Cancel'))));
+	drawOwn();
+	drawTo();
+	return el;
+}
+
+function mailCard(m, e, api, refresh, reuse) {
+	const by = (s) => m.recipients.filter(r => r.status === s);
+	const families = (list) => new Set(list.map((r, i) => r.family || 'x' + i)).size;
+	const sent = families(by('sent'));
+	const open = families([...by('queued'), ...by('sending')]);
+	const failed = by('failed');
+	const act = async (path, question) => {
+		if (question && !confirm(question)) return;
+		try { refresh(await api('/mails/' + m.id + path, { method: 'POST', json: {} })); } catch (er) { toast(er.message); }
+	};
+	const active = m.auto_later && m.status === 'started' && (e.end_date || e.start_date) >= localDate();
+	const badges = [
+		m.status === 'planned' ? h('span', { class: 'lr-badge info' }, _t('Planned for {time}', { time: formatDateTime(m.send_at) })) : null,
+		m.status === 'stopped' ? h('span', { class: 'lr-badge missing' }, _t('Stopped')) : null,
+		active ? h('span', { class: 'lr-badge info' }, _t('Also for later registrations')) : null,
+		open ? h('span', { class: 'lr-badge warn' }, _n('%n still to send', '%n still to send', open)) : null,
+		failed.length ? h('span', { class: 'lr-badge fail' }, _n('%n failed', '%n failed', failed.length)) : null,
+		sent ? h('span', { class: 'lr-badge ok' }, _n('sent to %n family', 'sent to %n families', sent)) : null,
+	];
+	const label = { sent: _t('Email sent'), queued: _t('Waiting'), sending: _t('Sending'), failed: _t('Failed'), covered: _t('Family already has it') };
+	const list = m.recipients.filter(r => label[r.status]).sort((a, b) => (a.name || '').localeCompare(b.name || '', lrLocale()));
+	return h('details', { class: 'lr-panel lr-mail' },
+		h('summary', {}, h('span', { class: 'lr-mail-title' }, m.subject), h('span', { class: 'lr-mail-badges' }, ...badges.filter(Boolean))),
+		h('div', {},
+			h('p', { class: 'lr-small lr-muted' }, _t('Written on {time} by {name}', { time: formatDateTime(m.created_at), name: m.created_by })),
+			h('div', { class: 'lr-mail-body' }, m.body),
+			list.length ? h('ul', { class: 'lr-mail-log' }, ...list.map(r => h('li', {}, h('span', {}, r.name || _t('Cancelled or deleted')),
+				h('span', { class: 'lr-small lr-muted' }, label[r.status] + (r.status === 'sent' ? ' ' + formatDateTime(r.changed_at) : '') + (r.error ? ': ' + MAIL_ERRORS[r.error] : ''))))) : null,
+			formActions(
+				...[m.status !== 'stopped' && (m.status === 'planned' || active || open) ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => act('/stop', m.status === 'planned' ? _t('Do not send this email?') : _t('Stop this email? Whoever already has it keeps it.')) }, m.status === 'planned' ? _t('Withdraw') : _t('Stop')) : null,
+					failed.length && m.status !== 'stopped' ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => act('/retry', failed.some(r => r.error === 'unclear') ? _t('For some families it is unclear whether the email arrived. They may get it twice. Try again?') : null) }, _t('Try again')) : null,
+					h('button', { class: 'lr-btn quiet', type: 'button', onclick: () => reuse(m) }, _t('Use text again'))].filter(Boolean))));
+}
+
+/** Emails written by the team. The confirmation has its place in the settings, it is set up only once. */
+async function mailsTab(c, ctx, data = null) {
+	const { e, api, go } = ctx;
+	const templates = await api('/mail-templates');
+	data = data || await api('/events/' + e.id + '/mails');
+	const refresh = (d = null) => mailsTab(c, ctx, d).catch(er => toast(er.message));
+	const compose = h('div', {});
+	const close = () => put(compose);
+	const write = (opts) => { put(compose, mailComposer(e, api, data, templates, { ...opts, done: () => refresh(), cancel: close })); compose.scrollIntoView({ block: 'start' }); };
+	put(c,
+		h('div', { class: 'lr-mail-new' }, h('button', { class: 'lr-btn', type: 'button', onclick: () => write({}) }, _t('New message'))),
+		compose,
+		data.mails.length ? h('div', {}, ...data.mails.map(m => mailCard(m, e, api, refresh, (x) => write({ start: { subject: x.subject, body: x.body } })))) : emptyState(_t('No messages yet.')),
+		h('p', { class: 'lr-small lr-muted' }, _t('The email that confirms a registration is in the settings.'), ' ',
+			h('button', { class: 'lr-link', type: 'button', onclick: () => go('settings', 'confirmation') }, _t('Open confirmation email'))));
+}
+
+/** The email every family gets when its registration is confirmed. */
+async function confirmationSection(c, ctx) {
+	const { e, api, saved } = ctx;
+	const [templates, data] = await Promise.all([api('/mail-templates'), api('/events/' + e.id + '/mails')]);
+	const refresh = () => saved();
+	const compose = h('div', {});
+	const write = (start) => {
+		put(compose, mailComposer(e, api, data, templates, { confirmation: true, start, done: refresh, cancel: refresh }));
+		compose.scrollIntoView({ block: 'start' });
+	};
+	const own = data.confirmation;
+	const usual = async () => {
+		if (!confirm(_t('Go back to the usual confirmation? Your text for this event is lost.'))) return;
+		try {
+			const r = await api('/events/' + e.id + '/confirmation-mail', { method: 'PUT', json: {} });
+			if (r.sync_result && !r.sync_result.ok) toast(_t('Saved, sync error: ') + r.sync_result.error);
+			refresh();
+		} catch (er) { toast(er.message); }
+	};
+	const firstText = templates.builtin.find(t => t.id === 'confirmation');
+	put(c,
+		h('div', { class: 'lr-regstate' },
+			h('div', { class: 'lr-regstate-text' }, h('div', {}, h('strong', {}, _t('Confirmation email')), ' ',
+				h('span', { class: 'lr-badge ' + (own && !data.confirmation_missing.length ? 'ok' : 'missing') }, own ? _t('Own text') : _t('Usual text'))),
+			h('div', { class: 'lr-small lr-muted' }, own ? own.subject : _t('Every family gets it when the registration is confirmed. You can write your own with location, meeting point and insurance.')),
+			own && data.confirmation_missing.length ? h('p', { class: 'lr-eventerror' }, _t('Families get the usual confirmation until these are filled in: {names}', { names: data.confirmation_missing.map(n => '{' + n + '}').join(', ') })) : null,
+			own && data.website_ready === false ? h('p', { class: 'lr-eventerror' }, _t('The plugin on the website is too old for this. Families get the usual confirmation until you update it to 3.10.0 or newer.')) : null),
+			h('div', { class: 'lr-regstate-actions' },
+				own ? h('button', { class: 'lr-btn quiet', type: 'button', onclick: usual }, _t('Usual text')) : null,
+				h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => write(own || firstText) }, own ? _t('Edit') : _t('Write own text')))),
+		own ? h('section', { class: 'lr-mail-preview' }, h('h4', {}, own.subject), h('div', { class: 'lr-mail-body' }, own.body)) : null,
+		compose);
+}
+
+async function viewMailTemplates(v, ME, { api }) {
+	const data = await api('/mail-templates');
+	const reload = () => viewMailTemplates(v, ME, { api });
+	const known = ['kind', 'eltern', 'veranstaltung', 'zeitraum', 'beginn', 'ende', 'ort', 'beschreibung', 'beitrag', 'familie', 'absender', ...BANK_NAMES, 'zahlung', 'überweisung', 'widerruf', 'kontakt'];
+	const box = h('div', {});
+	const edit = (t) => {
+		const name = h('input', { type: 'text', maxlength: 100, value: t.name || '' });
+		const text = mailTextFields({ subject: t.subject, body: t.body, known });
+		put(box, h('div', { class: 'lr-panel lr-panel-open lr-mail-form' }, h('h3', {}, t.id ? _t('Edit template') : _t('New template')),
+			h('div', { class: 'lr-formgrid' }, field(_t('Name'), name, 12)), text.el,
+			h('p', { class: 'lr-small lr-muted' }, _t('{zahlung}, {überweisung}, {widerruf} and {kontakt} only work in the confirmation, {eltern} and {beitrag} only in messages.')),
+			formActions(h('button', { class: 'lr-btn', type: 'button', onclick: async () => {
+				try {
+					await api('/mail-templates' + (t.id ? '/' + t.id : ''), { method: t.id ? 'PUT' : 'POST', json: { name: name.value, ...text.get() } });
+					toast(_t('Saved'), false); reload();
+				} catch (er) { toast(er.message); }
+			} }, _t('Save')), h('button', { class: 'lr-btn quiet', type: 'button', onclick: () => put(box) }, _t('Cancel')))));
+		box.scrollIntoView({ block: 'start' });
+		name.focus();
+	};
+	const remove = async (t) => {
+		if (!confirm(_t('Delete template "{label}"?', { label: t.name }))) return;
+		try { await api('/mail-templates/' + t.id, { method: 'DELETE' }); toast(_t('Deleted'), false); reload(); } catch (er) { toast(er.message); }
+	};
+	put(v, lrPageHeader({ kicker: settingsBack(), title: _t('Email templates'),
+		lede: _t('Texts for messages and confirmations. You choose them in an event under "Messages".'),
+		actions: [h('button', { class: 'lr-btn', type: 'button', onclick: () => edit({}) }, _t('New template'))] }),
+	box,
+	h('div', { class: 'lr-cardsgrid' }, ...data.own.map(t => itemCard({ title: t.name, onclick: () => edit(t), meta: t.subject,
+		actions: [menuButton(_t('Actions'), [{ label: _t('Edit'), onclick: () => edit(t) }, { label: _t('Delete'), danger: true, onclick: () => remove(t) }])] })),
+	...data.builtin.map(t => itemCard({ title: t.name, onclick: () => edit({ ...t, id: null }), meta: t.subject, trailing: h('span', { class: 'lr-badge missing' }, _t('Example')),
+		actions: [h('button', { class: 'lr-btn quiet', type: 'button', onclick: () => edit({ ...t, id: null }) }, _t('Use as a starting point'))] }))));
+}
+
+/* ---- Settings of the whole app ---- */
+
+function settingsBack(href = '#/einstellungen', label = _t('Settings')) {
+	return h('a', { class: 'lr-eventback', href }, '‹ ' + label);
+}
+
+/** Everything that applies to all events. What belongs to one event is in the event itself. */
+async function viewSettings(v, ME) {
+	const may = (...caps) => caps.every(c => ME.caps[c]);
+	const items = [
+		may('events.write') ? [_t('Event templates'), _t('Defaults for new events, with questions for the form and timelines.'), '#/einstellungen/vorlagen'] : null,
+		may('messages.send') ? [_t('Email templates'), _t('Texts for messages and confirmations.'), '#/einstellungen/e-mail-vorlagen'] : null,
+		may('messages.send', 'events.write') ? [_t('Sender'), _t('Name and reply address of the emails.'), '#/einstellungen/absender'] : null,
+		may('settings.manage', 'presale.verify') ? [_t('Partner associations'), _t('Associations whose members count as members, and when to check again.'), '#/einstellungen/partnerverbaende'] : null,
+		window.OC?.isUserAdmin?.() ? [_t('Connection to the website'), _t('Address and secret for the website. Opens the Nextcloud administration.'), OC.generateUrl('/settings/admin/leiterrunde')] : null,
+	].filter(Boolean);
+	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: _t('Settings'), lede: _t('Applies to all events. The settings of a single event are in the event itself.') }),
+		h('div', { class: 'lr-cardsgrid' }, ...items.map(([title, meta, href]) => itemCard({ title, meta, href }))));
+}
+
+async function viewMailSender(v, ME, { api }) {
+	const data = await api('/mail-templates');
+	const reload = () => viewMailSender(v, ME, { api });
+	const sender = h('input', { type: 'text', maxlength: 100, value: data.sender_name, placeholder: data.default_sender_name });
+	const replyTo = h('input', { type: 'email', value: data.reply_to, placeholder: _t('Whoever sends the message') });
+	put(v, lrPageHeader({ kicker: settingsBack(), title: _t('Sender') }), h('div', { class: 'lr-form' }, h('div', { class: 'lr-formgrid' },
+		field(_t('Name of the sender'), sender, 6, _t('Also used for {name}.', { name: '{absender}' })), field(_t('Replies go to'), replyTo, 6)),
+	formActions(h('button', { class: 'lr-btn', type: 'button', onclick: async () => {
+		try { await api('/mail-sender', { method: 'PUT', json: { sender_name: sender.value, reply_to: replyTo.value } }); toast(_t('Saved'), false); reload(); } catch (er) { toast(er.message); }
+	} }, _t('Save')))));
+}
+
+async function viewPartners(v, ME, { api }) {
+	const data = await api('/memberships');
+	const groupsTa = h('textarea', { rows: 6 }, (data.groups || []).join('\n'));
+	const recheckIn = h('input', { type: 'number', min: 1, max: 120, value: data.recheck_months || 12 });
+	put(v, lrPageHeader({ kicker: settingsBack(), title: _t('Partner associations') }), h('div', { class: 'lr-form lr-formgrid' },
+		field(_t('Partner associations (one per line)'), groupsTa, 8), field(_t('Re-check reminder (months)'), recheckIn, 4),
+		formActions(h('button', { class: 'lr-btn', type: 'button', onclick: async () => {
+			try {
+				await api('/settings', { method: 'PUT', json: { membership_groups: groupsTa.value, membership_recheck_months: recheckIn.value ? +recheckIn.value : 12 } });
+				toast(_t('Saved'), false);
+			} catch (er) { toast(er.message); }
+		} }, _t('Save')))));
+}
+
 mountApp({
 	appId: APP,
 	title: _t('Events'),
@@ -1772,7 +2344,14 @@ mountApp({
 		'#/liste': viewListe,
 		'#/neu': eventForm,
 		'#/detail': viewDetail,
+		'#/einstellungen': viewSettings,
+		'#/einstellungen/vorlagen': viewTemplates,
+		'#/einstellungen/e-mail-vorlagen': viewMailTemplates,
+		'#/einstellungen/absender': viewMailSender,
+		'#/einstellungen/partnerverbaende': viewPartners,
+		// Addresses from before 0.0.24, for bookmarks and links in other apps.
 		'#/templates': viewTemplates,
+		'#/mail-templates': viewMailTemplates,
 		'#/template-new': viewTemplateNew,
 		'#/template': viewTemplate,
 		'#/fieldset-new': viewFieldSetNew,
@@ -1783,6 +2362,7 @@ mountApp({
 		'#/termin-neu': viewTerminNeu,
 		'#/termin': viewTermin,
 		'#/anmeldungen': viewAnmeldungen,
+		'#/familien/mitgliedschaften': viewMitgliedschaften,
 		'#/mitgliedschaften': viewMitgliedschaften,
 		'#/familien': viewFamilien,
 		'#/familie': viewFamilie,

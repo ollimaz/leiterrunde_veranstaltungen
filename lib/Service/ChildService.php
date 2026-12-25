@@ -36,6 +36,7 @@ class ChildService {
 		private EventMapper $events,
 		private FamilyService $families,
 		private AuditService $audit,
+		private KioskService $kiosk,
 	) {
 	}
 
@@ -67,6 +68,7 @@ class ChildService {
 				throw new ApiException('The child is still registered for an event. Cancel the registration first.', 422);
 			}
 		}
+		$this->kiosk->requirePaidOut($regs);
 		foreach ($regs as $r) {
 			$this->families->anonymizeRegistration($r);
 		}

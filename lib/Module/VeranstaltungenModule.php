@@ -33,6 +33,7 @@ class VeranstaltungenModule implements IModule, \OCA\Leiterrunde\Module\IEventCa
 		private ?MembershipVerificationMapper $membershipMapper = null,
 		private ?EventFlyerMapper $flyerMapper = null,
 		private ?\OCA\LeiterrundeVeranstaltungen\Service\MembershipService $memberships = null,
+		private ?\OCA\LeiterrundeVeranstaltungen\Db\EventTeamMapper $teamMapper = null,
 	) {
 	}
 
@@ -53,6 +54,9 @@ class VeranstaltungenModule implements IModule, \OCA\Leiterrunde\Module\IEventCa
 			new CapabilityDefinition('events.read', $this->l10n->t('Read events'), $this->l10n->t('Events'), ['any']),
 			new CapabilityDefinition('events.write', $this->l10n->t('Write events'), $this->l10n->t('Events'), ['vorstand', 'admin']),
 			new CapabilityDefinition('registrations.read', $this->l10n->t('Read registrations'), $this->l10n->t('Events'), ['vorstand', 'kasse', 'admin']),
+			new CapabilityDefinition('messages.send', $this->l10n->t('Write emails to families'), $this->l10n->t('Events'), ['vorstand', 'admin']),
+			new CapabilityDefinition('kiosk.sell', $this->l10n->t('Sell at the kiosk'), $this->l10n->t('Events'), ['vorstand', 'kasse', 'admin']),
+			new CapabilityDefinition('kiosk.manage', $this->l10n->t('Manage pocket money and limits'), $this->l10n->t('Events'), ['vorstand', 'kasse', 'admin']),
 			new CapabilityDefinition('presale.verify', $this->l10n->t('Verify pre-sale access'), $this->l10n->t('Events'), ['vorstand', 'admin']),
 			new CapabilityDefinition('flyer.approve', $this->l10n->t('Approve event flyers'), $this->l10n->t('Events'), ['vorstand', 'admin']),
 			new CapabilityDefinition('families.read', $this->l10n->t('Read families'), $this->l10n->t('Events'), ['vorstand', 'admin']),
@@ -62,7 +66,12 @@ class VeranstaltungenModule implements IModule, \OCA\Leiterrunde\Module\IEventCa
 
 	public function eventOptions(): array {
 		$this->perm->require('events.read');
-		return array_map(static fn ($e) => ['id' => $e->getId(), 'title' => $e->getTitle()], $this->eventMapper->findAll());
+		$person = $this->perm->currentPerson();
+		$own = $person !== null && $this->teamMapper !== null ? $this->teamMapper->eventIdsForPerson($person->getId()) : [];
+		return array_map(static fn ($e) => [
+			'id' => $e->getId(), 'title' => $e->getTitle(), 'start_date' => $e->getStartDate(),
+			'in_team' => in_array($e->getId(), $own, true),
+		], $this->eventMapper->findAll());
 	}
 
 	public function requireEvent(int $id): void {

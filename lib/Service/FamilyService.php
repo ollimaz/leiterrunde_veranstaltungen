@@ -722,6 +722,38 @@ class FamilyService {
 		return $best;
 	}
 
+	/**
+	 * Alle gespeicherten Datensätze derselben Familie (E-Mail, Nachname, Adresse) und das angemeldete Kind darin.
+	 * Anders als beim Zusammenführen spielt die Einwilligung keine Rolle: Es geht nur um den Geschwisterpreis.
+	 * @param ?int $guardianId bekannte Familie, sonst zählen die Formulardaten
+	 * @param array{child_id?: ?int, first_name?: string, last_name?: string, birthdate?: ?string} $child
+	 * @return array{guardians: int[], children: int[]}
+	 */
+	public function sameFamily(?int $guardianId, mixed $guardianData, array $child, int $now): array {
+		$guardians = $guardianId === null ? [] : [$guardianId];
+		$children = isset($child['child_id']) ? [$child['child_id']] : [];
+		if ($guardianId !== null) {
+			$form = $this->guardianMapper->findByIds([$guardianId])[0] ?? new Guardian();
+		} else {
+			$form = new Guardian();
+			if (is_array($guardianData)) {
+				$this->applyGuardianData($form, $guardianData, $now);
+			}
+		}
+		$key = self::familyKey($form);
+		foreach ($key === null ? [] : $this->guardianMapper->findAllByEmail((string)$form->getEmail()) as $g) {
+			if (self::familyKey($g) !== $key) {
+				continue;
+			}
+			$guardians[] = $g->getId();
+			$known = $this->findChildOf($g, $child);
+			if ($known !== null) {
+				$children[] = $known->getId();
+			}
+		}
+		return ['guardians' => array_values(array_unique($guardians)), 'children' => array_values(array_unique($children))];
+	}
+
 	private static function isValidDate(string $date): bool {
 		if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
 			return false;

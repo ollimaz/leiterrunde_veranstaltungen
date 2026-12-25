@@ -50,6 +50,7 @@ class RegistrationsControllerTest extends TestCase {
 			$this->createStub(\OCA\Leiterrunde\Module\ModuleRegistry::class),
 			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\RegistrationDetailsService::class),
 			$sync,
+			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\KioskService::class),
 		);
 		$sync->expects($this->once())->method('announceRegistrations');
 

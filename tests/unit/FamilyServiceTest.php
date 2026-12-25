@@ -562,4 +562,26 @@ class FamilyServiceTest extends TestCase {
 			'guardian' => ['name' => 'Max Mustermann'],
 		], '2027-08-01', time());
 	}
+
+	public function testSameFamilyNeedsEmailSurnameAndAddress(): void {
+		$stored = $this->guardian(2, false);
+		$stored->setStreet('Musterstraße');
+		$stored->setHouseNumber('5a');
+		$stored->setZip('45657');
+		$gm = $this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class);
+		$gm->method('findAllByEmail')->willReturn([$stored]);
+		$cm = $this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class);
+		$cm->method('findForGuardian')->willReturn([$this->child(7, 2)]);
+		$svc = $this->service(['guardianMapper' => $gm, 'childMapper' => $cm]);
+		$form = ['name' => 'Erika Mustermann', 'email' => 'Max@example.org', 'street' => 'Musterstr.', 'house_number' => '5 a', 'zip' => '45657', 'city' => 'X'];
+		$tom = ['first_name' => 'Tom', 'last_name' => 'Mustermann', 'birthdate' => '2016-01-01'];
+		$emma = ['first_name' => 'Emma', 'last_name' => 'Mustermann', 'birthdate' => '2014-03-02'];
+
+		$this->assertSame(['guardians' => [2], 'children' => []], $svc->sameFamily(null, $form, $tom, time()));
+		$this->assertSame(['guardians' => [2], 'children' => [7]], $svc->sameFamily(null, $form, $emma, time()), 'the child itself is no sibling');
+		foreach ([['name' => 'Erika Beispiel'], ['house_number' => '6'], ['zip' => '45658']] as $other) {
+			$this->assertSame([], $svc->sameFamily(null, $other + $form, $tom, time())['guardians']);
+		}
+		$this->assertSame(['guardians' => [], 'children' => []], $svc->sameFamily(null, null, $tom, time()));
+	}
 }

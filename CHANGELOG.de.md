@@ -1,0 +1,31 @@
+# Änderungen
+
+Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
+
+## 0.0.26 – 2026-12-25
+
+### Neu
+
+- **Kiosk mit Taschengeld:** Ihr zahlt Taschengeld ein, und die Kinder kaufen an der Kasse auf dem Laptop ein, mit Bildern der Produkte. Ein Tageslimit gilt für alle, für einzelne Kinder und Tage könnt ihr es ändern. Was nicht mehr ins Guthaben oder Limit passt, wird grau.
+- **Verkaufen ohne Internet:** Fällt die Verbindung aus, verkauft ihr einfach weiter. Die Kasse überträgt alles, sobald sie wieder online ist. Nutzt offline nur einen Laptop, lasst die Seite offen und meldet euch erst von Nextcloud ab, wenn alles übertragen ist.
+- **Fehler korrigieren:** Jede Buchung im Kiosk lässt sich rückgängig machen und bleibt im Verlauf sichtbar.
+- **Nachrichten an Familien:** Schreibt allen Familien einer Veranstaltung oder nur einzelnen. Eine Packliste geht auf Wunsch auch an alle, die sich später anmelden.
+- **E-Mail-Vorlagen:** Speichert Texte mit Platzhaltern für Name, Veranstaltung und Preis und verwendet sie wieder.
+- **Eigene Anmeldebestätigung:** Für jede Veranstaltung könnt ihr einen eigenen Text hinterlegen. Dafür braucht es das WordPress-Plugin ab 3.10.0.
+- **Bankkonto je Veranstaltung:** Ihr wählt, auf welches Konto die Familien überweisen. Dafür braucht es die App Finanzen ab 0.0.10.
+- **Belege:** Belege lassen sich direkt auf der Seite der Veranstaltung hochladen und prüfen.
+
+### Geändert
+
+- **Übersichtlichere Veranstaltungsseite:** weniger Reiter, eine Liste mit offenen Aufgaben und alle Einstellungen an einem Ort.
+- **Geschwisterpreis:** Er gilt jetzt auch, wenn ein Geschwisterkind erst später angemeldet wird.
+- **Eine Bestätigung je Familie:** Bestätigt das Team Geschwister, bekommt die Familie eine gemeinsame E-Mail.
+
+### Behoben
+
+- Die App lässt sich jetzt auch auf einer ganz neuen Nextcloud 29, 30, 31 oder 32 installieren. Bisher brach das mit einem Fehler ab. Wer die App schon nutzt, war davon nicht betroffen.
+
+### Nach dem Update
+
+- Vorstand, Kasse und Admins können den Kiosk nutzen. Anderen gebt ihr das Recht unter „Rollen & Berechtigungen“.
+- Öffnet jede veröffentlichte Veranstaltung einmal und speichert sie, damit die Website die neuen Angaben bekommt.

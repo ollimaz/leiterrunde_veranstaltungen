@@ -428,6 +428,8 @@ class EventTemplateService {
 			'title_suggestion' => $titleSuggestion === '' ? null : $titleSuggestion,
 			'capacity' => self::nullableInt($input['capacity'] ?? null, 1, 10000, 'Invalid template capacity'),
 			'fee' => self::nullableMoney($input['fee'] ?? null, 'Invalid template fee'),
+			'bank_account_id' => self::nullableInt($input['bank_account_id'] ?? null, 1, PHP_INT_MAX, 'Invalid bank account'),
+			'mail_template_id' => self::nullableInt($input['mail_template_id'] ?? null, 1, PHP_INT_MAX, 'Invalid template'),
 			'reg_deadline_offset' => self::nullableInt($input['reg_deadline_offset'] ?? null, -365, 365, 'Invalid registration deadline offset'),
 			'reg_fields_set' => $regFieldsSet,
 			'reg_fields' => self::normalizeRegFields($input['reg_fields'] ?? []),
@@ -710,6 +712,9 @@ class EventTemplateService {
 		}
 		if (!isset($provided['fee']) && $t['fee'] !== null) {
 			$event->setFee($t['fee']);
+		}
+		if (!isset($provided['bank_account_id'])) {
+			$event->setBankAccountId($t['bank_account_id'] ?? null);
 		}
 		if (!isset($provided['reg_fields'])) {
 			$event->setRegFields((string)json_encode($t['reg_fields'], JSON_UNESCAPED_UNICODE));

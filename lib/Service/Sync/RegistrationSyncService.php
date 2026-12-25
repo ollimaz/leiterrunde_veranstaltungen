@@ -173,7 +173,9 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 			$result['presale_access'] = $this->approval->hasAccess($event, $ids['child_id']);
 			$result['presale_expires_at'] = $access?->getExpiresAt();
 			$result['member'] = $this->approval->isVerifiedMember($ids['child_id']);
-			$result['sibling_registered'] = $this->approval->hasSibling($event, $ids['guardian_id'], null, $ids['child_id']);
+			$child = $this->families->peekChild(['lookup_token' => $result['lookup_token']], $now);
+			$same = $this->families->sameFamily($ids['guardian_id'], null, $child, $now);
+			$result['sibling_registered'] = $this->approval->hasSibling($event, $same['guardians'], null, $same['children']);
 		}
 		return $result;
 	}
@@ -342,9 +344,17 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 			&& ($number === '' || !$this->memberships->isValidGroup($group))) {
 			throw new ApiException('member number not confirmed', 422);
 		}
-		if ($ticket['id'] === TicketService::SIBLING
-			&& !$this->approval->hasSibling($event, $child['guardian_id'] ?? null, $bookingId === '' ? null : $bookingId, $childId)) {
-			throw new ApiException('sibling ticket not available', 422);
+		if (in_array($ticket['id'], [TicketService::REGULAR, TicketService::MEMBER, TicketService::SIBLING], true)) {
+			$same = $this->families->sameFamily($child['guardian_id'] ?? null, $reg['guardian'] ?? null, $child, $now);
+			$sibling = $this->approval->hasSibling($event, $same['guardians'], $bookingId === '' ? null : $bookingId, $same['children']);
+			if ($ticket['id'] === TicketService::SIBLING && !$sibling) {
+				throw new ApiException('sibling ticket not available', 422);
+			}
+			// The website cannot know about a sibling who was registered earlier. A cheaper ticket stays.
+			$reduced = $sibling ? TicketService::find($event, TicketService::SIBLING) : null;
+			if ($reduced !== null && (float)$reduced['price'] < (float)$ticket['price']) {
+				$ticket = $reduced;
+			}
 		}
 
 		$bookingGuardianId = null;

@@ -116,3 +116,7 @@ spl_autoload_register(static function (string $class): void {
 		}
 	}
 });
+
+if (!class_exists(\OCP\Defaults::class)) {
+	eval('namespace OCP; class Defaults { public function getName(): string { return "Kolpingjugend"; } }');
+}

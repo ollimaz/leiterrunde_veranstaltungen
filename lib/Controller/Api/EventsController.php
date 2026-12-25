@@ -16,6 +16,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\EventCost;
 use OCA\LeiterrundeVeranstaltungen\Db\EventCostMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\EventFlyerMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
+use OCA\LeiterrundeVeranstaltungen\Db\MailTemplateMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMilestone;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMilestoneMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\EventTeam;
@@ -27,8 +28,11 @@ use OCA\Leiterrunde\Service\PermissionService;
 use OCA\Leiterrunde\Service\SettingsService;
 use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
 use OCA\LeiterrundeVeranstaltungen\Service\AgeRange;
+use OCA\LeiterrundeVeranstaltungen\Service\EventMailService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventMilestoneService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventTemplateService;
+use OCA\LeiterrundeVeranstaltungen\Service\KioskService;
+use OCA\LeiterrundeVeranstaltungen\Service\MailContext;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
 use OCA\LeiterrundeVeranstaltungen\Service\TicketService;
 use OCA\Leiterrunde\Module\ITrainingCheckProvider;
@@ -57,7 +61,11 @@ class EventsController extends ApiController {
 		private ModuleRegistry $modules,
 		private EventSyncService $syncService,
 		private EventTemplateService $templates,
+		private MailContext $mailContext,
+		private MailTemplateMapper $mailTemplates,
 		private EventMilestoneService $milestones,
+		private EventMailService $mails,
+		private KioskService $kiosk,
 		private SettingsService $settings,
 		private AuditService $audit,
 	) {
@@ -105,12 +113,13 @@ class EventsController extends ApiController {
 		?int $age_min = null,
 		?int $age_max = null,
 		?string $confirmation = null,
+		?int $bank_account_id = null,
 	): JSONResponse {
-		return $this->wrap(function () use ($title, $start_date, $template, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation) {
+		return $this->wrap(function () use ($title, $start_date, $template, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation, $bank_account_id) {
 			$this->perm->require('events.write');
 			$e = new Event();
 			$provided = array_filter(
-				compact('title', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max', 'confirmation'),
+				compact('title', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max', 'confirmation', 'bank_account_id'),
 				static fn ($v) => $v !== null
 			);
 			if ($template !== null && $template !== '') {
@@ -121,6 +130,10 @@ class EventsController extends ApiController {
 					throw new ApiException('Start date required', 422);
 				}
 				$this->templates->applyTo($e, $template, $provided, $start_date);
+				$mail = $this->mailTemplates->findById($this->templates->get($template)['mail_template_id'] ?? null);
+				if ($mail !== null) {
+					$e->setMailConfirmation((string)json_encode(['subject' => $mail->getSubject(), 'body' => $mail->getBody()], JSON_UNESCAPED_UNICODE));
+				}
 			}
 			$this->applyFields($e, array_merge($provided, array_filter(
 				compact('start_date', 'event_type', 'audience'),
@@ -165,13 +178,14 @@ class EventsController extends ApiController {
 		?int $age_min = null,
 		?int $age_max = null,
 		?string $confirmation = null,
+		?int $bank_account_id = null,
 	): JSONResponse {
-		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation) {
+		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation, $bank_account_id) {
 			$this->perm->require('events.write');
 			$e = $this->mapper->find($id);
 			$before = $e->jsonSerialize();
 			$params = $this->request->getParams();
-			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max', 'confirmation');
+			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max', 'confirmation', 'bank_account_id');
 			foreach (array_keys($data) as $k) {
 				if (!array_key_exists($k, $params)) {
 					unset($data[$k]);
@@ -203,6 +217,7 @@ class EventsController extends ApiController {
 		return $this->wrap(function () use ($id) {
 			$this->perm->require('events.write');
 			$event = $this->mapper->find($id);
+			$this->kiosk->deleteForEvent($id);
 			$this->milestoneMapper->deleteForEvent($id);
 			$this->presaleAccessMapper->deleteForEvent($id);
 			foreach ($this->flyerMapper->findForEvent($id) as $flyer) {
@@ -213,6 +228,7 @@ class EventsController extends ApiController {
 				}
 			}
 			$this->flyerMapper->deleteForEvent($id);
+			$this->mails->deleteForEvent($id);
 			$this->mapper->delete($event);
 			$this->audit->diff('event', $id, null, ['_action' => 'deleted']);
 			$this->syncService->announceDeletion($event);
@@ -695,6 +711,14 @@ class EventsController extends ApiController {
 				throw new ApiException('Invalid confirmation mode', 422);
 			}
 			$e->setConfirmation($data['confirmation']);
+		}
+		if (array_key_exists('bank_account_id', $data)) {
+			$account = $data['bank_account_id'];
+			// The current one may stay, even if it is not available at the moment.
+			if ($account !== null && $account !== $e->getBankAccountId() && $this->mailContext->account($account) === null) {
+				throw new ApiException('Unknown bank account', 422);
+			}
+			$e->setBankAccountId($account);
 		}
 		if (array_key_exists('tickets', $data)) {
 			$e->setTickets((string)json_encode(TicketService::validate($data['tickets']), JSON_UNESCAPED_UNICODE));

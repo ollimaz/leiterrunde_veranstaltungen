@@ -34,6 +34,14 @@ class EventTeamMapper extends QBMapper {
 		return $this->findEntities($qb);
 	}
 
+	/** @return int[] events with this person in the team */
+	public function eventIdsForPerson(int $personId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->selectDistinct('event_id')->from($this->getTableName())
+			->where($qb->expr()->eq('person_id', $qb->createNamedParameter($personId, IQueryBuilder::PARAM_INT)));
+		return array_map('intval', array_column($qb->executeQuery()->fetchAll(), 'event_id'));
+	}
+
 	/** @return string[] distinct roles */
 	public function distinctRoles(): array {
 		$qb = $this->db->getQueryBuilder();

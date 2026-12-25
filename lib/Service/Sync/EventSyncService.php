@@ -13,6 +13,8 @@ use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Service\SettingsService;
+use OCA\LeiterrundeVeranstaltungen\Service\MailContext;
+use OCA\LeiterrundeVeranstaltungen\Service\MailText;
 use OCA\LeiterrundeVeranstaltungen\Service\MemberListService;
 use OCA\LeiterrundeVeranstaltungen\Service\MembershipService;
 use OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService;
@@ -26,7 +28,7 @@ class EventSyncService {
 	private const DELETIONS = 'pending_deletions';
 	private const DELETION_MAX_AGE = 7 * 86400;
 	/** What the website may use beyond the original contract; older plugins ignore it. */
-	public const FEATURES = ['emergency_contacts', 'registration_changes', 'family_profile'];
+	public const FEATURES = ['emergency_contacts', 'registration_changes', 'family_profile', 'sibling_price'];
 
 	public function __construct(
 		private EventMapper $eventMapper,
@@ -36,6 +38,7 @@ class EventSyncService {
 		private LoggerInterface $logger,
 		private MembershipService $memberships,
 		private MemberListService $memberList,
+		private MailContext $mailContext,
 	) {
 	}
 
@@ -87,6 +90,15 @@ class EventSyncService {
 				'groups' => $this->memberships->groups(),
 			],
 		];
+		$confirmation = MailText::confirmation($event, $this->mailContext->values($event));
+		if ($confirmation !== null) {
+			$payload['confirmation_mail'] = $confirmation;
+		}
+		$account = $this->mailContext->account($event->getBankAccountId());
+		if ($account !== null) {
+			// Replaces the account from the plugin settings wherever this event asks for money.
+			$payload['bank_account'] = array_intersect_key($account, ['holder' => 1, 'iban' => 1, 'bic' => 1, 'bank' => 1]);
+		}
 		$rawJson = (string)json_encode($payload, JSON_UNESCAPED_SLASHES);
 		try {
 			$client = new SyncClient($this->clientService, new Signer($secret));
@@ -96,6 +108,8 @@ class EventSyncService {
 				if (isset($data['remote_id'])) {
 					$event->setRemoteId((string)$data['remote_id']);
 				}
+				$features = is_array($data['features'] ?? null) ? array_values(array_filter($data['features'], 'is_string')) : [];
+				$this->moduleConfig->set('website_features', (string)json_encode($features));
 				$event->setStatus('published');
 				$event->setLastPushedAt(time());
 				$event->setLastSyncStatus('ok');
@@ -109,6 +123,12 @@ class EventSyncService {
 			$this->logger->warning('Leiterrunde Sync: ' . $e->getMessage());
 			return $this->fail($event, 'Sync-Error: ' . $e->getMessage());
 		}
+	}
+
+	/** What the plugin on the website can do, as of the last push; null before the first one. */
+	public function websiteHas(string $feature): ?bool {
+		$features = json_decode($this->moduleConfig->get('website_features', 'null'), true);
+		return is_array($features) ? in_array($feature, $features, true) : null;
 	}
 
 	/**
