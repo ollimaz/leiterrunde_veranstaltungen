@@ -51,10 +51,12 @@ Requires the Leiterrunde app for persons, roles and permissions.]]></description
 	<repair-steps>
 		<post-migration>
 			<step>OCA\LeiterrundeVeranstaltungen\Migration\MigrateConfig</step>
+			<step>OCA\LeiterrundeVeranstaltungen\Migration\LimitFamilies</step>
 			<step>OCA\LeiterrundeVeranstaltungen\Migration\MergeDoubleFamilies</step>
 		</post-migration>
 		<install>
 			<step>OCA\LeiterrundeVeranstaltungen\Migration\MigrateConfig</step>
+			<step>OCA\LeiterrundeVeranstaltungen\Migration\LimitFamilies</step>
 		</install>
 	</repair-steps>
 	<settings>

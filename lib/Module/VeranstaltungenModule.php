@@ -60,7 +60,7 @@ class VeranstaltungenModule implements IModule, \OCA\Leiterrunde\Module\IEventCa
 			new CapabilityDefinition('kiosk.manage', $this->l10n->t('Manage pocket money and limits'), $this->l10n->t('Events'), ['vorstand', 'kasse', 'admin']),
 			new CapabilityDefinition('presale.verify', $this->l10n->t('Verify pre-sale access'), $this->l10n->t('Events'), ['vorstand', 'admin']),
 			new CapabilityDefinition('flyer.approve', $this->l10n->t('Approve event flyers'), $this->l10n->t('Events'), ['vorstand', 'admin']),
-			new CapabilityDefinition('families.read', $this->l10n->t('Read families'), $this->l10n->t('Events'), ['vorstand', 'admin']),
+			new CapabilityDefinition('families.read', $this->l10n->t('Read families'), $this->l10n->t('Events'), ['admin']),
 			new CapabilityDefinition('families.write', $this->l10n->t('Write/delete families'), $this->l10n->t('Events'), ['admin']),
 		];
 	}

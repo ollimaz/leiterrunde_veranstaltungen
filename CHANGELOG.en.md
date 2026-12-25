@@ -11,12 +11,18 @@ What is new for the people using this app. Older versions: https://github.com/ol
 ### Changed
 
 - **Details only for the team:** Everyone with the permission sees who is registered. Contact details, birthdates, answers, payments and messages are now only visible to the team of that event, and only the team can change its registrations. For this, the person in the team must be linked to a Nextcloud account under “People”. Leiterrunde admins still see everything. You can give this to other roles with the new permission “See all data of registrations without being in the team”.
+- **Families only for admins:** Only Leiterrunde admins still see the “Families” area, and only they can register children by hand. You can open it for other roles again with “Read families” under “Roles & permissions”.
 - **Places at a glance:** The bar under “Registrations” now also shows registrations that are not confirmed yet, hatched and with their number. If there are more than places, a line marks the last place.
 - **Confirming when full:** If you confirm a single registration although all places are taken, the app asks first.
 
 ### Fixed
 
 - If you cancel an unpaid registration in the list, its open amount now disappears from Finances. If you reactivate it, the amount comes back. Paid registrations and earlier cancellations stay as they are.
+
+### After the update
+
+- Add everyone who takes part under “Team” on each event. Otherwise only admins see contact details, answers and payments there.
+- Check under “People” that everyone in the team is linked to their Nextcloud account. They also need the permission to see registrations. Board and treasurer already have it, and you can give it to leaders under “Roles & permissions”.
 
 ## 0.0.28 – 2026-12-25
 

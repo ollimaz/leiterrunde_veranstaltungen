@@ -11,12 +11,18 @@ Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiter
 ### Geändert
 
 - **Einzelheiten nur für das Team:** Wer die Berechtigung hat, sieht, wer angemeldet ist. Kontaktdaten, Geburtsdatum, Antworten, Zahlungen und Nachrichten sieht jetzt nur noch das Team der Veranstaltung, und nur das Team kann Anmeldungen ändern. Dafür muss die Person im Team unter „Personen“ mit ihrem Nextcloud-Konto verknüpft sein. Leiterrunde-Admins sehen weiterhin alles. Mit der neuen Berechtigung „Alle Angaben zu Anmeldungen sehen, auch ohne im Team zu sein“ könnt ihr das auch anderen Rollen geben.
+- **Familien nur für Admins:** Den Bereich „Familien“ sehen jetzt nur noch Leiterrunde-Admins. Auch Kinder von Hand anmelden können nur noch sie. Unter „Rollen & Berechtigungen“ könnt ihr das mit „Familien lesen“ wieder für andere Rollen öffnen.
 - **Plätze auf einen Blick:** Der Balken unter „Anmeldungen“ zeigt jetzt auch Anmeldungen, die noch nicht bestätigt sind, schraffiert und mit Anzahl. Sind es mehr als Plätze, markiert ein Strich den letzten Platz.
 - **Bestätigen, obwohl alles voll ist:** Bestätigt ihr eine einzelne Anmeldung, obwohl alle Plätze vergeben sind, fragt die App vorher nach.
 
 ### Behoben
 
 - Storniert ihr eine unbezahlte Anmeldung in der Liste, verschwindet jetzt auch der offene Betrag in den Finanzen. Reaktiviert ihr sie, ist er wieder da. Bezahlte Anmeldungen und frühere Stornierungen bleiben, wie sie sind.
+
+### Nach dem Update
+
+- Tragt bei jeder Veranstaltung unter „Team“ ein, wer dabei ist. Sonst sehen dort nur Admins Kontaktdaten, Antworten und Zahlungen.
+- Prüft unter „Personen“, ob alle im Team mit ihrem Nextcloud-Konto verknüpft sind. Außerdem brauchen sie die Berechtigung, Anmeldungen zu sehen. Vorstand und Kasse haben sie schon, Leitern gebt ihr sie unter „Rollen & Berechtigungen“.
 
 ## 0.0.28 – 2026-12-25
 

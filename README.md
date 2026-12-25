@@ -44,7 +44,7 @@
 ### Datenschutz
 
 - Alle Daten liegen in eurer Nextcloud. Familien ohne Einwilligung werden nach der Veranstaltung wieder gelöscht.
-- Wer Familien und Anmeldungen sehen darf, legt ihr über Rechte fest.
+- Kontaktdaten, Antworten und Zahlungen einer Veranstaltung sieht nur ihr Team, alle Familien sehen nur Admins. Beides könnt ihr über Rechte ändern.
 - Öffnet ein Konto ungewöhnlich viele verschiedene Familien, wird es langsamer und am Ende gesperrt, bis ihr es freigebt.
 
 ## Die Apps der Leiterrunde
