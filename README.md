@@ -1,41 +1,96 @@
-# Leiterrunde – Veranstaltungen (Events)
+# Leiterrunde: Veranstaltungen
 
-Module app of the [Leiterrunde](https://github.com/ollimaz/leiterrunde) suite:
-events with team, costs and registrations, synchronized with the public
-website.
+**Freizeiten, Zeltlager und Aktionen planen, mit Anmeldung über eure Website:** Familien melden ihre Kinder in WordPress an, und das Team hat alles in Nextcloud, von der Warteliste bis zum Kiosk im Lager.
 
-> **Requires** the core app [`leiterrunde`](https://github.com/ollimaz/leiterrunde)
-> to be enabled first.
+*English: events and registrations for a youth leader team in Nextcloud, connected to a WordPress website. The interface is available in German and English.*
 
-## Features
+[Im Nextcloud App Store](https://apps.nextcloud.com/apps/leiterrunde_veranstaltungen) · [Alle Versionen](https://github.com/ollimaz/leiterrunde_veranstaltungen/releases) · [Änderungen](CHANGELOG.de.md) · [Fehler melden](https://github.com/ollimaz/leiterrunde_veranstaltungen/issues)
 
-- **Events** — full event management with dates, location, fee, capacity, registration deadline and configurable registration fields
-- **Templates & timeline** — configurable event templates prefill event settings and materialize deadline/subsidy milestones on a per-event timeline; reusable registration-field sets and timeline presets can be shared by multiple templates
-- **Team & costs** — team assignment with role checks (`team-check`) and cost tracking per event
-- **Registrations** — inbound registration sync from the public website, verified by the core app's HMAC-signed sync endpoint
-- **Verified pre-sale** — configurable per-event early access for verified children; other registrations remain pending and are approved automatically after the pre-sale ends
-- **Family database** — consent-based child/guardian linkage with e-mail-code verification, retention limits and purge/anonymization jobs
-- **Outbound sync** — published events are pushed to the website (`POST <remote_url>/wp-json/leiterrunde-anmeldung/v1/event`, signed JSON payload); failed pushes are retried by `SyncRetryJob` (15 min)
-- **Payment obligations** — registrations create/cancel obligations via the finances module (`IObligationProvider`) when it is active
-- **Dashboard widget** — upcoming events on the Nextcloud dashboard
+![Eine Veranstaltung mit Aufgaben, Zeitplan und Team](.github/screenshots/veranstaltung.png)
 
-## Requirements
+## Was die App kann
 
-- Nextcloud 29 – 36
-- Enabled [`leiterrunde`](https://github.com/ollimaz/leiterrunde) app
-- For website sync: the `leiterrunde-anmeldung` WordPress plugin and a shared
-  secret configured in the admin settings
+### Planen
+
+- **Alles auf einer Seite:** offene Aufgaben, Zeitplan, Team, Anmeldungen und Kosten.
+- **Vorlagen:** Einstellungen, Fragen und Fristen einmal anlegen und für die nächste Freizeit wieder verwenden.
+- **Team:** Mit der App Schulungen seht ihr, wer einsatzbereit ist.
+- **Belege und Beiträge:** Mit der App Finanzen lädt das Team Belege direkt hoch, und offene Beiträge entstehen von selbst.
+
+### Anmeldungen
+
+- **Über die Website:** mit dem WordPress-Plugin [Leiterrunde Anmeldung](https://github.com/ollimaz/leiterrunde-anmeldung). Start, Pause, Preise und Fragen stellt ihr in Nextcloud ein.
+- **Von Hand:** Anmeldungen auf Papier tragt ihr direkt ein, mit Suche nach bekannten Familien.
+- **Warteliste, Altersgrenzen, Vorverkauf für Mitglieder und Geschwisterpreis** sind eingebaut.
+- **Familien:** Bekannte Familien müssen nicht alles neu eingeben. Eltern ändern Telefonnummern, Adresse und Notfallkontakte selbst.
+
+![Anmeldungen mit Beitrag und Zahlungsstand](.github/screenshots/anmeldungen.png)
+
+### Nachrichten
+
+- **E-Mails an Familien:** an alle oder nur einzelne. Eine Packliste geht auf Wunsch auch an alle, die sich später anmelden.
+- **Vorlagen mit Platzhaltern** und ein eigener Text für die Anmeldebestätigung.
+
+### Kiosk
+
+- **Taschengeld statt Bargeld:** einzahlen, einkaufen, am Ende das restliche Guthaben auszahlen.
+- **Tageslimit** für alle, für einzelne Kinder und Tage änderbar.
+- **Geht auch ohne Internet:** Die Kasse verkauft weiter und überträgt alles, sobald sie wieder online ist. Lasst die Seite dabei offen und nutzt offline nur einen Laptop.
+
+![Verkaufen an der Kasse](.github/screenshots/kiosk.png)
+
+![Taschengeld und Limits](.github/screenshots/taschengeld.png)
+
+### Datenschutz
+
+- Alle Daten liegen in eurer Nextcloud. Familien ohne Einwilligung werden nach der Veranstaltung wieder gelöscht.
+- Wer Familien und Anmeldungen sehen darf, legt ihr über Rechte fest.
+- Öffnet ein Konto ungewöhnlich viele verschiedene Familien, wird es langsamer und am Ende gesperrt, bis ihr es freigebt.
+
+## Die Apps der Leiterrunde
+
+| App | Wofür |
+|---|---|
+| [Leiterrunde](https://github.com/ollimaz/leiterrunde) | Personen, Rollen und Rechte, Dokumente. Grundlage für alle anderen Apps |
+| [Veranstaltungen](https://github.com/ollimaz/leiterrunde_veranstaltungen) | Freizeiten und Aktionen mit Anmeldungen, Familien, Nachrichten und Kiosk |
+| [Finanzen](https://github.com/ollimaz/leiterrunde_finanzen) | Auslagen, Zahlungseingänge, Bankkonten |
+| [Schulungen](https://github.com/ollimaz/leiterrunde_schulungen) | Nachweise, Führungszeugnisse, Erinnerungen |
+| [Messdienerplan](https://github.com/ollimaz/leiterrunde_messdienerplan) | Dienstplan mit Abfrage und automatischer Einteilung |
+| [Leiterrunde Anmeldung](https://github.com/ollimaz/leiterrunde-anmeldung) | WordPress-Plugin: Anmeldung auf eurer Website |
 
 ## Installation
 
+Ihr braucht Nextcloud 29 bis 36 und zuerst die App [Leiterrunde](https://github.com/ollimaz/leiterrunde).
+
+1. In Nextcloud als Administrator „Apps“ öffnen und nach „Leiterrunde“ suchen.
+2. Zuerst „Leiterrunde“ installieren, dann „Veranstaltungen“.
+3. Rechte prüfen: Verwaltungseinstellungen, „Leiterrunde“, „Rollen & Berechtigungen“.
+4. Für die Anmeldung auf der Website das WordPress-Plugin [Leiterrunde Anmeldung](https://github.com/ollimaz/leiterrunde-anmeldung) installieren.
+5. In den Verwaltungseinstellungen unter „Leiterrunde“ die Adresse der Website eintragen und das gemeinsame Secret erzeugen. Dasselbe Secret kommt in die Einstellungen des Plugins. Gebt es sonst niemandem.
+6. Eine Veranstaltung anlegen und veröffentlichen. Sie erscheint dann auf der Website.
+
+## For developers
+
+This part is in English, like the source code.
+
+### Install from source
+
 ```bash
 cd /path/to/nextcloud/apps
+git clone https://github.com/ollimaz/leiterrunde.git
 git clone https://github.com/ollimaz/leiterrunde_veranstaltungen.git
-occ app:enable leiterrunde          # core, once
+occ app:enable leiterrunde
 occ app:enable leiterrunde_veranstaltungen
 ```
 
-## API
+### How it works
+
+- Published events are pushed to the website (`POST <remote_url>/wp-json/leiterrunde-anmeldung/v1/event`, signed JSON). `SyncRetryJob` repeats failed pushes every 15 minutes.
+- Registrations arrive through the signed sync endpoint of the core app.
+- Registrations create and cancel payment obligations through `IObligationProvider` when the Finances app is active.
+- Family data is linked with consent, checked with a code by email and removed by a purge job.
+
+### API
 
 Base path `/apps/leiterrunde_veranstaltungen/api` — authentication as in the
 core app (session + `requesttoken`, or HTTP Basic + `OCS-APIRequest: true`).
@@ -54,7 +109,7 @@ pre-sale, family-verification and signature formats. The WordPress plugin
 implementation specification is in
 [docs/wordpress-plugin-prompt.md](docs/wordpress-plugin-prompt.md).
 
-## Localization
+### Localization
 
 Source strings are English; the maintained translation is German (informal
 "du"). Only `l10n/de.json` is maintained — the generated `de.js`,
@@ -62,12 +117,12 @@ Source strings are English; the maintained translation is German (informal
 [`l10n-tools`](https://github.com/ollimaz/leiterrunde/tree/main/l10n-tools)
 from the core app.
 
-## Development
+### Development
 
 ```bash
 cd tests && phpunit -c phpunit.xml
 ```
 
-## License
+## Lizenz
 
 [AGPL-3.0-or-later](LICENSE)
