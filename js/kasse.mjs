@@ -594,7 +594,7 @@ async function start() {
 	const title = h('h1', {});
 	const forget = () => (ops.some(o => !o.done) ? showUnsent() : ask(t('Remove the data from this laptop?'), [h('p', {}, t('Names and balances are deleted from this laptop. In Nextcloud everything stays.'))], [[t('Cancel')], [t('Remove'), () => inTurn(async () => {
 		await write(db, (s, o) => { s.clear(); o.clear(); });
-		location.href = overview;
+		header.querySelector('.back').click();
 	}), 'primary']]));
 	const header = h('header', {}, h('a', { href: overview, class: 'back button', title: t('Close kiosk'), 'aria-label': t('Close kiosk') }, '‹'), title, tabs, status,
 		h('div', { class: 'tools' }, document.fullscreenEnabled ? button('⛶', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}), { class: 'quiet', title: t('Full screen'), 'aria-label': t('Full screen') }) : null,
