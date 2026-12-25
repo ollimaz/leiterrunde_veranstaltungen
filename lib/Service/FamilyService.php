@@ -598,14 +598,15 @@ class FamilyService {
 	}
 
 	/** Doppelt gespeichertes Kind auflösen. Bestätigte Mitgliedschaft und gültiger Vorverkauf gehen nicht verloren. */
-	private function replaceChild(Child $double, Child $keep): void {
+	public function replaceChild(Child $double, Child $keep): void {
 		foreach ($this->regMapper->findForChild($double->getId()) as $reg) {
 			$reg->setChildId($keep->getId());
 			$this->regMapper->update($reg);
 		}
+		// Bei gleichem Stand zählt der Eintrag mit Mitgliedsnummer.
 		$rank = static fn (?MembershipVerification $m): int => match ($m?->getStatus()) {
-			null => 0, MembershipVerification::STATUS_VERIFIED => 3, MembershipVerification::STATUS_PENDING => 2, default => 1,
-		};
+			null => 0, MembershipVerification::STATUS_VERIFIED => 6, MembershipVerification::STATUS_PENDING => 4, default => 2,
+		} + ((string)$m?->getMemberNumber() !== '' ? 1 : 0);
 		$m = $this->membershipMapper->findForChild($double->getId());
 		if ($rank($m) > $rank($this->membershipMapper->findForChild($keep->getId()))) {
 			$this->membershipMapper->deleteForChild($keep->getId());

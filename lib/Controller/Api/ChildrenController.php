@@ -13,6 +13,7 @@ use OCA\Leiterrunde\AppInfo\Application;
 use OCA\Leiterrunde\Controller\Api\ApiController;
 use OCA\Leiterrunde\Service\PermissionService;
 use OCA\LeiterrundeVeranstaltungen\Service\ChildService;
+use OCA\LeiterrundeVeranstaltungen\Service\FamilyMergeService;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\IRequest;
@@ -24,6 +25,7 @@ class ChildrenController extends ApiController {
 		LoggerInterface $logger,
 		private PermissionService $perm,
 		private ChildService $children,
+		private FamilyMergeService $merge,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -42,6 +44,15 @@ class ChildrenController extends ApiController {
 			$this->perm->require('families.write');
 			$this->children->delete($id);
 			return ['ok' => true];
+		});
+	}
+
+	/** The child from_id of the same family becomes part of this one. */
+	#[NoAdminRequired]
+	public function merge(int $id, int $from_id = 0): JSONResponse {
+		return $this->wrap(function () use ($id, $from_id) {
+			$this->perm->require('families.write');
+			return $this->merge->mergeChildren($from_id, $id)->jsonSerialize();
 		});
 	}
 

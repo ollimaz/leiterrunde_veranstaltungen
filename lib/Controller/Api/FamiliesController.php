@@ -27,6 +27,7 @@ use OCA\LeiterrundeVeranstaltungen\Service\ChildService;
 use OCA\LeiterrundeVeranstaltungen\Service\FamilyMergeService;
 use OCA\LeiterrundeVeranstaltungen\Service\FamilyService;
 use OCA\LeiterrundeVeranstaltungen\Service\KioskService;
+use OCA\LeiterrundeVeranstaltungen\Service\RegistrationDetailsService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -95,12 +96,15 @@ class FamiliesController extends ApiController {
 					];
 				}
 			}
-			foreach ($children as $c) {
+			$regs = array_map(fn (Child $c) => $this->regMapper->findForChild($c->getId()), $children);
+			$byId = array_combine(array_map(static fn (Child $c) => $c->getId(), $children), $children);
+			$doubles = RegistrationDetailsService::doubles(array_merge(...$regs), $byId);
+			foreach ($children as $i => $c) {
 				$row = self::childRow($c);
 				$row['membership'] = $memberships[$c->getId()] ?? null;
 				$row['registrations'] = array_map(
-					static fn ($r) => $r->jsonSerialize(),
-					$this->regMapper->findForChild($c->getId())
+					static fn ($r) => $r->jsonSerialize() + ['double_of' => $doubles[$r->getId()] ?? []],
+					$regs[$i]
 				);
 				$g['children'][] = $row;
 			}

@@ -2,6 +2,17 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.29 – 2026-12-25
+
+### New
+
+- **Merge a misspelled child:** If a child is stored twice in the same family because its name was misspelled, you can now merge the two. Choose “Merge with another child” in the child's menu, or simply correct the name. All registrations stay with their status, payment and pocket money. If there are two for the same event, they are marked, and you cancel the one you don't need.
+
+### Changed
+
+- **Places at a glance:** The bar under “Registrations” now also shows registrations that are not confirmed yet, hatched and with their number. If there are more than places, a line marks the last place.
+- **Confirming when full:** If you confirm a single registration although all places are taken, the app asks first.
+
 ## 0.0.28 – 2026-12-25
 
 ### New

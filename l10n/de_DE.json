@@ -1057,7 +1057,24 @@
         "The answers are too long": "Die Antworten sind zu lang",
         "One of the entries is too long": "Eine der Angaben ist zu lang",
         "Please enter the name of the parent or guardian": "Bitte gib den Namen der sorgeberechtigten Person ein",
-        "Please enter a valid email address": "Bitte gib eine gültige E-Mail-Adresse ein"
+        "Please enter a valid email address": "Bitte gib eine gültige E-Mail-Adresse ein",
+        "Please select another child": "Bitte wähle ein anderes Kind aus",
+        "These children belong to different families. Merge the families first.": "Diese Kinder gehören zu verschiedenen Familien. Führe zuerst die Familien zusammen.",
+        "{reg} of {cap} places confirmed": "{reg} von {cap} Plätzen bestätigt",
+        "{n} not confirmed yet": "{n} noch nicht bestätigt",
+        "{n} more than there are places": "{n} mehr, als Plätze da sind",
+        "{target} stays with this name and birthdate. {name} is removed.": "{target} bleibt mit diesem Namen und Geburtsdatum. {name} wird entfernt.",
+        "All registrations stay, with their status, payment and pocket money.": "Alle Anmeldungen bleiben, mit Status, Zahlung und Taschengeld.",
+        "Both are registered for: {events}. Cancel the registration that is not needed afterwards.": "Beide sind angemeldet für: {events}. Storniere danach die Anmeldung, die nicht gebraucht wird.",
+        "One of them has the sibling price. Check afterwards whether it still applies.": "Eine davon hat den Geschwisterpreis. Prüfe danach, ob er noch stimmt.",
+        "Only one membership stays: the confirmed one, otherwise the one of {target}.": "Nur eine Mitgliedschaft bleibt: die bestätigte, sonst die von {target}.",
+        "This cannot be undone automatically.": "Das lässt sich nicht automatisch rückgängig machen.",
+        "Merge {name}": "{name} zusammenführen",
+        "Same child as": "Dasselbe Kind wie",
+        "Merge": "Zusammenführen",
+        "Children merged": "Kinder zusammengeführt",
+        "Merge with another child": "Mit anderem Kind zusammenführen",
+        "This family already has a child with this name and birthdate. Is it the same child? Then merge the two.": "In dieser Familie gibt es schon ein Kind mit diesem Namen und Geburtsdatum. Ist es dasselbe Kind? Dann führe die beiden zusammen."
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }

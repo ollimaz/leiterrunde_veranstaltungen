@@ -304,8 +304,11 @@
 }
 
 .lr .lr-places-bar {
+	position: relative;
+	display: flex;
 	flex: 0 1 220px;
-	height: 6px;
+	min-width: 80px;
+	height: 8px;
 	overflow: hidden;
 	border-radius: 3px;
 	background: var(--color-background-dark);
@@ -315,6 +318,25 @@
 	display: block;
 	height: 100%;
 	background: var(--color-primary-element);
+}
+
+.lr .lr-places-bar i.is-pending {
+	background: repeating-linear-gradient(135deg, var(--color-primary-element) 0 2px, transparent 2px 5px);
+}
+
+.lr .lr-places-bar b {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 2px;
+	background: var(--color-main-text);
+	box-shadow: 0 0 0 2px var(--color-main-background);
+}
+
+.lr .lr-merge-facts {
+	margin: 0;
+	padding-inline-start: 18px;
+	list-style: disc;
 }
 
 .lr .lr-panel-open {

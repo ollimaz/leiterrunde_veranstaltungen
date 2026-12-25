@@ -250,6 +250,75 @@ class FamilyMergeServiceTest extends TestCase {
 		$this->assertSame($kept->getPurgeAfter(), $g->getPurgeAfter());
 	}
 
+	private function membership(int $id, int $child, string $status, ?string $number = null): MembershipVerification {
+		$m = new MembershipVerification();
+		$m->setId($id);
+		$m->setChildId($child);
+		$m->setStatus($status);
+		$m->setMemberNumber($number);
+		return $this->rows['m'][$id] = $m;
+	}
+
+	public function testMergeMisspelledChildKeepsBothRegistrations(): void {
+		$this->family(1);
+		$keep = $this->child(7, 1, 'Emma');
+		$this->child(8, 1, 'Ema', self::SOON + 86400);
+		$this->reg(1, 8, 1, 'pending')->setName('Ema Muster');
+		$this->reg(2, 7, 1);
+		$other = $this->reg(3, 8, 1);
+		$other->setName('Emmi');
+		$other->setEventId(4);
+		$paid = $this->rows['r'][1];
+		$paid->setPaymentState('paid');
+		$paid->setPaymentRef('EVT3-1');
+		$paid->setTicketId('sibling');
+		$paid->setObligationId(12);
+		$this->membership(1, 8, MembershipVerification::STATUS_VERIFIED, '1024');
+		$this->membership(2, 7, MembershipVerification::STATUS_PENDING, '1042');
+		$access = new PresaleAccess();
+		$access->setId(1);
+		$access->setEventId(3);
+		$access->setChildId(8);
+		$this->rows['p'][1] = $access;
+
+		$this->assertSame($keep, $this->services()[0]->mergeChildren(8, 7));
+		$this->assertSame([7], array_keys($this->rows['c']));
+		$this->assertSame(['Emma', self::SOON + 86400], [$keep->getFirstName(), $keep->getPurgeAfter()]);
+		$this->assertSame([7, 7, 7], array_values(array_map(static fn ($r) => $r->getChildId(), $this->rows['r'])));
+		$this->assertSame(['Emma Muster', 'Emma Muster', 'Emmi'], array_values(array_map(static fn ($r) => $r->getName(), $this->rows['r'])));
+		$this->assertSame(['pending', 'paid', 'EVT3-1', 'sibling', 12], [$paid->getStatus(), $paid->getPaymentState(), $paid->getPaymentRef(), $paid->getTicketId(), $paid->getObligationId()]);
+		$this->assertSame(['1024'], array_values(array_map(static fn ($m) => $m->getMemberNumber(), $this->rows['m'])));
+		$this->assertSame(7, $access->getChildId());
+		$this->assertSame([1 => [2], 2 => [1]], RegistrationDetailsService::doubles(array_values($this->rows['r']), $this->rows['c']));
+		$this->assertContains(['child', 7, null, ['merged_records' => ['child' => 8, 'registrations' => [1, 3]]]], $this->audit);
+	}
+
+	public function testMergeChildrenPrefersAMembershipWithNumber(): void {
+		$this->family(1);
+		$this->child(7, 1, 'Emma');
+		$this->child(8, 1, 'Ema');
+		$this->membership(1, 8, MembershipVerification::STATUS_PENDING, '1024');
+		$this->membership(2, 7, MembershipVerification::STATUS_PENDING);
+		$this->services()[0]->mergeChildren(8, 7);
+		$this->assertSame(['1024'], array_values(array_map(static fn ($m) => $m->getMemberNumber(), $this->rows['m'])));
+	}
+
+	public function testMergeChildrenRefusesItselfAndOtherFamilies(): void {
+		$this->family(1);
+		$this->family(2);
+		$this->child(7, 1, 'Emma');
+		$this->child(8, 2, 'Ema');
+		foreach ([[7, 7], [8, 7]] as [$from, $into]) {
+			try {
+				$this->services()[0]->mergeChildren($from, $into);
+				$this->fail('expected ApiException');
+			} catch (\OCA\Leiterrunde\Exception\ApiException $e) {
+				$this->assertSame(422, $e->getStatus());
+			}
+		}
+		$this->assertSame([7, 8], array_keys($this->rows['c']));
+	}
+
 	public function testPossibleDoubles(): void {
 		$g = [$this->family(1), $this->family(2, ['street' => 'Anders']), $this->family(3, ['email' => 'oma@example.org']), $this->family(4, ['email' => null])];
 		$c = [1 => [$this->child(7, 1, 'Emma')], 3 => [$this->child(8, 3, 'Emma')], 4 => [$this->child(9, 4, 'Tom')]];

@@ -429,7 +429,7 @@ async function registrationSection(c, ctx) {
 		exceptions.addEventListener('toggle', () => { if (exceptions.open && !box.childNodes.length) presaleExceptions(box, e, api, registered).catch(er => toast(er.message)); });
 		box.addEventListener('input', (ev) => ev.stopPropagation()); // saved on its own, not with the form
 	}
-	put(c, rows && canWrite ? registrationStatus(e, takenPlaces(e, rows), rows.filter(r => r.status === 'waitlisted').length, { pause: { api, done: ctx.saved } }) : null,
+	put(c, rows && canWrite ? registrationStatus(e, rows, { pause: { api, done: ctx.saved } }) : null,
 		canWrite ? registrationForm(ctx, exceptions) : exceptions);
 }
 
@@ -632,9 +632,26 @@ async function presaleExceptions(c, e, api, registered) {
 			: h('p', { class: 'lr-small' }, _t('There is no child to choose from. You can choose children from “Families” who are not registered for this event yet.')));
 }
 
+/** Confirmed and not yet confirmed registrations next to the places. With more than fit, a line marks the last place. */
+function placesBar(cap, confirmed, pending) {
+	const all = Math.max(cap, confirmed + pending);
+	const over = confirmed + pending - cap;
+	const width = (n) => 'width:' + 100 * n / all + '%';
+	return h('div', { class: 'lr-places' },
+		h('div', { class: 'lr-places-bar', 'aria-hidden': 'true' },
+			h('i', { style: width(confirmed) }), h('i', { class: 'is-pending', style: width(pending) }),
+			over > 0 ? h('b', { style: 'left:' + 100 * cap / all + '%' }) : null),
+		h('span', { class: 'lr-small' }, [
+			_t('{reg} of {cap} places confirmed', { reg: confirmed, cap }),
+			pending ? _t('{n} not confirmed yet', { n: pending }) : null,
+			over > 0 ? _t('{n} more than there are places', { n: over }) : null,
+		].filter(Boolean).join(' · ')));
+}
+
 /** Status line. `settings` leads to the settings, `pause` ({ api, done }) shows the pause switch. */
-function registrationStatus(e, taken, waiting, { pause = null, settings = null }) {
-	const [cls, label, text] = registrationState(e, taken, waiting);
+function registrationStatus(e, regs, { pause = null, settings = null }) {
+	const count = (status) => regs.filter(r => r.status === status).length;
+	const [cls, label, text] = registrationState(e, takenPlaces(e, regs), count('waitlisted'));
 	const toggle = async (ev) => {
 		ev.target.disabled = true;
 		try {
@@ -645,13 +662,10 @@ function registrationStatus(e, taken, waiting, { pause = null, settings = null }
 			pause.done();
 		} catch (er) { toast(er.message); ev.target.disabled = false; }
 	};
-	const share = e.capacity ? Math.min(100, Math.round(100 * taken / e.capacity)) : 0;
 	return h('div', { class: 'lr-regstate' },
 		h('div', { class: 'lr-regstate-text' },
 			h('div', {}, h('span', { class: 'lr-badge ' + cls }, label), ' ', text),
-			e.capacity ? h('div', { class: 'lr-places' },
-				h('div', { class: 'lr-places-bar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + share + '%' })),
-				h('span', { class: 'lr-small' }, _t('{reg} of {cap} places taken', { reg: taken, cap: e.capacity }))) : null),
+			e.capacity ? placesBar(+e.capacity, count('active'), count('pending')) : null),
 		settings || pause ? h('div', { class: 'lr-regstate-actions' },
 			settings ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: settings }, _t('Set up registration')) : null,
 			pause ? h('button', { class: 'lr-btn ' + (e.reg_paused_at ? '' : 'secondary'), type: 'button', onclick: toggle },
@@ -830,6 +844,10 @@ async function regsTab(c, ctx) {
 		if (e.capacity && takenPlaces(e, rows) >= e.capacity && !confirm(_t('All {cap} places are taken. Give {name} a place anyway?', { cap: e.capacity, name: r.name }))) return;
 		patch(r, { status: 'active' });
 	};
+	const confirmOne = (r) => {
+		if (e.capacity && rows.filter(o => o.status === 'active').length >= e.capacity && !confirm(_t('All {cap} places are taken. Give {name} a place anyway?', { cap: e.capacity, name: r.name }))) return;
+		patch(r, { status: 'active' });
+	};
 	// Whoever still waits for the membership decision is confirmed one by one: the price depends on it.
 	const confirmable = canApprove ? rows.filter(r => r.status === 'pending' && !(r.ticket_id === 'member' && !(r.membership && r.membership.status === 'verified'))) : [];
 	const confirmAll = async (ev) => {
@@ -843,7 +861,6 @@ async function regsTab(c, ctx) {
 		catch (er) { toast(er.message); }
 		reload();
 	};
-	const taken = takenPlaces(e, rows);
 	const waiting = rows.filter(r => r.status === 'waitlisted').sort((a, b) => a.id - b.id);
 	const registerChild = () => window.LeiterrundeManual.register(c, {
 		e, api, rows, ticketName,
@@ -855,7 +872,7 @@ async function regsTab(c, ctx) {
 			reload();
 		},
 	}).then(view => { ctx.mayLeave = () => !view.dirty() || confirm(_t('Discard the entries?')); }).catch(er => { toast(er.message); reload(); });
-	const top = [registrationStatus(e, taken, waiting.length, { settings: canWrite ? () => go('settings', 'registration') : null }),
+	const top = [registrationStatus(e, rows, { settings: canWrite ? () => go('settings', 'registration') : null }),
 		canWrite && ME.caps['families.read'] ? h('div', { class: 'lr-reg-add' }, h('button', { class: 'lr-btn secondary', type: 'button', onclick: registerChild }, _t('Register a child'))) : null];
 	const offered = [{ id: 'regular' }, ...eventTickets(e)];
 	const actionsOf = (r) => {
@@ -876,7 +893,7 @@ async function regsTab(c, ctx) {
 		const more = menu.length ? menuButton('', menu) : null;
 		if (more) more.querySelector('button').setAttribute('aria-label', _t('Actions for {name}', { name: r.name }));
 		return [
-			canApprove && r.status === 'pending' ? h('button', { class: 'lr-btn', type: 'button', onclick: () => patch(r, { status: 'active' }) }, _t('Confirm')) : null,
+			canApprove && r.status === 'pending' ? h('button', { class: 'lr-btn', type: 'button', onclick: () => confirmOne(r) }, _t('Confirm')) : null,
 			canApprove && r.status === 'waitlisted' ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => moveUp(r) }, _t('Move up')) : null,
 			canWrite && r.status === 'active' && isUnpaid(r, e) ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => patch(r, { payment_state: 'paid' }) }, _t('Mark paid')) : null,
 			more,
@@ -1617,9 +1634,13 @@ async function viewFamilien(v, ME, ctx) {
 		actions: ME.caps['families.write'] ? [h('button', { class: 'lr-btn secondary', type: 'button', onclick: create }, _t('New family'))] : [] }), familyTabs(ME, 'families'), body);
 }
 
+/** Like name_norm from the server. */
+const nameKey = (first, last) => (first + ' ' + last).toLowerCase().replace(/[äöüß]/g, x => ({ ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' })[x]).normalize('NFD').replace(/[^a-z0-9]/g, '');
+
 /** Menu of a child. The forms open in `box` below its name. */
-function childActions(c, g, box, { api }, reload) {
-	const name = c.first_name + ' ' + c.last_name;
+function childActions(c, g, box, { api, evTitle }, reload) {
+	const fullName = (k) => k.first_name + ' ' + k.last_name;
+	const name = fullName(c);
 	const show = (title, fields, submit, onSubmit, note = null) => {
 		const btn = h('button', { class: 'lr-btn', type: 'submit' }, submit);
 		const form = h('form', { class: 'lr-form lr-formgrid lr-family-childform', onsubmit: async (ev) => {
@@ -1634,16 +1655,45 @@ function childActions(c, g, box, { api }, reload) {
 	};
 	const moved = (id) => { toast(_t('{name} was moved', { name }), false); location.hash = '#/familie/' + id; };
 	const keeps = _t('Registrations, membership and pre-sale access move along. Emails about existing registrations still go to the address given there.');
+	const others = g.children.filter(k => k.id !== c.id);
+	const mergeForm = (chosen, intro = null) => {
+		const select = h('select', {}, ...others.map(k => h('option', { value: k.id, selected: k === chosen }, [fullName(k), k.birthdate ? formatDate(k.birthdate) : null].filter(Boolean).join(' · '))));
+		const facts = h('ul', { class: 'lr-small lr-merge-facts' });
+		const target = () => others.find(k => +k.id === +select.value);
+		const draw = () => {
+			const into = target();
+			const open = (k) => (k.registrations || []).filter(r => r.status !== 'cancelled');
+			const both = open(c).filter(r => open(into).some(o => +o.event_id === +r.event_id));
+			const sibling = both.length && [...open(c), ...open(into)].some(r => r.ticket_id === 'sibling' && both.some(b => +b.event_id === +r.event_id));
+			put(facts, ...[
+				_t('{target} stays with this name and birthdate. {name} is removed.', { target: fullName(into), name }),
+				_t('All registrations stay, with their status, payment and pocket money.'),
+				both.length ? _t('Both are registered for: {events}. Cancel the registration that is not needed afterwards.', { events: [...new Set(both.map(r => evTitle(r.event_id)))].join(', ') }) : null,
+				sibling ? _t('One of them has the sibling price. Check afterwards whether it still applies.') : null,
+				c.membership && into.membership ? _t('Only one membership stays: the confirmed one, otherwise the one of {target}.', { target: fullName(into) }) : null,
+				_t('This cannot be undone automatically.'),
+			].filter(Boolean).map(text => h('li', {}, text)));
+		};
+		select.addEventListener('change', draw);
+		draw();
+		show(_t('Merge {name}', { name }), [field(_t('Same child as'), select, 6), h('div', { class: 'lr-f col-12' }, facts)], _t('Merge'), async () => {
+			await api('/children/' + target().id + '/merge', { method: 'POST', json: { from_id: +c.id } });
+			toast(_t('Children merged'), false); reload();
+		}, intro);
+	};
 	return [
 		{ label: _t('Edit'), onclick: () => {
 			const first = h('input', { value: c.first_name, required: true, maxlength: 255 });
 			const last = h('input', { value: c.last_name, required: true, maxlength: 255 });
 			const birth = h('input', { type: 'date', value: c.birthdate, required: true, max: localDate() });
 			show(_t('Edit child'), [field(_t('First name'), first, 4), field(_t('Last name'), last, 4), field(_t('Birthdate'), birth, 4)], _t('Save'), async () => {
+				const same = others.find(k => k.birthdate === birth.value && k.name_norm === nameKey(first.value, last.value));
+				if (same) { mergeForm(same, _t('This family already has a child with this name and birthdate. Is it the same child? Then merge the two.')); return; }
 				await api('/children/' + c.id, { method: 'PUT', json: { first_name: first.value, last_name: last.value, birthdate: birth.value } });
 				toast(_t('Saved'), false); reload();
 			});
 		} },
+		others.length ? { label: _t('Merge with another child'), onclick: () => mergeForm(others[0]) } : null,
 		{ label: _t('Move to another family'), onclick: () => {
 			let target = null, all = null;
 			const pick = combobox({
@@ -1677,7 +1727,7 @@ function childActions(c, g, box, { api }, reload) {
 			if (!confirm(_t('Delete {name}? Membership and pre-sale access are deleted too. Past registrations stay without a name.', { name }))) return;
 			try { await api('/children/' + c.id, { method: 'DELETE' }); toast(_t('Deleted'), false); reload(); } catch (er) { toast(er.message); }
 		} },
-	];
+	].filter(Boolean);
 }
 
 /** Families that may be the same one, with a button to merge them into this one. */
@@ -1785,7 +1835,7 @@ async function viewFamilie(v, ME, ctx) {
 		(g.children || []).length ? h('div', {}, ...g.children.map(c => { const box = h('div', {}); return h('section', { class: 'lr-family-child' },
 			h('div', { class: 'lr-family-childhead' },
 				h('h4', {}, c.first_name + ' ' + c.last_name, c.link_state === 'pending' ? [' ', h('span', { class: 'lr-badge pending' }, _t('link pending'))] : null),
-				canWrite ? menuButton(_t('Actions'), childActions(c, g, box, ctx, reload)) : null),
+				canWrite ? menuButton(_t('Actions'), childActions(c, g, box, { api, evTitle }, reload)) : null),
 			box,
 			h('p', { class: 'lr-muted' }, [
 				c.birthdate ? formatDate(c.birthdate) : null, ageText(c), membershipText(c.membership),

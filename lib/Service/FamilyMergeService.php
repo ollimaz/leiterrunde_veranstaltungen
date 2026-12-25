@@ -96,6 +96,45 @@ class FamilyMergeService {
 		return $into;
 	}
 
+	/**
+	 * The same child stored twice in one family, because its name or birthdate was misspelled once. $intoId stays with
+	 * its name. All registrations stay as they are; two for the same event show up as doubles for the team to decide.
+	 */
+	public function mergeChildren(int $fromId, int $intoId): Child {
+		if ($fromId === $intoId) {
+			throw new ApiException('Please select another child', 422);
+		}
+		$from = $this->children->find($fromId);
+		$into = $this->children->find($intoId);
+		if ($from->getGuardianId() !== $into->getGuardianId()) {
+			throw new ApiException('These children belong to different families. Merge the families first.', 422);
+		}
+		$this->db->beginTransaction();
+		try {
+			$moved = $this->registrations->findForChild($fromId);
+			$this->families->replaceChild($from, $into);
+			foreach ($moved as $r) {
+				// A name that somebody changed in the registration itself stays.
+				if ($r->getName() === self::fullName($from)) {
+					$r->setName(self::fullName($into));
+				}
+				$r->setChildId($intoId);
+				$this->registrations->update($r);
+			}
+			// Ids only, so that a wrong merge can be taken apart again.
+			$this->audit->diff('child', $intoId, null, ['merged_records' => ['child' => $fromId, 'registrations' => array_map(static fn ($r) => $r->getId(), $moved)]]);
+			$this->db->commit();
+		} catch (\Throwable $e) {
+			$this->db->rollBack();
+			throw $e;
+		}
+		return $into;
+	}
+
+	private static function fullName(Child $c): string {
+		return trim($c->getFirstName() . ' ' . $c->getLastName());
+	}
+
 	private function store(Guardian $from, Guardian $into, bool $consent, ?int $shortenNow = null): void {
 		$this->db->beginTransaction();
 		try {

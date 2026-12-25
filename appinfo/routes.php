@@ -76,6 +76,7 @@ return [
 		['name' => 'Api\\Families#addChild', 'url' => '/api/families/{id}/children', 'verb' => 'POST'],
 		['name' => 'Api\\Children#update', 'url' => '/api/children/{id}', 'verb' => 'PUT'],
 		['name' => 'Api\\Children#destroy', 'url' => '/api/children/{id}', 'verb' => 'DELETE'],
+		['name' => 'Api\\Children#merge', 'url' => '/api/children/{id}/merge', 'verb' => 'POST'],
 		['name' => 'Api\\Children#move', 'url' => '/api/children/{id}/move', 'verb' => 'POST'],
 		['name' => 'Api\\Registrations#index', 'url' => '/api/registrations', 'verb' => 'GET'],
 		['name' => 'Api\\Registrations#manualOptions', 'url' => '/api/events/{id}/registrations/options', 'verb' => 'GET'],

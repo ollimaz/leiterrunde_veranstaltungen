@@ -2,6 +2,17 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.29 – 2026-12-25
+
+### Neu
+
+- **Falsch geschriebenes Kind zusammenführen:** Steht ein Kind wegen eines Tippfehlers doppelt in derselben Familie, könnt ihr die beiden jetzt zusammenführen. Wählt im Menü des Kindes „Mit anderem Kind zusammenführen“ oder verbessert einfach den Namen. Alle Anmeldungen bleiben mit Status, Zahlung und Taschengeld. Gibt es zwei für dieselbe Veranstaltung, sind sie markiert, und ihr storniert die überflüssige.
+
+### Geändert
+
+- **Plätze auf einen Blick:** Der Balken unter „Anmeldungen“ zeigt jetzt auch Anmeldungen, die noch nicht bestätigt sind, schraffiert und mit Anzahl. Sind es mehr als Plätze, markiert ein Strich den letzten Platz.
+- **Bestätigen, obwohl alles voll ist:** Bestätigt ihr eine einzelne Anmeldung, obwohl alle Plätze vergeben sind, fragt die App vorher nach.
+
 ## 0.0.28 – 2026-12-25
 
 ### Neu
