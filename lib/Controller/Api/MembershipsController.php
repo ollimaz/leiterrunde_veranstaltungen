@@ -15,8 +15,10 @@ use OCA\LeiterrundeVeranstaltungen\AppInfo\Application;
 use OCA\LeiterrundeVeranstaltungen\Db\ChildMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerification;
 use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper;
+use OCA\LeiterrundeVeranstaltungen\Service\MemberListService;
 use OCA\LeiterrundeVeranstaltungen\Service\MembershipService;
 use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
+use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\JSONResponse;
@@ -32,6 +34,7 @@ class MembershipsController extends ApiController {
 		private ChildMapper $childMapper,
 		private MembershipService $service,
 		private EventSyncService $sync,
+		private MemberListService $memberList,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -56,8 +59,8 @@ class MembershipsController extends ApiController {
 	}
 
 	#[NoAdminRequired]
-	public function reject(int $id): JSONResponse {
-		return $this->mutate($id, fn ($row, $actor) => $this->service->reject($row, $actor));
+	public function reject(int $id, ?string $reason = null): JSONResponse {
+		return $this->mutate($id, fn ($row, $actor) => $this->service->reject($row, $actor, null, $reason));
 	}
 
 	#[NoAdminRequired]
@@ -68,6 +71,23 @@ class MembershipsController extends ApiController {
 	#[NoAdminRequired]
 	public function revoke(int $id): JSONResponse {
 		return $this->mutate($id, fn ($row, $actor) => $this->service->revoke($row, $actor));
+	}
+
+	/** The number belongs to the stored family data, so only whoever may change that can correct it. */
+	#[NoAdminRequired]
+	public function update(int $id, string $member_number = ''): JSONResponse {
+		return $this->wrap(function () use ($id, $member_number) {
+			$this->perm->require('families.write');
+			$actor = $this->perm->requireLoggedIn()->getUID();
+			$row = $this->mapper->find($id);
+			try {
+				$child = $this->childMapper->find($row->getChildId());
+				$listed = $this->memberList->check($member_number, $child->getFirstName(), $child->getLastName(), $child->getBirthdate());
+			} catch (DoesNotExistException) {
+				$listed = false;
+			}
+			return $this->serialize($this->service->changeNumber($row, $member_number, $actor, $listed));
+		});
 	}
 
 	private function mutate(int $id, callable $fn): JSONResponse {

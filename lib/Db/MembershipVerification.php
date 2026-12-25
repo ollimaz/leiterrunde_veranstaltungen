@@ -34,6 +34,8 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setRejectedBy(?string $v)
  * @method ?int getRejectedAt()
  * @method void setRejectedAt(?int $v)
+ * @method ?string getRejectReason()
+ * @method void setRejectReason(?string $v)
  * @method ?string getRevokedBy()
  * @method void setRevokedBy(?string $v)
  * @method ?int getRevokedAt()
@@ -60,6 +62,7 @@ class MembershipVerification extends BaseEntity {
 	protected ?int $confirmedAt = null;
 	protected ?string $rejectedBy = null;
 	protected ?int $rejectedAt = null;
+	protected ?string $rejectReason = null;
 	protected ?string $revokedBy = null;
 	protected ?int $revokedAt = null;
 

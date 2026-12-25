@@ -2,6 +2,28 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.30 – 2026-12-25
+
+### Neu
+
+- **Mitglieder zuerst:** In den Anmeldungen einer Veranstaltung stehen verifizierte Mitglieder jetzt oben, dann Mitglieder, die ihr noch nicht verifiziert habt, dann alle anderen. Innerhalb jeder Gruppe zählt, wer sich zuerst angemeldet hat. Ein Schild am Namen zeigt, wer Mitglied ist.
+- **Vorverkauf nur für verifizierte Mitglieder:** Bestätigt ihr während des Vorverkaufs jemand anderen, warnt die App und fragt nach. „Alle bestätigen“ lässt alle ohne verifizierte Mitgliedschaft aus. Kinder mit einer Ausnahme zählen wie Mitglieder.
+- **Grund beim Ablehnen und Stornieren:** Lehnt ihr eine Mitgliedschaft ab oder storniert ihr eine Anmeldung, könnt ihr einen Grund angeben. Er steht in der E-Mail an die Familie. Lehnt ihr eine Mitgliedschaft ab, bekommt die Familie jetzt immer eine E-Mail, solange ihre Anmeldung noch offen ist.
+- **Mitgliedsnummer ändern:** Leiterrunde-Admins können eine falsche Mitgliedsnummer verbessern, unter „Mitgliedschaften“ und im Menü der Anmeldung.
+
+### Geändert
+
+- Eine Mitgliedschaft könnt ihr jetzt auch direkt im Menü der Anmeldung verifizieren oder ablehnen.
+
+### Behoben
+
+- Der Import der Mitgliederliste kann nicht mehr mit „Interner Fehler“ abbrechen, nachdem die Liste schon gespeichert ist. Danach endeten auch Mitgliedschaften nicht, deren Nummer nicht mehr auf der Liste stand.
+- Fehlermeldungen beim Ändern einer Anmeldung sind jetzt auf Deutsch.
+
+### Nach dem Update
+
+- Damit der Grund in den E-Mails steht, braucht die Website das Plugin „Leiterrunde Anmeldung“ ab 3.12.0.
+
 ## 0.0.29 – 2026-12-25
 
 ### Neu

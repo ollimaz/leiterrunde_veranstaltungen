@@ -91,6 +91,55 @@ class RegistrationsControllerTest extends TestCase {
 		$this->assertSame(['cancelled', $payment, 12], [$registration->getStatus(), $registration->getPaymentState(), $registration->getObligationId()]);
 	}
 
+	public function testPresaleNeedsAnExplicitYesForEveryoneElse(): void {
+		$ns = 'OCA\\LeiterrundeVeranstaltungen\\';
+		$registration = new Registration();
+		$registration->setId(88);
+		$registration->setEventId(3);
+		$registration->setChildId(7);
+		$registration->setStatus('pending');
+		$event = new Event();
+		$event->setId(3);
+		$event->setPresaleEnabled(true);
+		$event->setPresaleUntil(date('Y-m-d', time() + 86400));
+		$member = null;
+		$mapper = $this->createStub($ns . 'Db\\RegistrationMapper');
+		$mapper->method('find')->willReturn($registration);
+		$mapper->method('update')->willReturnArgument(0);
+		$events = $this->createStub($ns . 'Db\\EventMapper');
+		$events->method('find')->willReturn($event);
+		$members = $this->createStub($ns . 'Db\\MembershipVerificationMapper');
+		$members->method('findForChild')->willReturnCallback(static function () use (&$member) { return $member; });
+		$modules = $this->createStub(\OCA\Leiterrunde\Module\ModuleRegistry::class);
+		$audited = [];
+		$audit = $this->createStub(\OCA\Leiterrunde\Service\AuditService::class);
+		$audit->method('diff')->willReturnCallback(static function ($type, $id, $before, $after) use (&$audited): void { $audited = $after; });
+		$log = $this->createStub(\Psr\Log\LoggerInterface::class);
+		$approval = new \OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService($mapper, $events,
+			$this->createStub($ns . 'Db\\PresaleAccessMapper'), $members, $modules, $audit, $log);
+		$controller = new RegistrationsController($this->createStub(\OCP\IRequest::class), $log,
+			$this->createStub(\OCA\Leiterrunde\Service\PermissionService::class), $mapper, $events, $approval, $audit, $modules,
+			$this->createStub($ns . 'Service\\RegistrationDetailsService'), $this->createStub($ns . 'Service\\Sync\\EventSyncService'),
+			$this->createStub($ns . 'Service\\KioskService'), $this->createStub($ns . 'Service\\ManualRegistrationService'),
+			$this->createStub($ns . 'Service\\RegistrationAccessService'));
+
+		try {
+			$controller->update(88, 'active'); // rendering the error needs the Nextcloud container
+		} catch (\Throwable) {
+		}
+		$this->assertSame('pending', $registration->getStatus());
+		$this->assertSame(200, $controller->update(88, 'active', null, null, null, true)->getStatus());
+		$this->assertSame('active', $registration->getStatus());
+
+		$controller->update(88, 'cancelled', null, null, ' Doppelt angemeldet ');
+		$this->assertSame(['cancelled', 'Doppelt angemeldet'], [$registration->getStatus(), $registration->getCancelReason()]);
+		$this->assertArrayNotHasKey('cancel_reason', $audited, 'free text stays out of the change log');
+		$member = new \OCA\LeiterrundeVeranstaltungen\Db\MembershipVerification();
+		$member->setStatus('verified');
+		$controller->update(88, 'active');
+		$this->assertSame(['active', null], [$registration->getStatus(), $registration->getCancelReason()], 'a verified member needs no extra yes');
+	}
+
 	public static function cancelProvider(): array {
 		return [
 			'unpaid' => ['active', 'open', 1],

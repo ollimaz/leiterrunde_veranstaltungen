@@ -472,7 +472,7 @@ class SyncActionsTest extends TestCase {
 		$this->assertSame([false, 0], [$second['more'], $second['after_id']]);
 		$this->assertGreaterThan(time() - 60, $second['since']);
 		$this->assertSame(['id' => 'wp-8', 'event_id' => 'evt3', 'changed_at' => 500, 'status' => 'pending', 'waitlisted' => true, 'ticket' => 'regular', 'price' => 0.0,
-			'awaiting_membership' => false, 'payment_state' => 'open', 'payment_ref' => null], $second['registrations'][0]);
+			'awaiting_membership' => false, 'cancel_reason' => null, 'membership_rejection' => null, 'payment_state' => 'open', 'payment_ref' => null], $second['registrations'][0]);
 		$this->expectException(ApiException::class);
 		$call('0');
 	}

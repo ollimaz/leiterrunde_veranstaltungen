@@ -228,6 +228,8 @@ class FamiliesController extends ApiController {
 		$r->setEmail(null);
 		$r->setPhone(null);
 		$r->setData('{}');
+		$r->setCancelReason(null);
+		$r->setMemberRejectReason(null);
 		$r->setChildId(null);
 		$r->setGuardianId(null);
 		$r->setUpdatedAt(time());

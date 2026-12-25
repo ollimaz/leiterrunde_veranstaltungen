@@ -978,3 +978,45 @@
 	gap: 8px;
 	padding: 4px 0;
 }
+
+/* ---------- question with a text field ---------- */
+
+.lr-ask {
+	width: min(520px, calc(100vw - 32px));
+	box-sizing: border-box;
+	margin: auto;
+	padding: 24px;
+	border: 0;
+	border-radius: var(--border-radius-large, 12px);
+	background: var(--color-main-background);
+	box-shadow: 0 0 40px var(--color-box-shadow);
+}
+
+.lr-ask::backdrop {
+	background: rgb(0 0 0 / .5);
+}
+
+.lr-ask h3 {
+	margin: 0 0 12px;
+	font-size: 18px;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.lr-ask p {
+	margin: 0 0 12px;
+}
+
+.lr-ask input,
+.lr-ask textarea {
+	width: 100%;
+	max-width: none;
+	box-sizing: border-box;
+	margin: 4px 0 8px;
+}
+
+.lr-ask .lr-form-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}

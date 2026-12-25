@@ -26,6 +26,7 @@ class RegistrationDetailsService {
 		private ChildMapper $children,
 		private GuardianMapper $guardians,
 		private MembershipVerificationMapper $memberships,
+		private RegistrationApprovalService $approval,
 	) {
 	}
 
@@ -73,10 +74,13 @@ class RegistrationDetailsService {
 			];
 			$m = $memberships[$r->getChildId()] ?? null;
 			$row['membership'] = $m === null ? null : [
+				'id' => $m->getId(),
 				'status' => $m->getStatus(),
 				'group_name' => $m->getGroupName(),
 				'member_number' => $m->getMemberNumber(),
 			];
+			// Confirming this one now would pass over the members.
+			$row['presale_held'] = $event !== null && $r->getStatus() !== 'active' && $this->approval->heldByPresale($event, $r->getChildId());
 			$out[] = $row;
 		}
 		return $out;

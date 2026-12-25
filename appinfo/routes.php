@@ -54,6 +54,7 @@ return [
 		['name' => 'Api\\Flyers#destroy', 'url' => '/api/flyers/{id}', 'verb' => 'DELETE'],
 		['name' => 'Api\\Flyers#file', 'url' => '/api/flyers/{id}/file', 'verb' => 'GET'],
 		['name' => 'Api\\Memberships#index', 'url' => '/api/memberships', 'verb' => 'GET'],
+		['name' => 'Api\\Memberships#update', 'url' => '/api/memberships/{id}', 'verb' => 'PUT'],
 		['name' => 'Api\\Memberships#verify', 'url' => '/api/memberships/{id}/verify', 'verb' => 'POST'],
 		['name' => 'Api\\Memberships#reject', 'url' => '/api/memberships/{id}/reject', 'verb' => 'POST'],
 		['name' => 'Api\\Memberships#confirm', 'url' => '/api/memberships/{id}/confirm', 'verb' => 'POST'],

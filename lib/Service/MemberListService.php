@@ -147,7 +147,8 @@ class MemberListService {
 			$members = array_values(array_filter($members, static fn (Member $m) => !isset($known[$m->getNumberNorm() . '|' . FamilyService::normalizeName($m->getFirstName(), $m->getLastName())])));
 		}
 		$this->mapper->import($members, $replace);
-		$this->audit->diff('member_list', 0, null, ['_action' => ($replace ? 'replaced:' : 'added:') . count($members)]);
+		// 1, not 0: Nextcloud does not store a 0 that equals the default, and the column must not be empty.
+		$this->audit->diff('member_list', 1, null, ['_action' => ($replace ? 'replaced:' : 'added:') . count($members)]);
 		$revoked = $replace ? $this->revokeMissing() : 0;
 		$this->announce($had);
 		return ['imported' => count($members), 'total' => $this->mapper->countAll(), 'revoked' => $revoked];

@@ -315,6 +315,15 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		];
 	}
 
+	/** Decisions of the team that the website explains to the family. The text is optional. */
+	private static function reasonInfo(Registration $r): array {
+		return [
+			'cancel_reason' => $r->getStatus() === 'cancelled' ? $r->getCancelReason() : null,
+			'membership_rejection' => $r->getMemberRejectedAt() === null ? null
+				: ['at' => $r->getMemberRejectedAt(), 'reason' => $r->getMemberRejectReason()],
+		];
+	}
+
 	private static function membershipGroup(array $reg): string {
 		$v = $reg['membership_group'] ?? '';
 		return (is_string($v) || is_numeric($v)) && strlen((string)$v) <= 1024 ? trim((string)$v) : '';
@@ -416,6 +425,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 			'registration_id' => $r->getId(),
 			...$this->statusInfo($event, $r),
 			...$this->ticketInfo($event, $r),
+			...self::reasonInfo($r),
 			'payment_state' => $r->getPaymentState(),
 			'payment_ref' => $r->getPaymentRef(),
 			'presale_access' => $this->approval->hasAccess($event, $r->getChildId()),
@@ -451,6 +461,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 				'status' => $waitlisted ? 'pending' : $r->getStatus(),
 				'waitlisted' => $waitlisted,
 				...$this->ticketInfo($event, $r),
+				...self::reasonInfo($r),
 				'payment_state' => $r->getPaymentState(),
 				'payment_ref' => $r->getPaymentRef(),
 				...($manual ? self::manualInfo($r) : []),

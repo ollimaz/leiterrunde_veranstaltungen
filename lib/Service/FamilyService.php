@@ -978,6 +978,8 @@ class FamilyService {
 		$reg->setEmail(null);
 		$reg->setPhone(null);
 		$reg->setData('{}');
+		$reg->setCancelReason(null);
+		$reg->setMemberRejectReason(null);
 		$reg->setChildId(null);
 		$reg->setGuardianId(null);
 		$reg->setUpdatedAt(time());

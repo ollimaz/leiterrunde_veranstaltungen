@@ -194,6 +194,13 @@ müssen gemeinsam kommen.
   `awaiting_membership`. Der Preis ist verbindlich. Lehnt das Team eine
   Mitgliedschaft ab, wechselt die Anmeldung auf den Geschwister- oder
   regulären Preis.
+- Gründe des Teams (ab App 0.0.30, in `registration_status` und
+  `registration_changes`): `cancel_reason` ist der Text zu einer Stornierung
+  oder `null`. `membership_rejection` ist `null` oder
+  `{"at": <Unix-Zeit>, "reason": <Text oder null>}`; ein neues `at` heißt, dass
+  die Familie von der Ablehnung noch nichts weiß. Verifiziert das Team danach
+  doch, wird es wieder `null`. Die Texte haben höchstens 500 Zeichen, können
+  Zeilenumbrüche und persönliche Angaben enthalten und gehören nur in die E-Mail.
 
 Antwort:
 
@@ -451,8 +458,8 @@ Meldet Nextcloud `"registration_changes"` in `features`, holt die Website alle
   `more: true` gibt es sofort weitere. Der erste Aufruf beginnt bei `0`/`0`.
 - Die letzten Sekunden kommen doppelt; die Website darf eine schon bekannte
   Änderung nicht noch einmal melden.
-- Keine personenbezogenen Daten, außer bei den von Hand eingetragenen
-  Anmeldungen (siehe unten). Gelöschte Anmeldungen erscheinen nicht.
+- Keine personenbezogenen Daten, außer in den Gründen des Teams (siehe oben)
+  und bei den von Hand eingetragenen Anmeldungen (siehe unten). Gelöschte Anmeldungen erscheinen nicht.
 - Damit es schnell geht, schickt Nextcloud nach einer Änderung einen signierten
   Hinweis an die Event-Adresse: `{"registrations_changed": true}`. Er enthält
   nichts Vertrauliches, und die Website fragt daraufhin selbst nach. Ältere

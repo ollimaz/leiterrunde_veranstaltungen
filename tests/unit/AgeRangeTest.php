@@ -119,6 +119,7 @@ class AgeRangeTest extends TestCase {
 		$guardians->method('findByIds')->willReturnCallback(static fn (array $ids) => $ids === [9] ? [$guardian] : []);
 		$memberships = $this->createStub(MembershipVerificationMapper::class);
 		$memberships->method('findForChildren')->willReturnCallback(static fn (array $ids) => $ids === [7] ? [$membership] : []);
-		return (new RegistrationDetailsService($access, $children, $guardians, $memberships))->rows([$r], [self::event(6, 12)])[0];
+		return (new RegistrationDetailsService($access, $children, $guardians, $memberships,
+			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService::class)))->rows([$r], [self::event(6, 12)])[0];
 	}
 }

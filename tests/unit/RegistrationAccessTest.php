@@ -72,7 +72,8 @@ class RegistrationAccessTest extends TestCase {
 
 	public function testOtherEventsShowOnlyNames(): void {
 		$service = new RegistrationDetailsService($this->access(['registrations.read']), $this->createStub(ChildMapper::class),
-			$this->createStub(GuardianMapper::class), $this->createStub(MembershipVerificationMapper::class));
+			$this->createStub(GuardianMapper::class), $this->createStub(MembershipVerificationMapper::class),
+			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService::class));
 		$rows = array_column($service->rows([self::registration(1, 3), self::registration(2, 4), self::registration(3, 4, 'cancelled')], []), null, 'id');
 		$this->assertSame('kim@example.org', $rows[1]['email']);
 		$this->assertSame(['id' => 2, 'event_id' => 4, 'name' => 'Mia Muster', 'status' => 'active', 'limited' => true], $rows[2]);

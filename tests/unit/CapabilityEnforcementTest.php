@@ -40,7 +40,7 @@ class CapabilityEnforcementTest extends TestCase {
 		$mapper->expects($this->never())->method('findAll');
 		$mapper->expects($this->never())->method('find');
 
-		foreach (['index', 'verify', 'reject', 'confirm', 'revoke'] as $method) {
+		foreach (['index', 'update', 'verify', 'reject', 'confirm', 'revoke'] as $method) {
 			$required = [];
 			$controller = new MembershipsController(
 				$this->createStub(\OCP\IRequest::class),
@@ -50,13 +50,15 @@ class CapabilityEnforcementTest extends TestCase {
 				$this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class),
 				$service,
 				$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService::class),
+				$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\MemberListService::class),
 			);
 			try {
 				$method === 'index' ? $controller->index() : $controller->{$method}(1);
 			} catch (\Throwable) {
 				// error-response rendering needs the NC container; enforcement is what matters here
 			}
-			$this->assertContains('presale.verify', $required, $method . ' must check presale.verify before any data access');
+			$cap = $method === 'update' ? 'families.write' : 'presale.verify';
+			$this->assertContains($cap, $required, $method . ' must check ' . $cap . ' before any data access');
 		}
 	}
 

@@ -43,6 +43,7 @@ class ManualRegistrationService {
 	/* What the team has to confirm before anything is stored. */
 	public const CONFIRM_CLOSED = 'closed';
 	public const CONFIRM_FAMILY = 'family';
+	public const CONFIRM_PRESALE = 'presale';
 
 	public function __construct(
 		private EventMapper $events,
@@ -171,6 +172,7 @@ class ManualRegistrationService {
 			'confirm' => array_values(array_filter([
 				$closed !== null ? self::CONFIRM_CLOSED : null,
 				array_diff_key($doubles, [$guardian->getId() => 1]) !== [] ? self::CONFIRM_FAMILY : null,
+				array_filter($out, static fn (array $row) => $row['presale_held'] && $row['status'] === 'active') !== [] ? self::CONFIRM_PRESALE : null,
 			])),
 			'may_override' => $mayOverride,
 		];
@@ -221,6 +223,7 @@ class ManualRegistrationService {
 			'status' => $r->getStatus(),
 			'rule_status' => $rule,
 			'awaiting_membership' => $awaiting,
+			'presale_held' => $this->approval->heldByPresale($event, $child->getId(), $now),
 			'ticket_id' => $r->getTicketId(),
 			'ticket_label' => $r->getTicketLabel(),
 			'price' => round(RegistrationApprovalService::price($event, $r), 2),

@@ -63,6 +63,11 @@ class RegistrationApprovalService {
 		return $membership !== null && $membership->getStatus() === MembershipVerification::STATUS_VERIFIED;
 	}
 
+	/** During the pre-sale only verified members and the exceptions of the event get a place. */
+	public function heldByPresale(Event $event, ?int $childId, ?int $now = null): bool {
+		return $this->isPresaleActive($event, $now) && !$this->hasAccess($event, $childId, $now);
+	}
+
 	public function isVerifiedMember(?int $childId): bool {
 		return $childId !== null
 			&& $this->membershipMapper->findForChild($childId)?->getStatus() === MembershipVerification::STATUS_VERIFIED;
@@ -174,10 +179,12 @@ class RegistrationApprovalService {
 	/**
 	 * A claimed membership was not confirmed: the member price no longer
 	 * applies, the registration continues with the price it is entitled to.
+	 * The website tells the family, together with the reason.
 	 */
-	public function membershipRejected(int $childId): void {
+	public function membershipRejected(int $childId, ?string $reason = null, ?int $now = null): void {
+		$now ??= time();
 		foreach ($this->regMapper->findForChild($childId) as $r) {
-			if (!in_array($r->getStatus(), ['pending', self::WAITLISTED], true) || $r->getTicketId() !== TicketService::MEMBER) {
+			if (!in_array($r->getStatus(), ['pending', self::WAITLISTED], true)) {
 				continue;
 			}
 			try {
@@ -186,12 +193,17 @@ class RegistrationApprovalService {
 				continue;
 			}
 			$before = $r->jsonSerialize();
-			$ticket = $this->hasSibling($event, array_filter([$r->getGuardianId()]), $r->getBookingId(), [$childId], $r->getId())
-				? TicketService::find($event, TicketService::SIBLING) : null;
-			$this->applyTicket($r, $ticket ?? TicketService::find($event, TicketService::REGULAR));
+			$r->setMemberRejectedAt($now);
+			$r->setMemberRejectReason($reason);
+			$paidLess = $r->getTicketId() === TicketService::MEMBER;
+			if ($paidLess) {
+				$ticket = $this->hasSibling($event, array_filter([$r->getGuardianId()]), $r->getBookingId(), [$childId], $r->getId())
+					? TicketService::find($event, TicketService::SIBLING) : null;
+				$this->applyTicket($r, $ticket ?? TicketService::find($event, TicketService::REGULAR));
+			}
 			$r->setUpdatedAt(time());
 			$r = $this->regMapper->update($r);
-			if ($r->getStatus() === 'pending' && $this->statusForNewRegistration($event, $childId) === 'active') {
+			if ($paidLess && $r->getStatus() === 'pending' && $this->statusForNewRegistration($event, $childId) === 'active') {
 				$r = $this->admit($r, $event);
 			}
 			$this->audit->diff('registration', $r->getId(), $before, ['_action' => 'membership_rejected']);
@@ -248,6 +260,13 @@ class RegistrationApprovalService {
 	public function activatePendingForChildGlobal(int $childId): array {
 		$ids = [];
 		foreach ($this->regMapper->findForChild($childId) as $r) {
+			if ($r->getMemberRejectedAt() !== null) {
+				// Decided again: the family must not hear of the rejection any more.
+				$r->setMemberRejectedAt(null);
+				$r->setMemberRejectReason(null);
+				$r->setUpdatedAt(time());
+				$r = $this->regMapper->update($r);
+			}
 			if ($r->getStatus() !== 'pending') {
 				continue;
 			}
@@ -299,6 +318,7 @@ class RegistrationApprovalService {
 		$this->ensureObligation($event, $r);
 		if ($r->getStatus() !== 'active') {
 			$r->setStatus('active');
+			$r->setCancelReason(null);
 			$r->setUpdatedAt(time());
 			$r = $this->regMapper->update($r);
 		}
@@ -337,8 +357,9 @@ class RegistrationApprovalService {
 	}
 
 	/** Cancel a registration and drop its unpaid payment claim. */
-	public function cancel(Registration $r, ?int $now = null): Registration {
+	public function cancel(Registration $r, ?int $now = null, ?string $reason = null): Registration {
 		$r->setStatus('cancelled');
+		$r->setCancelReason($reason);
 		$r->setUpdatedAt($now ?? time());
 		$r = $this->regMapper->update($r);
 		if ($r->getObligationId() !== null) {

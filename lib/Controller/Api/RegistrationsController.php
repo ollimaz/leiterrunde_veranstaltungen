@@ -10,12 +10,13 @@ declare(strict_types=1);
 namespace OCA\LeiterrundeVeranstaltungen\Controller\Api;
 
 use OCA\Leiterrunde\Controller\Api\ApiController;
-use OCA\Leiterrunde\AppInfo\Application;
+use OCA\LeiterrundeVeranstaltungen\AppInfo\Application;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\KioskService;
 use OCA\LeiterrundeVeranstaltungen\Service\ManualRegistrationService;
+use OCA\LeiterrundeVeranstaltungen\Service\Reason;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationAccessService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationDetailsService;
@@ -94,14 +95,24 @@ class RegistrationsController extends ApiController {
 		return $this->eventMapper->find($id);
 	}
 
+	/**
+	 * @param ?string $reason for the family, when the registration is cancelled
+	 * @param bool $presale_override give someone a place who is not a verified member, although the pre-sale is on
+	 */
 	#[NoAdminRequired]
-	public function update(int $id, ?string $status = null, ?string $payment_state = null, ?string $ticket_id = null): JSONResponse {
-		return $this->wrap(function () use ($id, $status, $payment_state, $ticket_id) {
+	public function update(int $id, ?string $status = null, ?string $payment_state = null, ?string $ticket_id = null,
+		?string $reason = null, bool $presale_override = false): JSONResponse {
+		return $this->wrap(function () use ($id, $status, $payment_state, $ticket_id, $reason, $presale_override) {
 			$this->perm->require('registrations.read');
 			$this->perm->require('events.write');
 			$r = $this->mapper->find($id);
 			$this->access->requireDetails($r->getEventId());
+			$reason = Reason::clean($reason);
 			$before = $r->jsonSerialize();
+			if ($status === 'active' && $r->getStatus() !== 'active' && !$presale_override
+				&& $this->approval->heldByPresale($this->eventMapper->find($r->getEventId()), $r->getChildId())) {
+				throw new ApiException('The pre-sale is still on, and this child is not a verified member', 409);
+			}
 			if ($ticket_id !== null) {
 				$event = $this->eventMapper->find($r->getEventId());
 				$ticket = TicketService::find($event, $ticket_id);
@@ -127,8 +138,11 @@ class RegistrationsController extends ApiController {
 					}
 					$r = $this->approval->activate($r, $event);
 				} elseif ($status === 'cancelled' && $r->getStatus() !== 'cancelled' && $r->getPaymentState() !== 'paid') {
-					$r = $this->approval->cancel($r); // drops the unpaid claim, reactivating brings it back
+					$r = $this->approval->cancel($r, null, $reason); // drops the unpaid claim, reactivating brings it back
 				} else {
+					if ($status !== $r->getStatus()) {
+						$r->setCancelReason($status === 'cancelled' ? $reason : null);
+					}
 					$r->setStatus($status);
 				}
 			}
@@ -140,7 +154,7 @@ class RegistrationsController extends ApiController {
 			}
 			$r->setUpdatedAt(time());
 			$r = $this->mapper->update($r);
-			$this->audit->diff('registration', $r->getId(), $before, $r->jsonSerialize());
+			$this->audit->diff('registration', $r->getId(), $before, Reason::withoutText($r->jsonSerialize()));
 			$this->sync->announceRegistrations();
 			return $r->jsonSerialize();
 		});

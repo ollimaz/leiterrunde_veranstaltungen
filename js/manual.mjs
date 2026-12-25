@@ -268,6 +268,7 @@ async function register(c, { e, api, rows, ticketName, done, cancel }) {
 				h('ul', {}, ...p.possible_families.map(f => h('li', {}, h('div', {}, f.family_name, h('div', { class: 'lr-small lr-muted' }, [f.name, f.email, f.city, f.children.join(', ')].filter(Boolean).join(' · '))),
 					button(_t('Use this family'), () => { const known = families.find(x => +x.id === +f.id); if (known) { choose(known, [], people.filter(x => x.isNew)); show(false); } })))),
 				must('family', _t('No, this is another family'))) : null,
+			p.children.some(k => k.presale_held && k.status === 'active') ? h('div', { class: 'lr-manual-note' }, h('strong', {}, _t('The pre-sale is still on, and not every child here is a verified member.')), must('presale', _t('Give a place anyway'))) : null,
 			p.closed ? h('div', { class: 'lr-manual-note' }, h('strong', {}, CLOSED[p.closed]), must('closed', _t('Register anyway'))) : null,
 			h('div', { class: 'lr-manual-mail' }, MAIL[p.mail] ? h('p', {}, MAIL[p.mail])
 				: [checkField(_t('Send the usual emails to {email}', { email: p.email }), notify),

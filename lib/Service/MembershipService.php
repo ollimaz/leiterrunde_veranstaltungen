@@ -99,8 +99,9 @@ class MembershipService {
 		$row->setStatus(MembershipVerification::STATUS_PENDING);
 		$row->setClaimSource(mb_substr($source, 0, 20));
 		$row->setClaimedAt($now);
+		$row->setRejectReason(null);
 		$row = $row->getId() === null ? $this->mapper->insert($row) : $this->mapper->update($row);
-		$this->audit->diff('membership_verification', $row->getId(), $before, $row->jsonSerialize());
+		$this->log($row, $before);
 		return 'pending';
 	}
 
@@ -152,26 +153,54 @@ class MembershipService {
 		$row->setConfirmedAt($now);
 		$row->setRejectedBy(null);
 		$row->setRejectedAt(null);
+		$row->setRejectReason(null);
 		$row->setRevokedBy(null);
 		$row->setRevokedAt(null);
 		$row = $this->mapper->update($row);
-		$this->audit->diff('membership_verification', $row->getId(), $before, $row->jsonSerialize());
+		$this->log($row, $before);
 		$this->approval->activatePendingForChildGlobal($row->getChildId());
 		return $row;
 	}
 
-	public function reject(MembershipVerification $row, string $actor, ?int $now = null): MembershipVerification {
+	/** @param ?string $reason goes to the family with the news that the membership was not confirmed */
+	public function reject(MembershipVerification $row, string $actor, ?int $now = null, ?string $reason = null): MembershipVerification {
 		if ($row->getStatus() !== MembershipVerification::STATUS_PENDING) {
 			throw new ApiException('Only pending claims can be rejected', 422);
 		}
 		$before = $row->jsonSerialize();
+		$reason = Reason::clean($reason);
 		$row->setStatus(MembershipVerification::STATUS_REJECTED);
+		$row->setRejectReason($reason);
 		$row->setRejectedBy($actor);
 		$row->setRejectedAt($now ?? time());
 		$row = $this->mapper->update($row);
-		$this->audit->diff('membership_verification', $row->getId(), $before, $row->jsonSerialize());
-		$this->approval->membershipRejected($row->getChildId());
+		$this->log($row, $before);
+		$this->approval->membershipRejected($row->getChildId(), $reason);
 		return $row;
+	}
+
+	/**
+	 * Correct the member number. A membership from the member list stays tied to
+	 * the list only if the new number is on it; otherwise $actor vouches for it,
+	 * and the next import of the list does not end it.
+	 */
+	public function changeNumber(MembershipVerification $row, string $number, string $actor, bool $listed): MembershipVerification {
+		$number = trim((string)preg_replace('/[\p{Cc}\s]+/u', ' ', $number));
+		if (mb_strlen($number) > self::MAX_NUMBER_LEN) {
+			throw new ApiException('The member number is too long (max 50 characters)', 422);
+		}
+		$before = $row->jsonSerialize();
+		$row->setMemberNumber($number === '' ? null : $number);
+		if ($row->getStatus() === MembershipVerification::STATUS_VERIFIED && $row->getVerifiedBy() === MembershipVerification::VERIFIED_BY_LIST && !$listed) {
+			$row->setVerifiedBy($actor);
+		}
+		$row = $this->mapper->update($row);
+		$this->log($row, $before);
+		return $row;
+	}
+
+	private function log(MembershipVerification $row, ?array $before): void {
+		$this->audit->diff('membership_verification', $row->getId(), $before, Reason::withoutText($row->jsonSerialize()));
 	}
 
 	public function revoke(MembershipVerification $row, string $actor, ?int $now = null): MembershipVerification {
@@ -183,7 +212,7 @@ class MembershipService {
 		$row->setRevokedBy($actor);
 		$row->setRevokedAt($now ?? time());
 		$row = $this->mapper->update($row);
-		$this->audit->diff('membership_verification', $row->getId(), $before, $row->jsonSerialize());
+		$this->log($row, $before);
 		return $row;
 	}
 
@@ -195,7 +224,7 @@ class MembershipService {
 		$before = $row->jsonSerialize();
 		$row->setConfirmedAt($now ?? time());
 		$row = $this->mapper->update($row);
-		$this->audit->diff('membership_verification', $row->getId(), $before, $row->jsonSerialize());
+		$this->log($row, $before);
 		return $row;
 	}
 

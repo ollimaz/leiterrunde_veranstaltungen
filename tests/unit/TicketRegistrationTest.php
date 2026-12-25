@@ -291,6 +291,55 @@ class TicketRegistrationTest extends TestCase {
 		$this->assertSame([], $this->claims);
 	}
 
+	public function testTheFamilyLearnsWhyTheMembershipWasRejected(): void {
+		$this->event->setPresaleEnabled(true);
+		$this->event->setPresaleUntil(date('Y-m-d', time() + 86400));
+		$this->register(['member_number' => 'P-1', 'membership_group' => 'KLJB']);
+		$r = $this->regs[0];
+		$status = function () use ($r): array {
+			$info = new \ReflectionMethod(RegistrationSyncService::class, 'reasonInfo');
+			return $info->invoke(null, $r);
+		};
+		$this->assertSame(['cancel_reason' => null, 'membership_rejection' => null], $status());
+		$row = reset($this->memberRows);
+		$this->memberships->reject($row, 'olli', null, "  Nummer\r\nunbekannt\0 ");
+		$this->assertSame('Nummer' . "\n" . 'unbekannt', $row->getRejectReason());
+		$this->assertSame(['pending', 'regular'], [$r->getStatus(), $r->getTicketId()], 'also without the member ticket');
+		$this->assertSame($row->getRejectReason(), $status()['membership_rejection']['reason']);
+		$this->assertGreaterThan(0, $status()['membership_rejection']['at']);
+
+		$this->memberships->verify($row, 'olli');
+		$this->assertNull($row->getRejectReason());
+		$this->assertSame(['active', null], [$r->getStatus(), $status()['membership_rejection']], 'decided again');
+	}
+
+	public function testTooLongReasonRejectsNothing(): void {
+		$this->event->setConfirmation('manual');
+		$this->register(['ticket' => 'member', 'member_number' => 'P-1', 'membership_group' => 'KLJB']);
+		$row = reset($this->memberRows);
+		try {
+			$this->memberships->reject($row, 'olli', null, str_repeat('ä', 501));
+			$this->fail('too long');
+		} catch (ApiException $e) {
+			$this->assertSame(422, $e->getStatus());
+		}
+		$this->assertSame(['pending', 'member'], [$row->getStatus(), $this->regs[0]->getTicketId()]);
+	}
+
+	public function testChangedNumberKeepsTheMembership(): void {
+		$this->register(['member_number' => '123']);
+		$row = reset($this->memberRows);
+		$this->memberships->changeNumber($row, ' 0123 ', 'olli', true);
+		$this->assertSame(['0123', MembershipVerification::VERIFIED_BY_LIST], [$row->getMemberNumber(), $row->getVerifiedBy()]);
+		$this->memberships->changeNumber($row, '555', 'olli', false);
+		$this->assertSame(['555', 'olli', 'verified'], [$row->getMemberNumber(), $row->getVerifiedBy(), $row->getStatus()]);
+		$this->assertSame(0, $this->memberships->revokeListed(fn ($n) => false), 'the next import does not end it');
+		$this->memberships->changeNumber($row, '', 'olli', false);
+		$this->assertNull($row->getMemberNumber());
+		$this->expectException(ApiException::class);
+		$this->memberships->changeNumber($row, str_repeat('1', 51), 'olli', false);
+	}
+
 	public function testUnknownPartnerIsRefused(): void {
 		$this->assertRefused(422, ['ticket' => 'member', 'member_number' => '1', 'membership_group' => 'Erfunden']);
 		$this->assertRefused(422, ['ticket' => 'member', 'member_number' => '1', 'membership_group' => '@own']);

@@ -72,6 +72,57 @@ const telLink = (v) => (v ? h('a', { href: 'tel:' + v.replace(/[^\d+]/g, '') }, 
 const lineBreaks = (...items) => { const list = items.filter(Boolean); return list.length ? list.flatMap((x, i) => (i ? [h('br', {}), x] : [x])) : null; };
 const membershipText = (m) => (m ? [MEMBER_LABELS[m.status] || m.status, groupName(m.group_name), m.member_number ? _t('Member no. {number}', { number: m.member_number }) : null].filter(Boolean).join(' · ') : null);
 
+/** Verified members first, then those whose membership still has to be checked, then everyone else. */
+const memberRank = (r) => (r.membership && r.membership.status === 'verified' ? 0 : (r.membership && r.membership.status === 'pending') || r.ticket_id === 'member' ? 1 : 2);
+/** Members first, each group in the order in which the registrations came in. */
+const membersFirst = (a, b) => memberRank(a) - memberRank(b) || (a.created_at || 0) - (b.created_at || 0) || a.id - b.id;
+const memberRankBadge = (r) => (r.membership === undefined ? null : [
+	h('span', { class: 'lr-badge ok' }, _t('Verified member')),
+	h('span', { class: 'lr-badge warn', title: _t('The membership has not been verified yet.') }, _t('Unverified member')),
+][memberRank(r)] || null);
+
+/**
+ * Ask for a text in a dialog. Resolves with the text, which may be empty, or with null if the user goes back.
+ * Without `lines` it is a single line.
+ */
+function askText({ title, text = null, label, hint = null, value = '', max, lines = 0, submit, danger = false }) {
+	return new Promise((resolve) => {
+		const id = 'lr-ask-' + Date.now();
+		const inp = h(lines ? 'textarea' : 'input', { id, maxlength: max, ...(lines ? { rows: lines } : { type: 'text' }) });
+		inp.value = value;
+		const box = h('dialog', { class: 'lr lr-ask', 'aria-labelledby': id + '-title' }, h('form', { method: 'dialog', onsubmit: () => { box.returnValue = 'ok'; } },
+			h('h3', { id: id + '-title' }, title),
+			text ? h('p', {}, text) : null,
+			h('label', { class: 'lr-flabel', for: id }, label), inp,
+			hint ? h('p', { class: 'lr-small lr-muted' }, hint) : null,
+			formActions(h('button', { class: 'lr-btn' + (danger ? ' danger' : ''), type: 'submit', value: 'ok' }, submit),
+				h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => box.close('') }, _t('Back')))));
+		box.addEventListener('close', () => { box.remove(); resolve(box.returnValue === 'ok' ? inp.value.trim() : null); });
+		document.body.append(box);
+		box.showModal();
+		inp.focus();
+	});
+}
+
+const REASON_MAX = 500;
+/** Both resolve with true if something was saved. */
+async function rejectMembership(api, m, name) {
+	const reason = await askText({
+		title: _t('Reject the membership of {name}?', { name }),
+		text: _t('Open registrations stay, but without the member price. The family gets an email about it.'),
+		label: _t('Reason (optional)'), hint: _t('The family reads this text in the email.'), max: REASON_MAX, lines: 4, submit: _t('Reject'), danger: true,
+	});
+	if (reason === null) return false;
+	await api('/memberships/' + m.id + '/reject', { method: 'POST', json: { reason } });
+	return true;
+}
+async function changeMemberNumber(api, m, name) {
+	const number = await askText({ title: _t('Change the member number of {name}', { name }), label: _t('Member number'), value: m.member_number || '', max: 50, submit: _t('Save') });
+	if (number === null || number === (m.member_number || '')) return false;
+	await api('/memberships/' + m.id, { method: 'PUT', json: { member_number: number } });
+	return true;
+}
+
 /** Titled groups of label and value. Empty values and groups are left out. */
 const factGroups = (groups) => h('div', { class: 'lr-reg-groups' }, ...groups
 	.map(([title, rows]) => [title, rows.filter(([, v]) => v !== null && v !== undefined && v !== '')]).filter(([, rows]) => rows.length)
@@ -101,6 +152,7 @@ function registrationDetails(r, e, siblings = [], family = false) {
 			[_t('Ticket'), ticketName(r)],
 			[_t('Price'), r.price !== null && r.price !== undefined ? formatMoney(r.price) : null],
 			[_t('Registered twice?'), (r.double_of || []).length ? _t('This child is registered more than once for this event. Cancel the registration that is not needed.') : null],
+			[_t('Reason for the cancellation'), r.status === 'cancelled' ? r.cancel_reason : null],
 			[_t('Payment reference'), r.payment_ref],
 			[_t('Obligation'), r.obligation_id ? '#' + r.obligation_id : null],
 		]],
@@ -137,7 +189,7 @@ function registrationRow(r, e, { info = [], badges = [], actions = [], siblings 
 	draw();
 	return h('li', { class: 'lr-reg' + (r.status === 'cancelled' ? ' is-cancelled' : '') },
 		h('div', { class: 'lr-reg-head' }, btn,
-			h('div', { class: 'lr-reg-side' }, doubleBadge(r), ageBadge(r, e), ...badges,
+			h('div', { class: 'lr-reg-side' }, memberRankBadge(r), doubleBadge(r), ageBadge(r, e), ...badges,
 				amount !== null ? h('span', { class: 'lr-reg-amount' }, formatMoney(amount)) : null,
 				amount !== null && (r.status !== 'pending' || r.payment_state !== 'open') ? h('span', { class: 'lr-badge ' + r.payment_state }, r.payment_state === 'open' ? _t('Unpaid') : BADGE_LABELS[r.payment_state]) : null,
 				...actions)),
@@ -882,22 +934,40 @@ async function regsTab(c, ctx) {
 		try { await api('/registrations/' + r.id, { method: 'PUT', json: body }); toast(_t('Saved'), false); reload(); }
 		catch (er) { toast(er.message); reload(); }
 	};
-	const moveUp = (r) => {
-		if (e.capacity && takenPlaces(e, rows) >= e.capacity && !confirm(_t('All {cap} places are taken. Give {name} a place anyway?', { cap: e.capacity, name: r.name }))) return;
-		patch(r, { status: 'active' });
+	const giveAnyway = (r, taken) => {
+		const doubts = [
+			r.presale_held ? _t('The pre-sale runs until {date}, and until then only verified members get a place.', { date: formatDate(e.presale_until) }) + ' '
+				+ (memberRank(r) === 1 ? _t('The membership of {name} has not been verified yet.', { name: r.name }) : _t('{name} is not a member.', { name: r.name })) : null,
+			e.capacity && taken >= e.capacity ? _t('All {cap} places are taken.', { cap: e.capacity }) : null,
+		].filter(Boolean);
+		if (doubts.length && !confirm([...doubts, _t('Give {name} a place anyway?', { name: r.name })].join('\n\n'))) return;
+		patch(r, { status: 'active', presale_override: !!r.presale_held });
 	};
-	const confirmOne = (r) => {
-		if (e.capacity && rows.filter(o => o.status === 'active').length >= e.capacity && !confirm(_t('All {cap} places are taken. Give {name} a place anyway?', { cap: e.capacity, name: r.name }))) return;
-		patch(r, { status: 'active' });
+	const moveUp = (r) => giveAnyway(r, takenPlaces(e, rows));
+	const confirmOne = (r) => giveAnyway(r, rows.filter(o => o.status === 'active').length);
+	const cancelOne = async (r) => {
+		const reason = await askText({
+			title: _t('Cancel the registration of {name}?', { name: r.name }), label: _t('Reason (optional)'),
+			hint: _t('The family reads this text in the email.'), max: REASON_MAX, lines: 4, submit: _t('Cancel registration'), danger: true,
+		});
+		if (reason !== null) patch(r, { status: 'cancelled', reason });
+	};
+	const decide = async (fn) => {
+		try { if (await fn()) { toast(_t('Saved'), false); reload(); } }
+		catch (er) { toast(er.message); }
 	};
 	// Whoever still waits for the membership decision is confirmed one by one: the price depends on it.
-	const confirmable = canApprove ? rows.filter(r => r.status === 'pending' && !(r.ticket_id === 'member' && !(r.membership && r.membership.status === 'verified'))) : [];
+	// During the pre-sale, whoever is not a verified member too.
+	const open = canApprove ? rows.filter(r => r.status === 'pending') : [];
+	const confirmable = open.filter(r => !r.presale_held && !(r.ticket_id === 'member' && !(r.membership && r.membership.status === 'verified')));
+	const held = open.filter(r => r.presale_held).length;
 	const confirmAll = async (ev) => {
 		const active = rows.filter(r => r.status === 'active').length;
 		const text = e.capacity && active + confirmable.length > e.capacity
 			? _t('That is more than the {cap} places. Confirm {n} registrations anyway?', { cap: e.capacity, n: confirmable.length })
 			: _t('Confirm {n} registrations? The families get an email.', { n: confirmable.length });
-		if (!confirm(text)) return;
+		const rest = held ? _n('%n registration without a verified membership is left out because of the pre-sale.', '%n registrations without a verified membership are left out because of the pre-sale.', held) : null;
+		if (!confirm([text, rest].filter(Boolean).join('\n\n'))) return;
 		ev.target.disabled = true;
 		try { for (const r of confirmable) await api('/registrations/' + r.id, { method: 'PUT', json: { status: 'active' } }); toast(_t('Saved'), false); }
 		catch (er) { toast(er.message); }
@@ -918,7 +988,10 @@ async function regsTab(c, ctx) {
 				label: _t('Change ticket to {ticket}', { ticket: ticketName(t) }), onclick: () => patch(r, { ticket_id: t.id }),
 			}))),
 			r.status !== 'cancelled' || canApprove ? { label: r.status === 'cancelled' ? _t('Reactivate registration') : _t('Cancel registration'),
-				onclick: () => patch(r, { status: r.status === 'cancelled' ? 'active' : 'cancelled' }) } : null,
+				onclick: () => (r.status === 'cancelled' ? giveAnyway(r, 0) : cancelOne(r)) } : null,
+			canVerifyPresale && r.membership && r.membership.status === 'pending' ? { label: _t('Verify membership'), onclick: () => decide(async () => { await api('/memberships/' + r.membership.id + '/verify', { method: 'POST', json: {} }); return true; }) } : null,
+			canVerifyPresale && r.membership && r.membership.status === 'pending' ? { label: _t('Reject membership'), onclick: () => decide(() => rejectMembership(api, r.membership, r.name)) } : null,
+			ME.caps['families.write'] && r.membership ? { label: _t('Change member number'), onclick: () => decide(() => changeMemberNumber(api, r.membership, r.name)) } : null,
 			{ label: _t('Delete'), danger: true, onclick: async () => {
 				if (!confirm(_t('Delete registration for {name}?', { name: r.name }))) return;
 				try { await api('/registrations/' + r.id, { method: 'DELETE' }); toast(_t('Deleted'), false); reload(); }
@@ -928,7 +1001,7 @@ async function regsTab(c, ctx) {
 		const more = menu.length ? menuButton('', menu) : null;
 		if (more) more.querySelector('button').setAttribute('aria-label', _t('Actions for {name}', { name: r.name }));
 		return [
-			canApprove && r.status === 'pending' ? h('button', { class: 'lr-btn', type: 'button', onclick: () => confirmOne(r) }, _t('Confirm')) : null,
+			canApprove && r.status === 'pending' ? h('button', { class: 'lr-btn' + (r.presale_held ? ' secondary' : ''), type: 'button', onclick: () => confirmOne(r) }, _t('Confirm')) : null,
 			canApprove && r.status === 'waitlisted' ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => moveUp(r) }, _t('Move up')) : null,
 			canWrite && r.status === 'active' && isUnpaid(r, e) ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => patch(r, { payment_state: 'paid' }) }, _t('Mark paid')) : null,
 			more,
@@ -944,7 +1017,6 @@ async function regsTab(c, ctx) {
 		{ key: 'double', label: _t('Registered twice?'), test: r => (r.double_of || []).length > 0 },
 	].map(f => ({ ...f, count: rows.filter(f.test).length })).filter(f => !f.key || f.count);
 	if (!filters.some(f => f.key === regsView.filter)) regsView.filter = '';
-	const byName = (a, b) => a.name.localeCompare(b.name, lrLocale());
 	const list = h('div', {});
 	const draw = () => {
 		const q = regsView.q.trim().toLowerCase();
@@ -956,7 +1028,7 @@ async function regsTab(c, ctx) {
 			b.setAttribute('aria-pressed', String(on));
 		}
 		put(list, ...REG_GROUPS.map(([status, title]) => {
-			const part = hits.filter(r => r.status === status).sort(status === 'waitlisted' ? (a, b) => a.id - b.id : byName);
+			const part = hits.filter(r => r.status === status).sort(membersFirst);
 			return part.length ? h('section', { class: 'lr-reg-section' },
 				h('div', { class: 'lr-reg-sectionhead' }, h('h4', {}, title, ' ', h('span', { class: 'lr-muted' }, part.length)),
 					status === 'pending' && confirmable.length > 1 && !regsView.q ? h('button', { class: 'lr-btn quiet', type: 'button', onclick: confirmAll }, _t('Confirm all {n}', { n: confirmable.length })) : null),
@@ -1099,16 +1171,22 @@ async function viewMitgliedschaften(v, ME, { api }) {
 		try { await api('/memberships/' + m.id + '/' + action, { method: 'POST', json: {} }); toast(_t('Saved'), false); reload(); }
 		catch (er) { toast(er.message); }
 	};
+	const decide = async (fn) => {
+		try { if (await fn()) { toast(_t('Saved'), false); reload(); } }
+		catch (er) { toast(er.message); }
+	};
+	const nameOf = (m) => m.child_name || _t('Child #{id}', { id: m.child_id });
 	const card = (m) => {
 		const acts = [
 			m.status === 'pending' ? h('button', { class: 'lr-btn secondary', onclick: () => act(m, 'verify') }, _t('Verify membership')) : null,
-			m.status === 'pending' ? h('button', { class: 'lr-btn secondary', onclick: () => act(m, 'reject') }, _t('Reject')) : null,
+			m.status === 'pending' ? h('button', { class: 'lr-btn secondary', onclick: () => decide(() => rejectMembership(api, m, nameOf(m))) }, _t('Reject')) : null,
 			m.status === 'verified' && m.recheck_due ? h('button', { class: 'lr-btn secondary', onclick: () => act(m, 'confirm') }, _t('Confirm still member')) : null,
 			m.status === 'verified' ? h('button', { class: 'lr-btn secondary', onclick: () => act(m, 'revoke', _t('Revoke membership for {name}? Use this when the person left the group.', { name: m.child_name || '#' + m.child_id })) }, _t('Revoke')) : null,
 			['rejected', 'revoked'].includes(m.status) ? h('button', { class: 'lr-btn secondary', onclick: () => act(m, 'verify') }, _t('Verify anyway')) : null,
+			ME.caps['families.write'] ? h('button', { class: 'lr-btn quiet', onclick: () => decide(() => changeMemberNumber(api, m, nameOf(m))) }, _t('Change number')) : null,
 		].filter(Boolean);
 		return itemCard({
-			title: (m.child_name || _t('Child #{id}', { id: m.child_id })) + ' · ' + groupName(m.group_name),
+			title: nameOf(m) + ' · ' + groupName(m.group_name),
 			trailing: h('span', {}, memberBadge(m), m.recheck_due ? ' ' : null, m.recheck_due ? h('span', { class: 'lr-badge warn' }, _t('Re-check due')) : null),
 			meta: [
 				m.member_number ? _t('Member no. {number}', { number: m.member_number }) : null,
@@ -1117,6 +1195,7 @@ async function viewMitgliedschaften(v, ME, { api }) {
 				m.verified_at ? _t('verified by {user}', { user: actorName(m.verified_by) }) + ' · ' + formatDate(tsDate(m.verified_at)) : null,
 				m.confirmed_at && m.status === 'verified' ? _t('last confirmed') + ' ' + formatDate(tsDate(m.confirmed_at)) : null,
 				m.rejected_at ? _t('rejected by {user}', { user: m.rejected_by }) + ' · ' + formatDate(tsDate(m.rejected_at)) : null,
+				m.reject_reason ? _t('Reason: {reason}', { reason: m.reject_reason }) : null,
 				m.revoked_at ? _t('revoked by {user}', { user: actorName(m.revoked_by) }) + ' · ' + formatDate(tsDate(m.revoked_at)) : null,
 			].filter(Boolean),
 			actions: acts.length ? acts : null,
@@ -1611,6 +1690,7 @@ async function viewAnmeldungen(v, ME, { api }) {
 		sorts: [
 			{ key: 'date', label: _t('Date'), value: r => r.created_at || 0 },
 			{ key: 'name', label: _t('Name'), value: r => r.name || '' },
+			{ key: 'member', label: _t('Members first'), value: r => memberRank(r) * 1e11 + (r.created_at || 0) },
 		],
 		card: (r) => registrationRow(r, evOf(r), {
 			info: [evTitle(r.event_id)],
