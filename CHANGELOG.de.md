@@ -13,6 +13,10 @@ Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiter
 - **Plätze auf einen Blick:** Der Balken unter „Anmeldungen“ zeigt jetzt auch Anmeldungen, die noch nicht bestätigt sind, schraffiert und mit Anzahl. Sind es mehr als Plätze, markiert ein Strich den letzten Platz.
 - **Bestätigen, obwohl alles voll ist:** Bestätigt ihr eine einzelne Anmeldung, obwohl alle Plätze vergeben sind, fragt die App vorher nach.
 
+### Behoben
+
+- Storniert ihr eine unbezahlte Anmeldung in der Liste, verschwindet jetzt auch der offene Betrag in den Finanzen. Reaktiviert ihr sie, ist er wieder da. Bezahlte Anmeldungen und frühere Stornierungen bleiben, wie sie sind.
+
 ## 0.0.28 – 2026-12-25
 
 ### Neu

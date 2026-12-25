@@ -123,6 +123,8 @@ class RegistrationsController extends ApiController {
 						throw new ApiException('Decide on the membership first: the price depends on it', 422);
 					}
 					$r = $this->approval->activate($r, $event);
+				} elseif ($status === 'cancelled' && $r->getStatus() !== 'cancelled' && $r->getPaymentState() !== 'paid') {
+					$r = $this->approval->cancel($r); // drops the unpaid claim, reactivating brings it back
 				} else {
 					$r->setStatus($status);
 				}

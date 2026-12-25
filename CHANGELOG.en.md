@@ -13,6 +13,10 @@ What is new for the people using this app. Older versions: https://github.com/ol
 - **Places at a glance:** The bar under “Registrations” now also shows registrations that are not confirmed yet, hatched and with their number. If there are more than places, a line marks the last place.
 - **Confirming when full:** If you confirm a single registration although all places are taken, the app asks first.
 
+### Fixed
+
+- If you cancel an unpaid registration in the list, its open amount now disappears from Finances. If you reactivate it, the amount comes back. Paid registrations and earlier cancellations stay as they are.
+
 ## 0.0.28 – 2026-12-25
 
 ### New

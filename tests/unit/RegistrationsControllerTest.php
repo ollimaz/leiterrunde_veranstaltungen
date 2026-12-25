@@ -60,6 +60,44 @@ class RegistrationsControllerTest extends TestCase {
 		$this->assertContains('presale.verify', $required);
 	}
 
+	#[DataProvider('cancelProvider')]
+	public function testCancellingDropsOnlyAnUnpaidClaim(string $from, string $payment, int $drops): void {
+		$registration = new Registration();
+		$registration->setId(88);
+		$registration->setEventId(3);
+		$registration->setStatus($from);
+		$registration->setPaymentState($payment);
+		$registration->setObligationId(12);
+		$ns = 'OCA\\LeiterrundeVeranstaltungen\\';
+		$mapper = $this->createStub($ns . 'Db\\RegistrationMapper');
+		$mapper->method('find')->willReturn($registration);
+		$mapper->method('update')->willReturnArgument(0);
+		$claims = $this->createMock(\OCA\Leiterrunde\Module\IObligationProvider::class);
+		$claims->expects($this->exactly($drops))->method('cancelIfUnpaid')->with(12);
+		$modules = $this->createStub(\OCA\Leiterrunde\Module\ModuleRegistry::class);
+		$modules->method('provider')->willReturn($claims);
+		$audit = $this->createStub(\OCA\Leiterrunde\Service\AuditService::class);
+		$log = $this->createStub(\Psr\Log\LoggerInterface::class);
+		$events = $this->createStub($ns . 'Db\\EventMapper');
+		$approval = new \OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService($mapper, $events,
+			$this->createStub($ns . 'Db\\PresaleAccessMapper'), $this->createStub($ns . 'Db\\MembershipVerificationMapper'), $modules, $audit, $log);
+		$controller = new RegistrationsController($this->createStub(\OCP\IRequest::class), $log,
+			$this->createStub(\OCA\Leiterrunde\Service\PermissionService::class), $mapper, $events, $approval, $audit, $modules,
+			$this->createStub($ns . 'Service\\RegistrationDetailsService'), $this->createStub($ns . 'Service\\Sync\\EventSyncService'),
+			$this->createStub($ns . 'Service\\KioskService'), $this->createStub($ns . 'Service\\ManualRegistrationService'));
+		$this->assertSame(200, $controller->update(88, 'cancelled')->getStatus());
+		$this->assertSame(['cancelled', $payment, 12], [$registration->getStatus(), $registration->getPaymentState(), $registration->getObligationId()]);
+	}
+
+	public static function cancelProvider(): array {
+		return [
+			'unpaid' => ['active', 'open', 1],
+			'waived' => ['active', 'waived', 1],
+			'paid' => ['active', 'paid', 0],
+			'cancelled before' => ['cancelled', 'open', 0],
+		];
+	}
+
 	public static function inactiveStatusProvider(): array {
 		return [
 			'pending' => ['pending'],
