@@ -2,6 +2,14 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.31 – 2026-12-26
+
+### Neu
+
+- **Tagesplan:** Jede Veranstaltung hat jetzt den Reiter „Tagesplan“. Dort plant ihr jeden Tag mit Uhrzeit, Ort, Notizen und Zuständigen, zum Beispiel Programm, Mahlzeiten, Tischdienst oder Nachtwache. Zuständig ist eine Gruppe wie „Zelt 3“, oder es sind Personen aus dem Team. Einen Eintrag könnt ihr gleich für mehrere Tage anlegen.
+- Den Tagesplan sehen alle, die Veranstaltungen sehen dürfen. Ändern können ihn alle, die Veranstaltungen bearbeiten dürfen. Auf der Website erscheint er nicht.
+- Verschiebt ihr die ganze Veranstaltung, wandert der Tagesplan mit.
+
 ## 0.0.30 – 2026-12-25
 
 ### Neu

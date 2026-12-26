@@ -2,6 +2,14 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.31 – 2026-12-26
+
+### New
+
+- **Day plan:** Every event now has a “Day plan” tab. Plan each day with times, a place, notes and who is responsible, for example activities, meals, kitchen duty or the night watch. A group like “Tent 3” can be responsible, or people from the team. You can add an entry for several days at once.
+- Everyone who may see events sees the day plan. Everyone who may edit events can change it. It does not appear on the website.
+- If you move the whole event, the day plan moves with it.
+
 ## 0.0.30 – 2026-12-25
 
 ### New

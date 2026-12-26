@@ -128,4 +128,25 @@ class CapabilityEnforcementTest extends TestCase {
 			$this->assertContains('events.read', $required, $method . ' must check events.read before any data access');
 		}
 	}
+
+	public function testDayPlanRequiresEventsReadAndWrite(): void {
+		foreach (['index' => 'events.read', 'create' => 'events.write', 'update' => 'events.write', 'destroy' => 'events.write'] as $method => $cap) {
+			$events = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
+			$events->expects($this->never())->method('find');
+			$required = [];
+			$controller = new \OCA\LeiterrundeVeranstaltungen\Controller\Api\ScheduleController(
+				$this->createStub(\OCP\IRequest::class),
+				$this->createStub(\Psr\Log\LoggerInterface::class),
+				$this->denyingPerm($required),
+				$events,
+				$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\ScheduleService::class),
+				$this->createStub(\OCA\Leiterrunde\Service\AuditService::class),
+			);
+			try {
+				in_array($method, ['index', 'create'], true) ? $controller->{$method}(1) : $controller->{$method}(1, 1);
+			} catch (\Throwable) {
+			}
+			$this->assertSame([$cap], $required, $method . ' must check ' . $cap . ' before any data access');
+		}
+	}
 }

@@ -341,6 +341,7 @@ async function viewDetail(v, ME, { api, coreApi }) {
 	const inTeam = !!e.registration_details; // everyone else only sees the names
 	const defs = [
 		['overview', _t('Overview'), overviewTab],
+		['schedule', _t('Day plan'), window.LeiterrundeSchedule.tab],
 		readsRegs ? ['registrations', _t('Registrations'), inTeam ? regsTab : namesTab] : null,
 		inTeam && ME.caps['messages.send'] ? ['messages', _t('Messages'), mailsTab] : null,
 		['money', _t('Money'), moneyTab],

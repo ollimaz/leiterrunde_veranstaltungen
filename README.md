@@ -13,6 +13,7 @@
 ### Planen
 
 - **Alles auf einer Seite:** offene Aufgaben, Zeitplan, Team, Anmeldungen und Kosten.
+- **Tagesplan:** Programm, Mahlzeiten und Dienste für jeden Tag, mit Uhrzeit, Ort und Zuständigen.
 - **Vorlagen:** Einstellungen, Fragen und Fristen einmal anlegen und für die nächste Freizeit wieder verwenden.
 - **Team:** Mit der App Schulungen seht ihr, wer einsatzbereit ist.
 - **Belege und Beiträge:** Mit der App Finanzen lädt das Team Belege direkt hoch, und offene Beiträge entstehen von selbst.
@@ -97,10 +98,10 @@ core app (session + `requesttoken`, or HTTP Basic + `OCS-APIRequest: true`).
 
 | Verb | Paths |
 |---|---|
-| GET | `/events`, `/events/team-roles`, `/events/templates`, `/template-presets`, `/events/{id}`, `/events/{id}/calculation`, `/events/{id}/team-check`, `/events/{id}/team`, `/events/{id}/costs`, `/events/{id}/milestones`, `/events/{id}/presale-access`, `/events/{id}/presale-candidates`, `/registrations`, `/families`, `/families/{id}`, `/settings` |
-| POST | `/events`, `/templates`, `/template-presets/reg-fields`, `/template-presets/milestones`, `/events/{id}/publish`, `/events/{id}/presale-access`, `/events/{id}/team`, `/events/{id}/costs`, `/events/{id}/milestones`, `/backfill-obligations`, `/settings/secret/regenerate` |
-| PUT | `/events/{id}`, `/templates/{id}`, `/template-presets/reg-fields/{id}`, `/template-presets/milestones/{id}`, `/events/{id}/milestones/{milestone_id}`, `/registrations/{id}`, `/settings` |
-| DELETE | `/events/{id}`, `/events/{id}/presale-access/{access_id}`, `/templates/{id}`, `/template-presets/reg-fields/{id}`, `/template-presets/milestones/{id}`, `/events/{id}/costs/{cost_id}`, `/events/{id}/team/{member_id}`, `/events/{id}/milestones/{milestone_id}`, `/families/{id}`, `/registrations/{id}` |
+| GET | `/events`, `/events/team-roles`, `/events/templates`, `/template-presets`, `/events/{id}`, `/events/{id}/calculation`, `/events/{id}/team-check`, `/events/{id}/team`, `/events/{id}/costs`, `/events/{id}/milestones`, `/events/{id}/schedule`, `/events/{id}/presale-access`, `/events/{id}/presale-candidates`, `/registrations`, `/families`, `/families/{id}`, `/settings` |
+| POST | `/events`, `/templates`, `/template-presets/reg-fields`, `/template-presets/milestones`, `/events/{id}/publish`, `/events/{id}/presale-access`, `/events/{id}/team`, `/events/{id}/costs`, `/events/{id}/milestones`, `/events/{id}/schedule`, `/backfill-obligations`, `/settings/secret/regenerate` |
+| PUT | `/events/{id}`, `/templates/{id}`, `/template-presets/reg-fields/{id}`, `/template-presets/milestones/{id}`, `/events/{id}/milestones/{milestone_id}`, `/events/{id}/schedule/{entry_id}`, `/registrations/{id}`, `/settings` |
+| DELETE | `/events/{id}`, `/events/{id}/presale-access/{access_id}`, `/templates/{id}`, `/template-presets/reg-fields/{id}`, `/template-presets/milestones/{id}`, `/events/{id}/costs/{cost_id}`, `/events/{id}/team/{member_id}`, `/events/{id}/milestones/{milestone_id}`, `/events/{id}/schedule/{entry_id}`, `/families/{id}`, `/registrations/{id}` |
 
 The inbound sync endpoint itself lives in the core app:
 `POST /apps/leiterrunde/api/sync` — see the

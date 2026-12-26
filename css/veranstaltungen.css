@@ -1020,3 +1020,71 @@
 	flex-wrap: wrap;
 	gap: 8px;
 }
+
+/* ---------- day plan ---------- */
+
+.lr .lr-schedule-days {
+	display: flex;
+	margin-bottom: 16px;
+}
+
+.lr .lr-schedule {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.lr .lr-schedule > li {
+	display: flex;
+	align-items: flex-start;
+	gap: 4px 16px;
+	padding: 12px 0;
+	border-top: 1px solid var(--color-border);
+}
+
+.lr .lr-schedule-time {
+	flex: 0 0 100px;
+	font-variant-numeric: tabular-nums;
+}
+
+.lr .lr-schedule-body {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.lr .lr-schedule-body p {
+	margin: 4px 0;
+	white-space: pre-line;
+}
+
+.lr .lr-schedule-outside {
+	padding: 8px 12px;
+	border-radius: var(--border-radius, 4px);
+	background: var(--color-background-hover);
+}
+
+.lr .lr-schedule-choices {
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.lr .lr-schedule-choices > div {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 20px;
+}
+
+@media (max-width: 560px) {
+	.lr .lr-schedule > li {
+		flex-wrap: wrap;
+	}
+
+	.lr .lr-schedule-time {
+		flex-basis: 100%;
+		color: var(--color-text-maxcontrast);
+	}
+}

@@ -1112,7 +1112,32 @@
         "Give a place anyway": "Trotzdem einen Platz geben",
         "The pre-sale is still on, and this child is not a verified member": "Der Vorverkauf läuft noch, und dieses Kind ist kein verifiziertes Mitglied",
         "The reason is too long (max 500 characters)": "Der Grund ist zu lang (höchstens 500 Zeichen)",
-        "The member number is too long (max 50 characters)": "Die Mitgliedsnummer ist zu lang (höchstens 50 Zeichen)"
+        "The member number is too long (max 50 characters)": "Die Mitgliedsnummer ist zu lang (höchstens 50 Zeichen)",
+        "Day plan": "Tagesplan",
+        "Days": "Tage",
+        "Every day": "Jeden Tag",
+        "Add entry": "Eintrag hinzufügen",
+        "Delete \"{title}\" from the day plan?": "„{title}“ aus dem Tagesplan löschen?",
+        "Responsible:": "Zuständig:",
+        "Responsible group": "Zuständige Gruppe",
+        "For example \"Tent 3\" for kitchen duty.": "Zum Beispiel „Zelt 3“ beim Tischdienst.",
+        "Responsible from the team": "Zuständige aus dem Team",
+        "Add people to the team in the overview to make them responsible here.": "Tragt in der Übersicht Personen ins Team ein, dann könnt ihr sie hier zuteilen.",
+        "This day is no longer part of the event. Move or delete its entries.": "Dieser Tag gehört nicht mehr zur Veranstaltung. Verschiebt oder löscht die Einträge.",
+        "Nothing planned for this day yet.": "Für diesen Tag ist noch nichts geplant.",
+        "Choose at least one day": "Wählt mindestens einen Tag aus",
+        "This day is not part of the event": "Dieser Tag gehört nicht zur Veranstaltung",
+        "Please enter a title": "Bitte gebt einen Titel ein",
+        "An end time needs a start time": "Zu einer Endzeit gehört auch eine Anfangszeit",
+        "Only people from the team can be responsible": "Zuständig sein können nur Personen aus dem Team",
+        "Invalid text": "Ungültiger Text",
+        "A text is too long (max %s characters)": "Ein Text ist zu lang (höchstens %s Zeichen)",
+        "From": "Von",
+        "To": "Bis",
+        "_Saved for %n day_::_Saved for %n days_": [
+            "Für %n Tag gespeichert",
+            "Für %n Tage gespeichert"
+        ]
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }

@@ -21,6 +21,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\EventMilestone;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMilestoneMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\EventTeam;
 use OCA\LeiterrundeVeranstaltungen\Db\EventTeamMapper;
+use OCA\LeiterrundeVeranstaltungen\Db\ScheduleEntryMapper;
 use OCA\Leiterrunde\Db\PersonMapper;
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Service\AuditService;
@@ -35,6 +36,7 @@ use OCA\LeiterrundeVeranstaltungen\Service\KioskService;
 use OCA\LeiterrundeVeranstaltungen\Service\MailContext;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationAccessService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
+use OCA\LeiterrundeVeranstaltungen\Service\ScheduleService;
 use OCA\LeiterrundeVeranstaltungen\Service\TicketService;
 use OCA\Leiterrunde\Module\ITrainingCheckProvider;
 use OCA\Leiterrunde\Module\ModuleRegistry;
@@ -70,6 +72,8 @@ class EventsController extends ApiController {
 		private SettingsService $settings,
 		private AuditService $audit,
 		private RegistrationAccessService $access,
+		private ScheduleService $schedule,
+		private ScheduleEntryMapper $scheduleMapper,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -205,6 +209,7 @@ class EventsController extends ApiController {
 			} else {
 				$e = $this->mapper->update($e);
 			}
+			$this->schedule->follow($e, $before['start_date'], $before['end_date']);
 			$this->audit->diff('event', $e->getId(), $before, $e->jsonSerialize());
 			$out = $e->jsonSerialize();
 			if ($sync !== null) {
@@ -221,6 +226,7 @@ class EventsController extends ApiController {
 			$event = $this->mapper->find($id);
 			$this->kiosk->deleteForEvent($id);
 			$this->milestoneMapper->deleteForEvent($id);
+			$this->scheduleMapper->deleteForEvent($id);
 			$this->presaleAccessMapper->deleteForEvent($id);
 			foreach ($this->flyerMapper->findForEvent($id) as $flyer) {
 				try {
