@@ -3,7 +3,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCents, project, refusal, refusesMore, spendable, dayOf } from '../js/kasse.mjs';
+import { openDays, saleDay, parseCents, project, refusal, refusesMore, spendable, dayOf } from '../js/kasse.mjs';
 
 const TODAY = '2027-07-15';
 const state = (more = {}) => ({
@@ -75,4 +75,23 @@ test('a product is grayed out as soon as one more of it does not fit', () => {
 	assert.equal(refusesMore(poor, 200, 100), null);
 	assert.equal(refusesMore(poor, 200, 101), 'balance');
 	assert.equal(refusesMore(null, 9999, 100), null);
+});
+
+test('the kiosk is only open on the days of the event', () => {
+	const s = state({ start: '2027-07-14', end: '2027-07-16' });
+	assert.deepEqual(openDays(s), ['2027-07-14', '2027-07-15', '2027-07-16']);
+	assert.equal(saleDay(s, '2027-07-15'), '2027-07-15');
+	assert.equal(saleDay(s, '2027-07-15', '2027-07-14'), '2027-07-14');
+	assert.equal(saleDay(s, '2027-07-15', '2027-07-20'), '2027-07-15', 'a day that is no longer part of the event');
+	assert.equal(saleDay(s, '2027-01-01'), '2027-07-14');
+	assert.equal(saleDay(s, '2027-12-01'), '2027-07-16');
+	assert.equal(saleDay(state(), TODAY), TODAY, 'a state from before the update');
+});
+
+test('every day has its own limit', () => {
+	const s = state({ start: '2027-07-14', end: '2027-07-16', spent_days: { '2027-07-14': { 1: 400 }, [TODAY]: { 1: 100 } } });
+	const mia = (day, ...ops) => project(s, ops, day).children.get(1);
+	assert.deepEqual([mia('2027-07-14').spent, mia(TODAY).spent, mia('2027-07-16').spent], [400, 100, 0]);
+	assert.equal(mia('2027-07-14', sale('a', 1, 50, { day: '2027-07-14' })).spent, 450);
+	assert.equal(mia(TODAY, sale('a', 1, 50, { day: '2027-07-14' })).spent, 100);
 });

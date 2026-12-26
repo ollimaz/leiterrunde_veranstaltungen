@@ -76,6 +76,22 @@ class KioskBookingMapper extends QBMapper {
 		return array_map(static fn (int $sum) => -$sum, $this->sums($eventId, 'registration_id', $day));
 	}
 
+	/** @return array<string, array<int, int>> day → registration → cents spent on this day */
+	public function spentByDay(int $eventId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('day', 'registration_id')->selectAlias($qb->func()->sum('amount'), 'total')->from($this->getTableName())
+			->where($qb->expr()->eq('event_id', $qb->createNamedParameter($eventId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('kind', $qb->createNamedParameter(KioskBooking::PURCHASE)))
+			->groupBy('day', 'registration_id');
+		$result = $qb->executeQuery();
+		$out = [];
+		while ($row = $result->fetch()) {
+			$out[$row['day']][(int)$row['registration_id']] = -(int)$row['total'];
+		}
+		$result->closeCursor();
+		return $out;
+	}
+
 	/** @return array<string, int> kind → sum in cents */
 	public function totals(int $eventId): array {
 		return $this->sums($eventId, 'kind');

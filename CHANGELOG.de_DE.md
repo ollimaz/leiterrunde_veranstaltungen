@@ -2,13 +2,19 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
-## 0.0.31 – 2026-12-26
+## 0.0.32 – 2026-12-26
 
 ### Neu
 
 - **Tagesplan:** Jede Veranstaltung hat jetzt den Reiter „Tagesplan“. Dort plant ihr jeden Tag mit Uhrzeit, Ort, Notizen und Zuständigen, zum Beispiel Programm, Mahlzeiten, Tischdienst oder Nachtwache. Zuständig ist eine Gruppe wie „Zelt 3“, oder es sind Personen aus dem Team. Einen Eintrag könnt ihr gleich für mehrere Tage anlegen.
 - Den Tagesplan sehen alle, die Veranstaltungen sehen dürfen. Ändern können ihn alle, die Veranstaltungen bearbeiten dürfen. Auf der Website erscheint er nicht.
 - Verschiebt ihr die ganze Veranstaltung, wandert der Tagesplan mit.
+- **Normaler Tag in Vorlagen:** In einer Vorlage könnt ihr eintragen, was jeden Tag gleich ist, zum Beispiel Wecken und die Mahlzeiten mit Tischdienst. Neue Veranstaltungen aus dieser Vorlage haben das gleich im Tagesplan. Einzelne Tage könnt ihr weiter ändern, oder einen Eintrag an allen Tagen, an denen er gleich ist. Für bestehende Veranstaltungen gibt es „Normalen Tag eintragen“.
+- **Dienste, die weiterwandern:** Unter „Dienste einteilen“ wählt ihr die Tagesleitungen. Wer Tagesleitung ist, hat am nächsten Tag Tischdienst, dann Putzdienst und dann Kiosk, wenn er eingeschaltet ist. Der Tagesplan zeigt, wer welchen Dienst hat.
+
+### Geändert
+
+- **Kiosk nur an den Tagen der Veranstaltung:** Verkäufe zählen jetzt für einen Tag der Veranstaltung. Ihr könnt einen anderen dieser Tage auswählen, und der Kiosk zeigt deutlich, wenn es nicht der heutige ist. Taschengeld könnt ihr weiter jederzeit ein- und auszahlen.
 
 ## 0.0.30 – 2026-12-25
 

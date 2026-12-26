@@ -59,7 +59,8 @@ class KioskService {
 	public function state(int $eventId, string $today): array {
 		$event = $this->events->find($eventId);
 		$balances = $this->bookings->balances($eventId);
-		$spent = $this->bookings->spentOn($eventId, $today);
+		$spentByDay = $this->bookings->spentByDay($eventId);
+		$spent = $spentByDay[$today] ?? [];
 		$children = [];
 		foreach ($this->registrations->findForEvent($eventId) as $r) {
 			$id = $r->getId();
@@ -83,11 +84,14 @@ class KioskService {
 			'keep_until' => (new \DateTimeImmutable($event->getEndDate() ?: $event->getStartDate()))->modify('+7 days')->format('Y-m-d'),
 			'enabled' => (bool)$event->getKioskEnabled(),
 			'today' => $today,
+			'start' => $event->getStartDate(),
+			'end' => $event->getEndDate() ?: $event->getStartDate(),
+			'spent_days' => (object)array_map(static fn (array $day) => (object)$day, $spentByDay),
 			'daily_limit' => $event->getKioskDailyLimit(),
 			// Laptops ask for the state every few seconds, so photos are only named here, see photos().
 			'products' => array_map(static fn (KioskProduct $p) => ($p->hasPhoto() ? ['picture' => 'photo:' . $p->photoKey()] : []) + $p->jsonSerialize(), $this->products->findForEvent($eventId)),
 			'children' => $children,
-			'limits' => array_map(static fn (KioskLimit $l) => $l->jsonSerialize(), $this->limits->findFrom($eventId, $today)),
+			'limits' => array_map(static fn (KioskLimit $l) => $l->jsonSerialize(), $this->limits->findFrom($eventId, min($today, $event->getStartDate()))),
 			'recent' => $this->rows($this->bookings->findForEvent($eventId, null, 15)),
 			'totals' => [
 				'deposit' => $totals[KioskBooking::DEPOSIT] ?? 0,
@@ -213,10 +217,13 @@ class KioskService {
 	 *                                 count for bookings made offline, otherwise those of the product do.
 	 * @param int $total the sum on the screen; if a price changed meanwhile, nothing is booked
 	 * @param array{0: string, 1: int}|null $offline
+	 * @param string|null $saleDay the day chosen at the till, today if empty. It must be a day of the event.
 	 */
-	public function purchase(int $eventId, int $registrationId, array $items, int $total, string $requestId, string $today, string $user, ?array $offline = null): array {
+	public function purchase(int $eventId, int $registrationId, array $items, int $total, string $requestId, string $today, string $user, ?array $offline = null, ?string $saleDay = null): array {
 		self::checkRequestId($requestId);
-		self::checkOffline($offline, $today);
+		// A day chosen at the till may be later than today, a wrong clock may not.
+		self::checkOffline($offline, $offline !== null && $offline[0] === $saleDay && self::isEventDay($this->events->find($eventId), $saleDay) ? max($today, $saleDay) : $today);
+		$today = $saleDay ?? $today;
 		$wanted = [];
 		$sent = [];
 		foreach ($items as $i) {
@@ -261,6 +268,9 @@ class KioskService {
 				return $this->rows([$this->book($eventId, $registrationId, KioskBooking::PURCHASE, -$total, $offline[0], $requestId, $user, $lines, null, $offline[1])]);
 			}
 			$event = $this->openEvent($eventId);
+			if (!self::isEventDay($event, $today)) {
+				throw new ApiException('The kiosk is only open on the days of the event', 422);
+			}
 			$r = $this->child($eventId, $registrationId, true);
 			$products = [];
 			foreach ($this->products->findForEvent($eventId) as $p) {
@@ -286,7 +296,7 @@ class KioskService {
 			$limit = $this->limitOn($event, $registrationId, $today);
 			$left = $limit === null ? null : max(0, $limit - ($this->bookings->spentOn($eventId, $today)[$registrationId] ?? 0));
 			if ($left !== null && $sum > $left) {
-				throw new ApiException('Daily limit: %1$s may only spend %2$s more today.', 422, [$r->getName(), self::euros($left)]);
+				throw new ApiException('Daily limit: %1$s may only spend %2$s more on this day.', 422, [$r->getName(), self::euros($left)]);
 			}
 			return $this->rows([$this->book($eventId, $registrationId, KioskBooking::PURCHASE, -$sum, $today, $requestId, $user, $lines)]);
 		});
@@ -422,6 +432,9 @@ class KioskService {
 		$value = $mode === 'amount' ? self::checkAmount($amount, 0) : null;
 		$this->events->locked($eventId, function () use ($eventId, $ids, $day, $mode, $value, $offline) {
 			$event = $offline ? $this->events->find($eventId) : $this->openEvent($eventId);
+			if (!$offline && $mode !== 'usual' && !self::isEventDay($event, $day)) {
+				throw new ApiException('The kiosk is only open on the days of the event', 422);
+			}
 			$existing = [];
 			foreach ($this->limits->findFrom($eventId, $day) as $l) {
 				if ($l->getDay() === $day) {
@@ -488,6 +501,10 @@ class KioskService {
 	}
 
 	/* ---- Checks ---- */
+
+	private static function isEventDay(Event $event, string $day): bool {
+		return preg_match('/^\d{4}-\d\d-\d\d$/D', $day) === 1 && $day >= $event->getStartDate() && $day <= ($event->getEndDate() ?: $event->getStartDate());
+	}
 
 	private function openEvent(int $eventId): Event {
 		$event = $this->events->find($eventId);

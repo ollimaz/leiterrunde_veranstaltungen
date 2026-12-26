@@ -39,6 +39,10 @@ button.big { min-height: 64px; font-size: 20px; font-weight: 700; }
 button.bad { border-color: var(--bad); color: var(--bad); }
 button:disabled { opacity: .45; cursor: not-allowed; }
 button[aria-pressed=true] { border-color: var(--main); background: var(--soft); }
+.daybar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 18px; }
+.daybar.other { background: var(--warn); color: var(--bg); }
+.daybar button { margin-left: auto; }
+select { min-height: 44px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--box); color: var(--text); font: inherit; }
 .busy button.primary { opacity: .6; }
 input { min-height: 44px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--box); color: var(--text); font: inherit; }
 input:not([type=checkbox]) { width: 100%; }

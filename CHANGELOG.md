@@ -2,13 +2,19 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
-## 0.0.31 – 2026-12-26
+## 0.0.32 – 2026-12-26
 
 ### New
 
 - **Day plan:** Every event now has a “Day plan” tab. Plan each day with times, a place, notes and who is responsible, for example activities, meals, kitchen duty or the night watch. A group like “Tent 3” can be responsible, or people from the team. You can add an entry for several days at once.
 - Everyone who may see events sees the day plan. Everyone who may edit events can change it. It does not appear on the website.
 - If you move the whole event, the day plan moves with it.
+- **A normal day in templates:** In a template you can enter what is the same every day, such as waking up and the meals with kitchen duty. New events from this template get it in their day plan. Single days can still be changed, or an entry on all days where it is the same. For events you already have, use “Fill in the normal day”.
+- **Duties that move on:** Under “Assign duties” you choose the day leaders. Each of them has kitchen duty the next day, then cleaning duty, then the kiosk if it is switched on. The day plan shows who has which duty.
+
+### Changed
+
+- **Kiosk only on the days of the event:** Purchases now count for a day of the event. You can choose another one of these days, and the kiosk clearly shows when it is not today. Pocket money can still be paid in and out at any time.
 
 ## 0.0.30 – 2026-12-25
 

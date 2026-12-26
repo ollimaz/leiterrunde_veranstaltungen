@@ -21,7 +21,6 @@ use OCA\LeiterrundeVeranstaltungen\Db\EventMilestone;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMilestoneMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\EventTeam;
 use OCA\LeiterrundeVeranstaltungen\Db\EventTeamMapper;
-use OCA\LeiterrundeVeranstaltungen\Db\ScheduleEntryMapper;
 use OCA\Leiterrunde\Db\PersonMapper;
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Service\AuditService;
@@ -73,7 +72,6 @@ class EventsController extends ApiController {
 		private AuditService $audit,
 		private RegistrationAccessService $access,
 		private ScheduleService $schedule,
-		private ScheduleEntryMapper $scheduleMapper,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -153,6 +151,9 @@ class EventsController extends ApiController {
 				$definition = $this->templates->get($template);
 				if ($definition !== null) {
 					$this->milestones->materialize($e, $definition['milestones'] ?? [], $this->milestoneMapper);
+					if ($definition['day_plan'] !== []) {
+						$this->schedule->applyPlan($e, $definition['day_plan']);
+					}
 				}
 			}
 			$this->audit->diff('event', $e->getId(), null, ['_action' => 'created']);
@@ -226,7 +227,7 @@ class EventsController extends ApiController {
 			$event = $this->mapper->find($id);
 			$this->kiosk->deleteForEvent($id);
 			$this->milestoneMapper->deleteForEvent($id);
-			$this->scheduleMapper->deleteForEvent($id);
+			$this->schedule->deleteForEvent($id);
 			$this->presaleAccessMapper->deleteForEvent($id);
 			foreach ($this->flyerMapper->findForEvent($id) as $flyer) {
 				try {

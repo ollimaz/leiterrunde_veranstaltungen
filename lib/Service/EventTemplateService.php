@@ -435,6 +435,7 @@ class EventTemplateService {
 			'reg_fields' => self::normalizeRegFields($input['reg_fields'] ?? []),
 			'milestone_set' => $milestoneSet,
 			'milestones' => self::normalizeMilestones($input['milestones'] ?? []),
+			'day_plan' => ScheduleService::normalizePlan($input['day_plan'] ?? null),
 		];
 	}
 
@@ -450,6 +451,7 @@ class EventTemplateService {
 
 	/** Resolve shared sets into the effective template while retaining the template's own entries. */
 	private function resolveTemplate(array $template): array {
+		$template['day_plan'] ??= [];
 		$template['own_reg_fields'] = $template['reg_fields'];
 		$template['own_milestones'] = $template['milestones'];
 		if (($template['reg_fields_set'] ?? null) !== null) {

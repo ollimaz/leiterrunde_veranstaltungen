@@ -30,6 +30,8 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setGroupName(?string $v)
  * @method ?string getPersonIds()
  * @method void setPersonIds(?string $v)
+ * @method ?string getDuty()
+ * @method void setDuty(?string $v)
  * @method int getCreatedAt()
  * @method void setCreatedAt(int $v)
  * @method int getUpdatedAt()
@@ -45,6 +47,7 @@ class ScheduleEntry extends BaseEntity {
 	protected ?string $location = null;
 	protected ?string $groupName = null;
 	protected ?string $personIds = null;
+	protected ?string $duty = null;
 	protected int $createdAt = 0;
 	protected int $updatedAt = 0;
 

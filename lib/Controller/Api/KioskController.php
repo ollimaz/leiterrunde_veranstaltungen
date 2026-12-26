@@ -90,10 +90,10 @@ class KioskController extends ApiController {
 	}
 
 	#[NoAdminRequired]
-	public function purchase(int $id, int $registration_id, array $items, int $total, string $request_id, ?string $day = null, ?int $sold_at = null): JSONResponse {
-		return $this->wrap(function () use ($id, $registration_id, $items, $total, $request_id, $day, $sold_at) {
+	public function purchase(int $id, int $registration_id, array $items, int $total, string $request_id, ?string $day = null, ?int $sold_at = null, ?string $sale_day = null): JSONResponse {
+		return $this->wrap(function () use ($id, $registration_id, $items, $total, $request_id, $day, $sold_at, $sale_day) {
 			$this->perm->require('kiosk.sell');
-			return $this->kiosk->purchase($id, $registration_id, $items, $total, $request_id, $this->today(), $this->user(), self::offline($day, $sold_at));
+			return $this->kiosk->purchase($id, $registration_id, $items, $total, $request_id, $this->today(), $this->user(), self::offline($day, $sold_at), $sale_day);
 		});
 	}
 

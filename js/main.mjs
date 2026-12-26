@@ -1519,6 +1519,7 @@ function templateForm(tpl = {}, presets = { reg_field_sets: [], milestone_sets: 
 	msSetS.value = tpl.milestone_set || '';
 	const regFieldsI = h('textarea', { rows: 5, class: 'lr-mono' }, JSON.stringify(tpl.own_reg_fields ?? tpl.reg_fields ?? [], null, 2));
 	const msEditor = milestoneRowsEditor(tpl.own_milestones ?? tpl.milestones ?? []);
+	const plan = window.LeiterrundeSchedule.planEditor(tpl.day_plan || []);
 	const addMs = h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => msEditor.addMilestoneRow() }, _t('Add timeline entry'));
 	const el = h('div', { class: 'lr-form lr-formgrid' },
 		field(_t('Template ID'), idI, 4, isEdit ? null : _t('Lowercase letters, numbers and underscores. Leave empty to generate one.')),
@@ -1535,7 +1536,8 @@ function templateForm(tpl = {}, presets = { reg_field_sets: [], milestone_sets: 
 		field(_t('Additional registration fields (JSON)'), regFieldsI, 12, _t('These fields are added to the selected shared field set.')),
 		h('div', { class: 'lr-f col-12' }, h('label', { class: 'lr-flabel' }, _t('Additional timeline entries')),
 			h('p', { class: 'lr-small lr-muted' }, _t('These entries are added to the selected shared preset. Offsets are relative to the event start: negative before, positive after.')),
-			msEditor.rowsEl, h('div', { class: 'lr-form-actions' }, addMs)));
+			msEditor.rowsEl, h('div', { class: 'lr-form-actions' }, addMs)),
+		plan.el);
 	const collect = () => {
 		let regFields;
 		try { regFields = JSON.parse(regFieldsI.value || '[]'); }
@@ -1556,6 +1558,7 @@ function templateForm(tpl = {}, presets = { reg_field_sets: [], milestone_sets: 
 			reg_fields: regFields,
 			milestone_set: msSetS.value || null,
 			milestones: msEditor.collect(),
+			day_plan: plan.collect(),
 		};
 	};
 	return { el, collect };

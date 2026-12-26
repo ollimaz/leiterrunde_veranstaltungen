@@ -62,6 +62,7 @@ async function tab(c, { e, api }) {
 	put(c,
 		unsent ? h('p', { class: 'lr-eventerror' }, _n('%n booking is only on this laptop. Open the kiosk to send it.', '%n bookings are only on this laptop. Open the kiosk to send them.', unsent)) : null,
 		h('p', {}, h('a', { class: 'lr-btn', href: tillUrl(e) }, _t('Open kiosk'))),
+		state.today < state.start || state.today > state.end ? h('p', { class: 'lr-muted lr-kiosk-closed' }, _t('Today is not a day of the event. In the kiosk you choose the day the sales count for.')) : null,
 		lrFigures([
 			{ label: _t('Paid in'), value: money(state.totals.deposit) }, { label: _t('Sold'), value: money(state.totals.purchase) },
 			{ label: _t('Paid out'), value: money(state.totals.payout) }, { label: _t('Still belongs to the children'), value: money(state.totals.balance) },

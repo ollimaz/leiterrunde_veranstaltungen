@@ -130,7 +130,7 @@ class CapabilityEnforcementTest extends TestCase {
 	}
 
 	public function testDayPlanRequiresEventsReadAndWrite(): void {
-		foreach (['index' => 'events.read', 'create' => 'events.write', 'update' => 'events.write', 'destroy' => 'events.write'] as $method => $cap) {
+		foreach (['index' => 'events.read', 'create' => 'events.write', 'update' => 'events.write', 'destroy' => 'events.write', 'duties' => 'events.read', 'saveDuties' => 'events.write', 'fromTemplate' => 'events.write'] as $method => $cap) {
 			$events = $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
 			$events->expects($this->never())->method('find');
 			$required = [];
@@ -140,10 +140,16 @@ class CapabilityEnforcementTest extends TestCase {
 				$this->denyingPerm($required),
 				$events,
 				$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\ScheduleService::class),
+				$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventTemplateService::class),
 				$this->createStub(\OCA\Leiterrunde\Service\AuditService::class),
 			);
 			try {
-				in_array($method, ['index', 'create'], true) ? $controller->{$method}(1) : $controller->{$method}(1, 1);
+				$controller->{$method}(1, ...match ($method) {
+					'update', 'destroy' => [1],
+					'saveDuties' => [[]],
+					'fromTemplate' => ['zeltlager', []],
+					default => [],
+				});
 			} catch (\Throwable) {
 			}
 			$this->assertSame([$cap], $required, $method . ' must check ' . $cap . ' before any data access');

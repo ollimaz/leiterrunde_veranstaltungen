@@ -22,11 +22,27 @@ export function parseCents(text) {
 /** The later one: a laptop whose clock is slow must not fall back to yesterday. */
 export const dayOf = (state, now = new Date()) => { const local = localDay(now); return state.today > local ? state.today : local; };
 
+/** The days on which the kiosk is open. Empty for a state from before 0.0.32. */
+export function openDays(state) {
+	const days = [];
+	if (!state.start) return days;
+	const d = new Date(state.start + 'T00:00:00');
+	while (localDay(d) <= state.end && days.length < 60) { days.push(localDay(d)); d.setDate(d.getDate() + 1); }
+	return days;
+}
+
+/** The day to sell on: the chosen one, else today, else the day of the event that is closest to today. */
+export function saleDay(state, today, chosen = null) {
+	const days = openDays(state);
+	if (!days.length || days.includes(chosen)) return days.length ? chosen : today;
+	return days.includes(today) ? today : (today < days[0] ? days[0] : days.at(-1));
+}
+
 const bookingKey = (requestId, registrationId) => requestId + '/' + registrationId;
 
 /** The state of the server plus everything that is not part of it yet. */
 export function project(state, ops, day) {
-	const children = new Map(state.children.map(c => [c.id, { ...c, spent: state.today === day ? c.spent : 0, limit: state.daily_limit, special: false }]));
+	const children = new Map(state.children.map(c => [c.id, { ...c, spent: state.spent_days ? (state.spent_days[day]?.[c.id] ?? 0) : (state.today === day ? c.spent : 0), limit: state.daily_limit, special: false }]));
 	const limits = new Map(state.limits.map(l => [l.day + '/' + l.registration_id, { day: l.day, registration_id: l.registration_id, amount: l.amount }]));
 	const recent = state.recent.filter(b => !b.reverses_id).map(b => ({ ...b, sent: true }));
 	const known = new Set(state.recent.filter(b => !b.reverses_id).map(b => bookingKey(b.request_id, b.registration_id)));
@@ -181,6 +197,7 @@ async function start() {
 
 	/* ---- Data ---- */
 
+	const ui = { tab: 'sell', day: null, q: '', child: null, cart: new Map(), picked: new Set(), busy: false, last: null };
 	let state = null, ops = [], view = null;
 	let link = 'connecting'; // connecting, online, offline, login
 	let token = null;
@@ -195,7 +212,8 @@ async function start() {
 		state = states.find(s => s.event_id === eventId) || null;
 		ops = all.filter(o => o.event_id === eventId);
 	};
-	const recalc = () => { view = state ? project(state, ops, dayOf(state)) : null; };
+	const recalc = () => { view = state ? project(state, ops, ui.tab === 'sell' ? sellingOn() : dayOf(state)) : null; };
+	const sellingOn = () => saleDay(state, dayOf(state), ui.day);
 
 	/** Failure: `link` is 'offline' or 'login', or null if the server refused the request itself. */
 	class CallError extends Error {
@@ -313,7 +331,6 @@ async function start() {
 
 	/* ---- Screen ---- */
 
-	const ui = { tab: 'sell', q: '', child: null, cart: new Map(), picked: new Set(), busy: false, last: null };
 	const label = (c) => c.name + (([...view.children.values()].filter(o => o.name === c.name).length > 1) ? ' (' + t('No. {id}', { id: c.id }) + ')' : '');
 	const sorted = () => [...view.children.values()].sort((a, b) => a.name.localeCompare(b.name, locale));
 	const nameOf = (id) => { const c = view.children.get(id); return c ? label(c) : t('Registration {id}', { id }); };
@@ -398,7 +415,19 @@ async function start() {
 	const cartLines = () => state.products.filter(p => ui.cart.has(p.id)).map(p => ({ product_id: p.id, name: p.name, price: p.price, quantity: ui.cart.get(p.id) }));
 	const cartTotal = () => cartLines().reduce((sum, l) => sum + l.price * l.quantity, 0);
 
+	/** Which day the sales count for. It must be impossible to overlook if that is not today. */
+	function dayBar() {
+		const days = openDays(state), today = dayOf(state), on = sellingOn();
+		if (!days.length) return null;
+		const set = (day) => { ui.day = day === today ? null : day; recalc(); draw(true); };
+		const select = h('select', { id: 'sale-day', onchange: (ev) => set(ev.target.value) }, ...days.map(d => h('option', { value: d, selected: d === on }, showDay(d) + (d === today ? ' (' + t('today') + ')' : ''))));
+		return h('div', { class: 'daybar' + (on === today ? '' : ' other') }, h('label', { for: 'sale-day' }, t('Selling for')), select,
+			on === today ? null : h('strong', { role: 'alert' }, days.includes(today) ? t('This is not today.') : t('Today, {day}, is not a day of the event.', { day: showDay(today) })),
+			on !== today && days.includes(today) ? button(t('Back to today'), () => set(today)) : null);
+	}
+
 	function sellView() {
+		const isToday = sellingOn() === dayOf(state);
 		const people = h('ul', { class: 'people' }), cart = h('section', { class: 'cart', 'aria-label': t('Purchase') }), goods = h('div', { class: 'goods' });
 		const pick = (c) => { ui.child = c.id; ui.q = ''; search.value = ''; drawLists(); };
 		const search = searchField(() => { const hit = sorted().find(c => c.active && matches(c)); if (hit && ui.q.trim()) pick(hit); });
@@ -409,7 +438,8 @@ async function start() {
 
 		const book = () => run(async () => {
 			const c = view.children.get(ui.child), total = cartTotal(), lines = cartLines();
-			await perform('purchases', { registration_id: c.id, items: lines, total, request_id: newId() });
+			const day = sellingOn();
+			await perform('purchases', { registration_id: c.id, items: lines, total, request_id: newId(), sale_day: day }, { day });
 			ui.cart.clear();
 			ui.child = null;
 			const done = view.recent.find(b => b.registration_id === c.id && b.kind === 'purchase');
@@ -421,6 +451,7 @@ async function start() {
 			const why = c && total ? refusal(c, total) : null;
 			const reason = { inactive: () => t('Does not take part any more.'), balance: () => t('Only {amount} left.', { amount: money(c.balance) }),
 				limit: () => t('Daily limit: only {amount} more today.', { amount: money(Math.max(0, c.limit - c.spent)) }) };
+			if (!isToday) reason.limit = () => t('Daily limit: only {amount} more on this day.', { amount: money(Math.max(0, c.limit - c.spent)) });
 			let limited = why === 'limit';
 			for (const { p, el } of tiles) {
 				const no = refusesMore(c, total, p.price);
@@ -431,13 +462,13 @@ async function start() {
 			cart.replaceChildren(...[
 				c ? h('h2', {}, label(c)) : h('h2', { class: 'muted' }, t('Choose a child')),
 				c ? h('dl', {}, h('dt', {}, t('Money left')), h('dd', { class: c.balance < 0 ? 'bad' : '' }, money(c.balance)),
-					h('dt', {}, t('Still possible today')), h('dd', {}, money(spendable(c)))) : null,
+					h('dt', {}, isToday ? t('Still possible today') : t('Still possible on this day')), h('dd', {}, money(spendable(c)))) : null,
 				lines.length ? h('ul', { class: 'lines' }, ...lines.map(l => h('li', {}, h('span', {}, l.name),
 					h('span', { class: 'count' }, button('−', () => add(l.product_id, -1), { 'aria-label': t('One less: {name}', { name: l.name }) }), h('b', {}, String(l.quantity)),
 						button('+', () => add(l.product_id, 1), { disabled: !!refusesMore(c, total, priceOf.get(l.product_id)), 'aria-label': t('One more: {name}', { name: l.name }) })),
 					h('span', { class: 'num' }, money(l.price * l.quantity))))) : null,
 				why ? h('p', { class: 'bad', role: 'alert' }, reason[why]()) : null,
-				limited && state.may_manage ? button(t('Change limit for today'), () => { ui.picked = new Set([c.id]); ui.tab = 'money'; draw(true); }, { class: 'quiet' }) : null,
+				limited && state.may_manage && sellingOn() >= dayOf(state) ? button(isToday ? t('Change limit for today') : t('Change limit for this day'), () => { ui.picked = new Set([c.id]); ui.limitDay = sellingOn(); ui.tab = 'money'; recalc(); draw(true); }, { class: 'quiet' }) : null,
 				button(total ? t('Book {amount}', { amount: money(total) }) : t('Book purchase'), book, { class: 'primary big', disabled: !c || !total || !!why }),
 				lines.length ? button(t('Empty'), () => { ui.cart.clear(); drawCart(); }, { class: 'quiet' }) : null,
 			].filter(Boolean));
@@ -449,7 +480,8 @@ async function start() {
 			drawCart();
 		};
 		drawLists();
-		body.replaceChildren(h('div', { class: 'sell' }, h('section', { class: 'pick' }, search, people), goods, cart));
+		const bar = dayBar();
+		body.replaceChildren(...(bar ? [bar] : []), h('div', { class: 'sell' }, h('section', { class: 'pick' }, search, people), goods, cart));
 		if (!ui.child) search.focus();
 	}
 
@@ -484,7 +516,9 @@ async function start() {
 	function moneyView() {
 		const rows = h('tbody', {}), count = h('h2', {}), all = h('input', { type: 'checkbox', 'aria-label': t('Select all') });
 		const amount = h('input', { inputmode: 'decimal', placeholder: '5,00', autocomplete: 'off', id: 'amount' });
-		const day = h('input', { type: 'date', value: dayOf(state), min: dayOf(state), id: 'day' });
+		const days = openDays(state).filter(d => d >= dayOf(state));
+		const day = h('input', { type: 'date', value: ui.limitDay || saleDay(state, dayOf(state)), min: days[0] || dayOf(state), max: days.at(-1), id: 'day' });
+		ui.limitDay = null;
 		const limit = h('input', { inputmode: 'decimal', placeholder: '5,00', autocomplete: 'off', id: 'limit' });
 		const chosen = () => sorted().filter(c => ui.picked.has(c.id));
 		const need = () => { const list = chosen(); if (!list.length) throw new Error(t('Please select at least one child')); return list; };
@@ -581,7 +615,7 @@ async function start() {
 		title.textContent = state.title;
 		document.title = t('Kiosk') + ' · ' + state.title;
 		if (!state.may_manage && ui.tab === 'money') ui.tab = 'sell';
-		tabs.replaceChildren(...[['sell', t('Sell')], ...(state.may_manage ? [['money', t('Pocket money')]] : []), ['recent', t('Bookings')]].map(([key, text]) => button(text, () => { ui.tab = key; ui.q = ''; draw(true); }, { 'aria-pressed': String(ui.tab === key) })));
+		tabs.replaceChildren(...[['sell', t('Sell')], ...(state.may_manage ? [['money', t('Pocket money')]] : []), ['recent', t('Bookings')]].map(([key, text]) => button(text, () => { ui.tab = key; ui.q = ''; recalc(); draw(true); }, { 'aria-pressed': String(ui.tab === key) })));
 		const typing = body.contains(document.activeElement) && document.activeElement.matches('input:not([type=checkbox])') && document.activeElement.value !== '';
 		if (typing && drawn === ui.tab && !force) { drawLists(); return; }
 		const scroll = [...body.querySelectorAll('.people, .list, .cart')].map(el => el.scrollTop);

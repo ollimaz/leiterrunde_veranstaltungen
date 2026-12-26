@@ -1088,3 +1088,81 @@
 		color: var(--color-text-maxcontrast);
 	}
 }
+
+.lr .lr-schedule-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.lr .lr-schedule-roster {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 28px;
+	margin: 0 0 16px;
+	padding: 12px 16px;
+	border-radius: var(--border-radius-container, 12px);
+	background: var(--color-background-hover);
+}
+
+.lr .lr-schedule-roster dt {
+	width: auto;
+	padding: 0;
+	color: var(--color-text-maxcontrast);
+	font-size: var(--font-size-small);
+	font-weight: 400;
+	text-align: start;
+}
+
+.lr .lr-schedule-roster > div {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 8px;
+}
+
+.lr .lr-schedule-roster dd {
+	margin: 0;
+	padding: 0;
+	font-weight: 600;
+}
+
+.lr .lr-schedule-duties {
+	max-width: 900px;
+}
+
+.lr .lr-schedule-dutyrow {
+	margin: 0 0 14px;
+	padding: 0;
+	border: 0;
+}
+
+.lr .lr-schedule-dutyrow legend {
+	padding: 0 0 2px;
+	font-weight: 600;
+}
+
+.lr .lr-schedule-dutyrow > div {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+	gap: 6px 12px;
+}
+
+.lr .lr-schedule-dutyrow label span {
+	display: block;
+	color: var(--color-text-maxcontrast);
+	font-size: var(--font-size-small);
+}
+
+.lr .lr-schedule-dutyrow select {
+	width: 100%;
+	margin: 0;
+}
+
+.lr .lr-template-plan {
+	grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+
+.lr .lr-kiosk-closed {
+	margin: 8px 0 20px;
+}
