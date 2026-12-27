@@ -29,10 +29,8 @@ final class MailText {
 	private const PATTERN = '/\{([\p{L}\p{N}][\p{L}\p{N} _-]{0,39})\}/u';
 	/** Known from the bank account that the team picked for the event. */
 	public const BANK = ['konto', 'kontoinhaber', 'iban', 'bic', 'bank'];
-	/** From the people with the role "Leitung" in the team of the event. */
-	public const LEADERS = ['leitung', 'leitung mail'];
 	/** Own fields that are filled in by themselves unless the event has its own value. */
-	public const AUTO = [...self::LEADERS, 'versicherung'];
+	public const AUTO = ['leitung', 'leitung mail', 'versicherung'];
 	/** Known from the event itself. */
 	private const EVENT = ['veranstaltung', 'zeitraum', 'beginn', 'ende', 'ort', 'beschreibung', 'absender', ...self::BANK];
 	/** Known from the registrations of the family; only in messages from Nextcloud. */
@@ -147,7 +145,7 @@ final class MailText {
 	/** Whether the confirmation of the event names the people in charge. */
 	public static function confirmationNamesLeaders(Event $event): bool {
 		$own = self::confirmationText($event);
-		return $own !== null && array_intersect(self::LEADERS, self::used($own['subject'] . $own['body'])) !== [];
+		return $own !== null && in_array('leitung', self::used($own['subject'] . $own['body']), true);
 	}
 
 	/** Email address of an event or a template; null for none. */

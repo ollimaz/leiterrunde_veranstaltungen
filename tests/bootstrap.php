@@ -129,3 +129,7 @@ if (!class_exists(\OCP\BackgroundJob\TimedJob::class)) {
 	eval('namespace OCP\AppFramework\Utility; interface ITimeFactory {}');
 	eval('namespace OCP\BackgroundJob; abstract class TimedJob { public function __construct($time) {} protected function setInterval(int $seconds): void {} abstract protected function run($argument): void; }');
 }
+
+if (!interface_exists(\OCP\App\IAppManager::class)) {
+	eval('namespace OCP\App; interface IAppManager { public function isInstalled($appId); }');
+}

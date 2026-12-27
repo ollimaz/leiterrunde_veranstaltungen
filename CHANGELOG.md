@@ -6,7 +6,7 @@ What is new for the people using this app. Older versions: https://github.com/ol
 
 ### New
 
-- **Email address per event:** Under “Settings → Title, date and place” you can enter an email address for the event. {leitung mail} then uses it instead of the personal address of the people in charge.
+- **Email address per event:** Under “Settings → Title, date and place” you can enter an email address for the event. {leitung mail} puts it into the emails. Families do not get personal email addresses or phone numbers of the people in charge.
 - Event templates can have an email address too. New events take it over.
 
 ## 0.0.36 – 2026-12-28
@@ -25,8 +25,8 @@ What is new for the people using this app. Older versions: https://github.com/ol
 
 ### New
 
-- **People in charge in the confirmation email:** {leitung} and {leitung mail} now fill in by themselves. The app takes name and email address from whoever has the role “Leitung” in the team of the event. With several people, the name stands next to each address. Mobile numbers are never filled in automatically.
-- If the team or an email address changes, the emails on the website follow by themselves.
+- **People in charge in the confirmation email:** {leitung} now fills in by itself. The app takes the name of whoever has the role “Leitung” in the team of the event. With several people, all names are there.
+- If the team changes, the emails on the website follow by themselves.
 - **One insurance for all events:** Enter it once under “Settings”, “Insurance”. It then stands wherever an email uses {versicherung}.
 - An event can still have its own text for each of these. What you already entered for an event stays and has priority. Empty the field to use the automatic value.
 

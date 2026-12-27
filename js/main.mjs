@@ -601,7 +601,7 @@ async function dataTab(c, { e, canWrite, api, onSaved, saved }) {
 	form.append(wrap('title', _t('Title'), 8), wrap('location', _t('Location'), 4),
 		wrap('start_date', _t('Start'), 3, 'date'), wrap('end_date', _t('End'), 3, 'date'));
 	inputs.contact_email = h('input', { type: 'email', maxlength: 254, value: e.contact_email || '' });
-	form.append(field(_t('Email address'), inputs.contact_email, 6, _t('For {name} in the emails to families. If it is empty, the email address of the people in charge is used.', { name: '{leitung mail}' })));
+	form.append(field(_t('Email address'), inputs.contact_email, 6, _t('For {name} in the emails to families.', { name: '{leitung mail}' })));
 	const desc = h('textarea', { rows: 3 }, e.description || '');
 	form.append(h('div', { class: 'lr-f col-12' }, h('label', { class: 'lr-flabel' }, _t('Description')), desc));
 	{
@@ -658,7 +658,7 @@ async function teamTab(c, { e, canWrite, api, coreApi }) {
 			: h('p', { class: 'lr-muted' }, _t('No team members.')),
 		canWrite ? opener(_t('Add person'), h('div', { class: 'lr-form lr-formgrid' },
 			field(_t('Person'), window.LeiterrundeUI.personPicker({ persons, onChange: (id) => { pSel = id; } }), 12),
-			field(_t('Role'), roleI, 12, _t('Families get the name of whoever has the role "Leitung", if the emails of this event name them. They also get the email address if the event has none of its own.')),
+			field(_t('Role'), roleI, 12, _t('Families get the name of whoever has the role "Leitung", if the emails of this event name them. They never get their phone number or email address.')),
 			formActions(add))).el : null);
 }
 
@@ -2221,9 +2221,8 @@ async function viewTermin(v, ME, ctx) {
 
 const ownFieldsOf = (text, known) => [...new Set([...text.matchAll(/\{([\p{L}\p{N}][\p{L}\p{N} _-]{0,39})\}/gu)].map(m => m[1].toLowerCase()))].filter(n => !known.has(n));
 /** Filled in by themselves, from the team and the settings, unless the event has its own value. */
-const LEADER_NAMES = ['leitung', 'leitung mail'];
-const AUTO_NAMES = [...LEADER_NAMES, 'versicherung'];
-const autoSources = (names) => [names.some(n => LEADER_NAMES.includes(n)) ? _t('The people in charge come from the team: give them the role "Leitung". The email address is the one of the event, or their own if the event has none.') : null, names.includes('versicherung') ? _t('The insurance is the same for all events. You enter it under "Settings", "Insurance".') : null].filter(Boolean).join(' ');
+const AUTO_NAMES = ['leitung', 'leitung mail', 'versicherung'];
+const autoSources = (names) => [names.includes('leitung') ? _t('The name comes from the team: give the person the role "Leitung".') : null, names.includes('leitung mail') ? _t('The email address is the one of the event. You enter it under "Settings", "Title, date and place".') : null, names.includes('versicherung') ? _t('The insurance is the same for all events. You enter it under "Settings", "Insurance".') : null].filter(Boolean).join(' ');
 const BANK_NAMES = ['konto', 'kontoinhaber', 'iban', 'bic', 'bank'];
 /** Sections {wenn x} ... {ende x} that the team switches on per event. */
 const SECTION = /\{wenn ([\p{L}\p{N}][\p{L}\p{N} _-]{0,34})\}\n?([\s\S]*?)\{ende \1\}\n?/giu;
@@ -2233,7 +2232,7 @@ const PLACEHOLDER_HINTS = {
 	beginn: _t('First day'), ende: _t('Last day'), ort: _t('Location'), beschreibung: _t('Description'), beitrag: _t('Amount for the whole family'),
 	familie: _t('Link to the family page'), absender: _t('Name of the sender'), zahlung: _t('Amount, bank account and reference'), überweisung: _t('Amount and reference, without the bank account'),
 	konto: _t('Bank account of the event: holder, IBAN, BIC and bank'), kontoinhaber: _t('Holder of the bank account'), iban: _t('IBAN of the bank account'), bic: _t('BIC of the bank account'), bank: _t('Name of the bank'),
-	leitung: _t('Who has the role "Leitung" in the team'), 'leitung mail': _t('Email address of the event, or of the people in charge'), versicherung: _t('Insurance from the settings'),
+	leitung: _t('Who has the role "Leitung" in the team'), 'leitung mail': _t('Email address of the event'), versicherung: _t('Insurance from the settings'),
 	widerruf: _t('Link for the withdrawal'), kontakt: _t('Contact from the settings of the website plugin'),
 };
 const MAIL_ERRORS = {

@@ -1252,11 +1252,12 @@
         "A tag has at most 40 letters, digits, spaces and hyphens": "Ein Schlagwort hat höchstens 40 Buchstaben, Ziffern, Leerzeichen und Bindestriche",
         "Too many tags": "Zu viele Schlagwörter",
         "Invalid visibility": "Ungültige Sichtbarkeit",
-        "The people in charge come from the team: give them the role \"Leitung\". The email address is the one of the event, or their own if the event has none.": "Die Leitung kommt aus dem Team: Gebt der Person dort die Rolle „Leitung“. Als E-Mail-Adresse gilt die der Veranstaltung oder, wenn dort keine steht, die der Leitung.",
-        "Families get the name of whoever has the role \"Leitung\", if the emails of this event name them. They also get the email address if the event has none of its own.": "Familien bekommen den Namen der Person mit der Rolle „Leitung“, wenn die E-Mails dieser Veranstaltung sie nennen. Ihre E-Mail-Adresse bekommen sie nur, wenn bei der Veranstaltung keine eigene steht.",
-        "Email address of the event, or of the people in charge": "E-Mail-Adresse der Veranstaltung oder der Leitung",
-        "For {name} in the emails to families. If it is empty, the email address of the people in charge is used.": "Für {name} in den E-Mails an Familien. Ist das Feld leer, gilt die E-Mail-Adresse der Leitung.",
-        "Email address": "E-Mail-Adresse"
+        "Email address": "E-Mail-Adresse",
+        "The name comes from the team: give the person the role \"Leitung\".": "Der Name kommt aus dem Team: Gebt der Person dort die Rolle „Leitung“.",
+        "The email address is the one of the event. You enter it under \"Settings\", \"Title, date and place\".": "Die E-Mail-Adresse ist die der Veranstaltung. Ihr tragt sie unter „Einstellungen“, „Titel, Datum und Ort“ ein.",
+        "Families get the name of whoever has the role \"Leitung\", if the emails of this event name them. They never get their phone number or email address.": "Familien bekommen den Namen der Person mit der Rolle „Leitung“, wenn die E-Mails dieser Veranstaltung sie nennen. Ihre Handynummer und E-Mail-Adresse bekommen sie nie.",
+        "Email address of the event": "E-Mail-Adresse der Veranstaltung",
+        "For {name} in the emails to families.": "Für {name} in den E-Mails an Familien."
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }

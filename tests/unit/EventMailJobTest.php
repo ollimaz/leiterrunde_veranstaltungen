@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 class EventMailJobTest extends TestCase {
-	public function testNewEmailOfTheLeaderReachesTheWebsiteOnce(): void {
+	public function testNewNameOfTheLeaderReachesTheWebsiteOnce(): void {
 		$event = static function (int $id, string $body): Event {
 			$e = new Event();
 			$e->setId($id);
@@ -28,12 +28,12 @@ class EventMailJobTest extends TestCase {
 			return $e;
 		};
 		$events = $this->createMock(EventMapper::class);
-		$events->method('findPublishedWithConfirmation')->willReturn([$event(7, '{leitung mail}'), $event(8, '{ort}')]);
+		$events->method('findPublishedWithConfirmation')->willReturn([$event(7, '{leitung}'), $event(8, '{leitung mail}')]);
 		$marked = [];
 		$events->method('markForSync')->willReturnCallback(static function (int $id) use (&$marked): void { $marked[] = $id; });
-		$mail = 'a@example.org';
+		$name = 'Anna Muster';
 		$context = $this->createStub(MailContext::class);
-		$context->method('leaders')->willReturnCallback(static function () use (&$mail): array { return ['leitung mail' => $mail]; });
+		$context->method('leaders')->willReturnCallback(static function () use (&$name): string { return $name; });
 		$store = [];
 		$config = $this->createStub(ModuleConfigService::class);
 		$config->method('get')->willReturnCallback(static function (string $k, string $d = '') use (&$store): string { return $store[$k] ?? $d; });
@@ -44,7 +44,7 @@ class EventMailJobTest extends TestCase {
 		$run->invoke($job, null);
 		$run->invoke($job, null);
 		$this->assertSame([7], $marked);
-		$mail = 'b@example.org';
+		$name = 'Anna Beispiel';
 		$run->invoke($job, null);
 		$this->assertSame([7, 7], $marked);
 	}

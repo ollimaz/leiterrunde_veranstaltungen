@@ -10,11 +10,18 @@ declare(strict_types=1);
 namespace OCA\LeiterrundeVeranstaltungen\Tests\Unit;
 
 use OCA\Leiterrunde\Db\Person;
+use OCA\Leiterrunde\Db\PersonMapper;
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
+use OCA\LeiterrundeVeranstaltungen\Db\EventTeam;
+use OCA\LeiterrundeVeranstaltungen\Db\EventTeamMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\MailContext;
 use OCA\LeiterrundeVeranstaltungen\Service\MailText;
+use OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService;
+use OCP\App\IAppManager;
+use OCP\Defaults;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 
 class MailTextTest extends TestCase {
 	private function event(array $fields = [], ?array $confirmation = null): Event {
@@ -112,37 +119,51 @@ class MailTextTest extends TestCase {
 		return $p;
 	}
 
-	public function testLeadersAndInsuranceFillInByThemselves(): void {
+	private function context(array $persons, ?string $eventEmail): array {
+		$team = $this->createStub(EventTeamMapper::class);
+		$team->method('findForEvent')->willReturn(array_map(static function (int $i): EventTeam {
+			$t = new EventTeam();
+			$t->setId($i);
+			$t->setPersonId($i);
+			$t->setRole('Leitung');
+			return $t;
+		}, array_keys($persons)));
+		$mapper = $this->createStub(PersonMapper::class);
+		$mapper->method('find')->willReturnCallback(static fn (int $id) => $persons[$id]);
+		$config = $this->createStub(ModuleConfigService::class);
+		$config->method('get')->willReturnCallback(static fn (string $k, string $d = '') => $k === 'mail_insurance' ? 'Muster AG' : $d);
+		$event = $this->event();
+		$event->setId(5);
+		$event->setContactEmail($eventEmail);
+		return (new MailContext($config, new Defaults(), $this->createStub(IAppManager::class), $this->createStub(LoggerInterface::class), $team, $mapper))->values($event);
+	}
+
+	public function testLeadersEmailAndInsuranceFillInByThemselves(): void {
 		$text = ['subject' => 'x', 'body' => '{leitung}|{Leitung Mail}|{versicherung}'];
-		$context = ['versicherung' => 'Muster AG'] + MailContext::leaderValues([$this->person('Anna', 'Muster', '0151 1', '05241 1', 'anna@example.org')]);
-		$this->assertSame('Anna Muster|anna@example.org|Muster AG', MailText::confirmation($this->event([], $text), $context)['body']);
+		$anna = $this->person('Anna', 'Muster', '0151 1', '05241 1', 'anna@example.org');
+		$context = $this->context([1 => $anna], 'lager@example.org');
+		$this->assertSame('Anna Muster|lager@example.org|Muster AG', MailText::confirmation($this->event([], $text), $context)['body']);
 		// What the team entered for this event wins.
-		$own = $this->event(['versicherung' => 'Andere AG', 'leitung mail' => 'lager@example.org'], $text);
-		$this->assertSame('Anna Muster|lager@example.org|Andere AG', MailText::confirmation($own, $context)['body']);
+		$own = $this->event(['versicherung' => 'Andere AG', 'leitung mail' => 'x@example.org'], $text);
+		$this->assertSame('Anna Muster|x@example.org|Andere AG', MailText::confirmation($own, $context)['body']);
 		$this->assertTrue(MailText::confirmationNamesLeaders($own));
-		$this->assertFalse(MailText::confirmationNamesLeaders($this->event([], ['subject' => 'x', 'body' => '{versicherung}'])));
+		$this->assertFalse(MailText::confirmationNamesLeaders($this->event([], ['subject' => 'x', 'body' => '{leitung mail}'])));
 		// Nobody in charge yet: the usual confirmation, no gap.
-		$this->assertNull(MailText::confirmation($this->event([], $text), ['versicherung' => 'Muster AG'] + MailContext::leaderValues([])));
+		$this->assertNull(MailText::confirmation($this->event([], $text), $this->context([], 'lager@example.org')));
 	}
 
-	public function testSeveralLeadersKeepTheirAddressesApart(): void {
-		$this->assertSame(
-			['leitung' => 'Anna Muster und Ben Beispiel', 'leitung mail' => 'anna@example.org (Anna Muster), ben@example.org (Ben Beispiel)'],
-			MailContext::leaderValues([$this->person('Anna', 'Muster', '', '05241 1', 'anna@example.org'), $this->person('Ben', 'Beispiel', '0160 2', null, 'ben@example.org')])
-		);
-	}
-
-	public function testPhoneNumbersAreNotFilledIn(): void {
-		$context = MailContext::leaderValues([$this->person('Anna', 'Muster', '0151 1', '05241 1', 'anna@example.org')]);
+	public function testPersonalContactDetailsNeverReachTheEmails(): void {
+		$context = $this->context([1 => $this->person('Anna', 'Muster', '0151 1', '05241 1', 'anna@example.org')], null);
+		$this->assertStringNotContainsString('anna@example.org', implode('|', $context));
 		$this->assertStringNotContainsString('51', implode('|', $context));
-		$this->assertSame(['leitung handy'], MailText::missing('{leitung handy}', $this->event(), $context));
-		$this->assertSame([], MailText::missing('{leitung handy}', $this->event(['leitung handy' => '0160 2']), $context), 'The team can still enter one for an event');
+		$this->assertSame(['leitung mail', 'leitung handy'], MailText::missing('{leitung} {leitung mail} {leitung handy}', $this->event(), $context));
 	}
 
-	public function testEmailOfTheEventReplacesPersonalOnes(): void {
-		$anna = $this->person('Anna', 'Muster', null, null, 'anna@example.org');
-		$this->assertSame(['leitung' => 'Anna Muster', 'leitung mail' => 'lager@example.org'], MailContext::leaderValues([$anna], 'lager@example.org'));
-		$this->assertSame('anna@example.org', MailContext::leaderValues([$anna], '')['leitung mail']);
+	public function testSeveralLeaders(): void {
+		$this->assertSame('Anna Muster und Ben Beispiel', $this->context([1 => $this->person('Anna', 'Muster', null), 2 => $this->person('Ben', 'Beispiel', null)], null)['leitung']);
+	}
+
+	public function testEmailAddressIsChecked(): void {
 		$this->assertNull(MailText::email('  '));
 		$this->assertSame('lager@example.org', MailText::email(' lager@example.org '));
 		$this->expectException(ApiException::class);
