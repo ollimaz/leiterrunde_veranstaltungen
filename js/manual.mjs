@@ -89,6 +89,7 @@ const CLOSED = {
 	deadline: _t('The registration deadline has passed.'),
 	not_started: _t('Registration on the website has not started yet.'),
 	paused: _t('Registration is paused.'),
+	off: _t('Nobody can register on the website.'),
 };
 const MAIL = {
 	no_email: _t('No email address is stored. Please inform the family yourself.'),

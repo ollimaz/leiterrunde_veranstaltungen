@@ -366,6 +366,9 @@
 .lr .lr-choice .lr-small {
 	display: block;
 }
+.lr .lr-webtags {
+	margin-top: 20px;
+}
 .lr .lr-reg-sectionhead {
 	display: flex;
 	flex-wrap: wrap;

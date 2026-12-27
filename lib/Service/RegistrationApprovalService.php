@@ -131,7 +131,8 @@ class RegistrationApprovalService {
 	}
 
 	/**
-	 * New registrations are accepted between the configured start and a pause.
+	 * New registrations are accepted between the configured start and a pause,
+	 * unless registration is switched off.
 	 * $acceptedAt is the moment the website took the registration: one that
 	 * arrives late because of a retry still counts if it was made in time.
 	 */
@@ -139,7 +140,12 @@ class RegistrationApprovalService {
 		if ($event->getRegStartAt() !== null && $acceptedAt < $event->getRegStartAt()) {
 			return false;
 		}
-		return $event->getRegPausedAt() === null || $acceptedAt < $event->getRegPausedAt();
+		foreach ([$event->getRegPausedAt(), $event->getRegOffAt()] as $stopped) {
+			if ($stopped !== null && $acceptedAt >= $stopped) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**

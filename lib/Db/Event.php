@@ -38,6 +38,12 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setRegStartAt(?int $v)
  * @method ?int getRegPausedAt()
  * @method void setRegPausedAt(?int $v)
+ * @method ?int getRegOffAt()
+ * @method void setRegOffAt(?int $v)
+ * @method string getWebVisibility()
+ * @method void setWebVisibility(string $v)
+ * @method ?string getWebTags()
+ * @method void setWebTags(?string $v)
  * @method string getConfirmation()
  * @method void setConfirmation(string $v)
  * @method ?string getTickets()
@@ -82,6 +88,12 @@ class Event extends BaseEntity {
 	/** Every registration waits until the team confirms it. */
 	public const CONFIRM_MANUAL = 'manual';
 
+	/** On the website in every list. */
+	public const WEB_LIST = 'list';
+	/** Only in lists that ask for one of its tags, and for whoever has the link. */
+	public const WEB_TAG = 'tag';
+	public const WEB_OFF = 'off';
+
 	protected string $title = '';
 	protected ?string $description = null;
 	protected string $startDate = '';
@@ -95,6 +107,11 @@ class Event extends BaseEntity {
 	protected ?string $regFields = null;
 	protected ?int $regStartAt = null;
 	protected ?int $regPausedAt = null;
+	/** The website takes no registrations at all, since this moment. */
+	protected ?int $regOffAt = null;
+	protected string $webVisibility = self::WEB_LIST;
+	/** Normalized by WebTags: "minis, zeltlager". */
+	protected ?string $webTags = null;
 	protected string $confirmation = self::CONFIRM_AUTO;
 	protected ?string $tickets = null;
 	protected string $status = 'draft';
@@ -124,7 +141,7 @@ class Event extends BaseEntity {
 	}
 
 	public function __construct() {
-		foreach (['capacity', 'ageMin', 'ageMax', 'regStartAt', 'regPausedAt', 'lastPushedAt', 'bankAccountId', 'kioskEnabled', 'kioskDailyLimit', 'createdAt', 'updatedAt'] as $p) {
+		foreach (['capacity', 'ageMin', 'ageMax', 'regStartAt', 'regPausedAt', 'regOffAt', 'lastPushedAt', 'bankAccountId', 'kioskEnabled', 'kioskDailyLimit', 'createdAt', 'updatedAt'] as $p) {
 			$this->addType($p, 'integer');
 		}
 		$this->addType('syncPending', 'boolean');

@@ -256,6 +256,12 @@ class ManualRegistrationTest extends TestCase {
 		$this->event->setRegStartAt(null);
 		$this->event->setRegPausedAt(self::NOW - 10);
 		$this->assertSame('paused', $this->service->preview($this->event, $in, true, self::NOW)['closed']);
+		$this->event->setRegOffAt(self::NOW - 10);
+		$this->assertSame('off', $this->service->preview($this->event, $in, true, self::NOW)['closed']);
+		$this->event->setRegOffAt(null);
+		$this->event->setWebVisibility(Event::WEB_OFF);
+		$this->assertSame('off', $this->service->preview($this->event, $in, true, self::NOW)['closed']);
+		$this->event->setWebVisibility(Event::WEB_LIST);
 		$this->event->setRegDeadline('2026-12-24');
 		$this->assertSame('deadline', $this->service->preview($this->event, $in, true, self::NOW)['closed']);
 		$this->register($in);

@@ -236,8 +236,12 @@ class ManualRegistrationService {
 	/** Why the website would not take a registration right now, null if it would. */
 	private function closedReason(Event $event, int $now): ?string {
 		$today = date('Y-m-d', $now);
+		$off = $event->getRegOffAt() !== null || $event->getWebVisibility() === Event::WEB_OFF;
 		if (max($event->getStartDate(), (string)$event->getEndDate()) < $today) {
 			return 'over';
+		}
+		if ($off) {
+			return 'off';
 		}
 		if (($event->getRegDeadline() ?: $event->getStartDate()) < $today) {
 			return 'deadline';

@@ -2,6 +2,18 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.36 – 2026-12-28
+
+### Neu
+
+- **Sichtbarkeit auf der Website:** Unter „Einstellungen → Website und Flyer“ legt ihr je Veranstaltung fest, ob die Website sie überall zeigt, nur in Listen mit einem bestimmten Schlagwort oder gar nicht. Beim Ausblenden bleibt in Nextcloud alles erhalten, und angemeldete Familien bekommen weiter ihre E-Mails.
+- **Schlagwörter:** Gebt einer Veranstaltung zum Beispiel das Schlagwort „minis“. Die Liste `[leiterrunde_veranstaltungen schlagwort="minis"]` zeigt auf der Website dann nur Veranstaltungen mit diesem Schlagwort.
+- **Anmeldung ausschalten:** Unter „Einstellungen → Anmeldung“ könnt ihr die Anmeldung über die Website für eine Veranstaltung ganz ausschalten, zum Beispiel für einen Gottesdienst. Die Website zeigt die Veranstaltung dann ohne Formular. Von Hand anmelden könnt ihr weiter. Für eine kurze Unterbrechung gibt es wie bisher „Anmeldung pausieren“.
+
+### Nach dem Update
+
+- Die Website braucht dafür das Plugin ab Version 3.13.0. Aktualisiert es am besten zuerst.
+
 ## 0.0.35 – 2026-12-27
 
 ### Neu

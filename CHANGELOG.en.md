@@ -2,6 +2,18 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.36 – 2026-12-28
+
+### New
+
+- **Visibility on the website:** under "Settings → Website and flyer" you choose for each event whether the website shows it everywhere, only in lists with a certain tag, or not at all. Hiding an event keeps everything in Nextcloud, and registered families still get their emails.
+- **Tags:** give an event the tag "minis", for example. The list `[leiterrunde_veranstaltungen schlagwort="minis"]` on the website then shows only events with this tag.
+- **Switch off registration:** under "Settings → Registration" you can switch off registration on the website for an event, for example for a church service. The website then shows the event without a form. You can still register children by hand. For a short break there is still "Pause registration".
+
+### After the update
+
+- The website needs version 3.13.0 of the plugin for this. It is best to update it first.
+
 ## 0.0.35 – 2026-12-27
 
 ### New

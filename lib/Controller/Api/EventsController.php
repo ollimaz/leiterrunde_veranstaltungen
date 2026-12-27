@@ -38,6 +38,7 @@ use OCA\LeiterrundeVeranstaltungen\Service\RegistrationAccessService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
 use OCA\LeiterrundeVeranstaltungen\Service\ScheduleService;
 use OCA\LeiterrundeVeranstaltungen\Service\TicketService;
+use OCA\LeiterrundeVeranstaltungen\Service\WebTags;
 use OCA\Leiterrunde\Module\ITrainingCheckProvider;
 use OCA\Leiterrunde\Module\ModuleRegistry;
 use OCP\AppFramework\Http;
@@ -91,8 +92,13 @@ class EventsController extends ApiController {
 	public function show(int $id): JSONResponse {
 		return $this->wrap(function () use ($id) {
 			$this->perm->require('events.read');
-			return $this->mapper->find($id)->jsonSerialize() + ['registration_details' => $this->access->seesDetails($id)];
+			return $this->mapper->find($id)->jsonSerialize() + ['registration_details' => $this->access->seesDetails($id)] + $this->website();
 		});
+	}
+
+	/** Whether the plugin on the website knows where to show an event; null before the first push. */
+	private function website(): array {
+		return ['website_visibility' => $this->syncService->websiteHas('event_visibility')];
 	}
 
 	#[NoAdminRequired]
@@ -187,13 +193,16 @@ class EventsController extends ApiController {
 		?int $age_max = null,
 		?string $confirmation = null,
 		?int $bank_account_id = null,
+		?bool $reg_enabled = null,
+		?string $web_visibility = null,
+		?string $web_tags = null,
 	): JSONResponse {
-		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation, $bank_account_id) {
+		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation, $bank_account_id, $reg_enabled, $web_visibility, $web_tags) {
 			$this->perm->require('events.write');
 			$e = $this->mapper->find($id);
 			$before = $e->jsonSerialize();
 			$params = $this->request->getParams();
-			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max', 'confirmation', 'bank_account_id');
+			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max', 'confirmation', 'bank_account_id', 'reg_enabled', 'web_visibility', 'web_tags');
 			foreach (array_keys($data) as $k) {
 				if (!array_key_exists($k, $params)) {
 					unset($data[$k]);
@@ -213,7 +222,7 @@ class EventsController extends ApiController {
 			}
 			$this->schedule->follow($e, $before['start_date'], $before['end_date']);
 			$this->audit->diff('event', $e->getId(), $before, $e->jsonSerialize());
-			$out = $e->jsonSerialize();
+			$out = $e->jsonSerialize() + $this->website();
 			if ($sync !== null) {
 				$out['sync_result'] = $sync;
 			}
@@ -727,6 +736,21 @@ class EventsController extends ApiController {
 		}
 		if (array_key_exists('reg_paused', $data) && $data['reg_paused'] !== null) {
 			$e->setRegPausedAt($data['reg_paused'] ? ($e->getRegPausedAt() ?? time()) : null);
+		}
+		if (($data['reg_enabled'] ?? null) !== null) {
+			$e->setRegOffAt($data['reg_enabled'] ? null : ($e->getRegOffAt() ?? time()));
+		}
+		if (($data['web_visibility'] ?? null) !== null) {
+			if (!in_array($data['web_visibility'], [Event::WEB_LIST, Event::WEB_TAG, Event::WEB_OFF], true)) {
+				throw new ApiException('Invalid visibility', 422);
+			}
+			$e->setWebVisibility($data['web_visibility']);
+		}
+		if (array_key_exists('web_tags', $data)) {
+			$e->setWebTags(WebTags::normalize((string)$data['web_tags']));
+		}
+		if ($e->getWebVisibility() === Event::WEB_TAG && $e->getWebTags() === null) {
+			throw new ApiException('Please enter at least one tag', 422);
 		}
 		if (($data['confirmation'] ?? null) !== null) {
 			if (!in_array($data['confirmation'], [Event::CONFIRM_AUTO, Event::CONFIRM_MANUAL], true)) {

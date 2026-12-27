@@ -23,6 +23,11 @@ const presaleBadge = (e) => {
 	return h('span', { class: 'lr-badge ' + (active ? 'info' : 'warn') },
 		active ? _t('Pre-sale until {date}', { date: formatDate(e.presale_until) }) : _t('Pre-sale ended'));
 };
+/** What is unusual about the event on the website, for the list of events. */
+const websiteBadges = (e) => [
+	{ off: _t('Not on the website'), tag: _t('Only with tag: {tags}', { tags: e.web_tags || '' }) }[e.web_visibility],
+	e.reg_off_at && e.web_visibility !== 'off' ? _t('Without registration') : null,
+].map(text => (text ? h('span', { class: 'lr-badge missing' }, text) : null));
 /** Turned down by the team before it was ever confirmed. */
 const isDeclined = (r) => r.status === 'cancelled' && +r.declined === 1;
 const registrationBadge = (r) => r.status === 'pending' || r.status === 'waitlisted'
@@ -205,6 +210,8 @@ const takenPlaces = (e, regs) => regs.filter(r => r.status === 'active' || (r.st
 /** [badge class, short label, explanation] of the registration right now. */
 function registrationState(e, taken, waiting = 0) {
 	if (e.status !== 'published') return ['missing', _t('Not published'), _t('Publish the event so that the website can accept registrations.')];
+	if (e.web_visibility === 'off') return ['missing', _t('Not on the website'), _t('The website does not show the event, so nobody can register there.')];
+	if (e.reg_off_at) return ['missing', _t('Switched off'), _t('The website shows no registration for this event.')];
 	if (e.reg_paused_at) return ['warn', _t('Paused'), _t('Paused since {time}. The website accepts no registrations.', { time: formatDateTime(e.reg_paused_at) })];
 	if (e.reg_start_at && e.reg_start_at * 1000 > Date.now()) return ['info', _t('Not open yet'), _t('Opens on {time}.', { time: formatDateTime(e.reg_start_at) })];
 	if (e.reg_deadline && e.reg_deadline < localDate()) return ['cancelled', _t('Closed'), _t('The registration deadline was {date}.', { date: formatDate(e.reg_deadline) })];
@@ -232,7 +239,7 @@ async function viewListe(v, ME, { api }) {
 			href: '#/detail/' + e.id,
 			trailing: badge(e.status),
 			meta: [formatDate(e.start_date), e.location].filter(Boolean).join(' · '),
-			sub: h('div', {}, e.sync_pending ? badge('pending') : null, e.sync_pending && e.presale_enabled ? ' ' : '', presaleBadge(e)),
+			sub: h('div', {}, ...[e.sync_pending ? badge('pending') : null, presaleBadge(e), ...websiteBadges(e)].filter(Boolean).flatMap((b, i) => (i ? [' ', b] : [b]))),
 		}),
 		empty: _t('No events.'),
 	});
@@ -316,7 +323,7 @@ function websiteState(e) {
 	if (status.toLowerCase().startsWith('error')) return ['fail', _t('Sending failed'), status.replace(/^error:\s*/i, '')];
 	if (!status) return ['missing', _t('Not published'), null];
 	if (e.sync_pending) return ['warn', _t('Changes not sent yet'), null];
-	return ['ok', _t('On the website'), null];
+	return ['ok', { off: _t('Hidden on the website'), tag: _t('On the website with tag') }[e.web_visibility] || _t('On the website'), null];
 }
 
 /** "24.–31. Juli 2027": repeats only the parts that differ. */
@@ -492,11 +499,48 @@ async function registrationSection(c, ctx) {
 		canWrite ? registrationForm(ctx, exceptions) : exceptions);
 }
 
+const WEB_SHORTCODE = 'leiterrunde_veranstaltungen'; // the list of the WordPress plugin
+const splitTags = (text) => [...new Set(text.split(',').map(t => t.trim().replace(/\s+/g, ' ').toLowerCase()).filter(Boolean))];
+
+/** Where the website shows the event, and with which tags. */
+function visibilityForm(ctx) {
+	const { e } = ctx;
+	const current = e.web_visibility || 'list';
+	const choice = (value, title, hint) => h('label', { class: 'lr-choice' },
+		h('input', { type: 'radio', name: 'lr-visibility-' + e.id, value, ...(value === current ? { checked: true } : {}) }),
+		h('span', {}, title, h('span', { class: 'lr-small lr-muted' }, hint)));
+	const choices = h('div', { class: 'lr-choices', role: 'radiogroup', 'aria-label': _t('Visibility') },
+		choice('list', _t('Show everywhere'), _t('In the overview and in all lists of events.')),
+		choice('tag', _t('Only in lists with a tag'), _t('Not in the overview and not in the search of the website. Whoever has the link can open the page.')),
+		choice('off', _t('Do not show'), _t('No page and no registration. Families who are already registered still get their emails.')));
+	const tags = input('text', e.web_tags, { maxlength: 500, placeholder: _t('e.g. altar servers, camp') });
+	const code = h('p', { class: 'lr-small lr-muted' });
+	const tagField = h('div', { class: 'lr-formgrid lr-webtags' }, field(_t('Tags'), tags, 12, _t('Separate several with commas.')), h('div', { class: 'lr-f col-12' }, code));
+	const value = () => choices.querySelector('input:checked').value;
+	const apply = () => {
+		tagField.style.display = value() === 'off' ? 'none' : '';
+		const list = splitTags(tags.value);
+		put(code, ...(list.length ? [_t('This list on the website shows the event:'), ' ', h('code', {}, '[' + WEB_SHORTCODE + ' schlagwort="' + list[0] + '"]')]
+			: [_t('A list on the website can show only the events with a certain tag.')]));
+	};
+	choices.addEventListener('change', apply);
+	tags.addEventListener('input', apply);
+	apply();
+	return h('div', { class: 'lr-settings' }, settingsGroup(_t('Visibility'), choices, tagField,
+		e.website_visibility === false ? h('p', { class: 'lr-eventerror' }, _t('The plugin on the website is too old for this. Until you update it to 3.13.0, it hides events that are not shown everywhere. After the update, please save here again.')) : null,
+		saveButton(ctx, () => {
+			if (value() === 'tag' && !splitTags(tags.value).length) throw new Error(_t('Please enter at least one tag'));
+			if (splitTags(tags.value).some(t => !/^[\p{L}\p{N}][\p{L}\p{M}\p{N} _-]{0,39}$/u.test(t))) throw new Error(_t('A tag has at most 40 letters, digits, spaces and hyphens'));
+			return { web_visibility: value(), web_tags: tags.value };
+		})));
+}
+
 /** Where the event stands on the website, and its flyers. */
 async function websiteSection(c, ctx) {
 	const { e, canWrite, publish } = ctx;
 	const [cls, label, error] = websiteState(e);
 	const flyers = h('div', {});
+	flyers.addEventListener('input', (ev) => ev.stopPropagation()); // saved on their own, not with the form
 	put(c,
 		h('div', { class: 'lr-regstate' },
 			h('div', { class: 'lr-regstate-text' }, h('div', {}, h('strong', {}, _t('Website')), ' ', h('span', { class: 'lr-badge ' + cls }, label)),
@@ -504,6 +548,7 @@ async function websiteSection(c, ctx) {
 				error ? h('p', { class: 'lr-eventerror' }, error) : null),
 			canWrite ? h('div', { class: 'lr-regstate-actions' }, h('button', { class: 'lr-btn secondary', type: 'button', onclick: publish },
 				cls === 'ok' ? _t('Send again') : (e.last_sync_status ? _t('Retry') : _t('Publish to website')))) : null),
+		canWrite ? visibilityForm(ctx) : null,
 		flyers);
 	await flyerTab(flyers, ctx);
 }
@@ -529,7 +574,7 @@ async function settingsTab(c, ctx) {
 		dirty = false;
 		for (const b of menu.children) b.setAttribute('aria-current', b.dataset.section === key ? 'page' : 'false');
 		const body = h('div', {});
-		if (key !== 'website') body.addEventListener('input', () => { dirty = true; });
+		body.addEventListener('input', () => { dirty = true; });
 		put(box, h('h2', {}, label), body);
 		draw(body, { ...ctx, saved: () => { if (detailView.section === key && body.isConnected) open(key); } }).catch(er => toast(er.message));
 	};
@@ -712,13 +757,14 @@ function placesBar(cap, confirmed, pending) {
 function registrationStatus(e, regs, { pause = null, settings = null }) {
 	const count = (status) => regs.filter(r => r.status === status).length;
 	const [cls, label, text] = registrationState(e, takenPlaces(e, regs), count('waitlisted'));
+	const off = !!e.reg_off_at;
 	const toggle = async (ev) => {
 		ev.target.disabled = true;
 		try {
-			const r = await pause.api('/events/' + e.id, { method: 'PUT', json: { reg_paused: !e.reg_paused_at } });
+			const r = await pause.api('/events/' + e.id, { method: 'PUT', json: off ? { reg_enabled: true } : { reg_paused: !e.reg_paused_at } });
 			Object.assign(e, r);
 			if (r.sync_result && !r.sync_result.ok) toast(_t('Saved, sync error: ') + r.sync_result.error);
-			else toast(e.reg_paused_at ? _t('Registration paused') : _t('Registration resumed'), false);
+			else toast(off ? _t('Registration switched on') : e.reg_paused_at ? _t('Registration paused') : _t('Registration resumed'), false);
 			pause.done();
 		} catch (er) { toast(er.message); ev.target.disabled = false; }
 	};
@@ -728,8 +774,8 @@ function registrationStatus(e, regs, { pause = null, settings = null }) {
 			e.capacity ? placesBar(+e.capacity, count('active'), count('pending')) : null),
 		settings || pause ? h('div', { class: 'lr-regstate-actions' },
 			settings ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: settings }, _t('Set up registration')) : null,
-			pause ? h('button', { class: 'lr-btn ' + (e.reg_paused_at ? '' : 'secondary'), type: 'button', onclick: toggle },
-				e.reg_paused_at ? _t('Resume registration') : _t('Pause registration')) : null) : null);
+			pause && e.web_visibility !== 'off' ? h('button', { class: 'lr-btn ' + (off || e.reg_paused_at ? '' : 'secondary'), type: 'button', onclick: toggle },
+				off ? _t('Switch on registration') : e.reg_paused_at ? _t('Resume registration') : _t('Pause registration')) : null) : null);
 }
 
 /** Choose a bank account of the finance app. The field stays away if there is no such app. */
@@ -776,6 +822,8 @@ const saveButton = ({ e, api, onSaved, saved }, collect) => formActions(h('butto
 /** Who can register, when, and what they are asked. */
 function registrationForm(ctx, exceptions) {
 	const { e } = ctx;
+	const enabled = h('input', { type: 'checkbox' });
+	enabled.checked = !e.reg_off_at;
 	const start = input('datetime-local', toLocalInput(e.reg_start_at));
 	const deadline = input('date', e.reg_deadline);
 	const capacity = input('number', e.capacity, { min: '1' });
@@ -802,6 +850,8 @@ function registrationForm(ctx, exceptions) {
 	ctx.api('/template-presets').then(p => fields.addSets(p.reg_field_sets || [])).catch(() => {});
 	const group = settingsGroup;
 	return h('div', { class: 'lr-settings' },
+		group(_t('Registration on the website'), checkField(_t('Families can register on the website'), enabled),
+			h('p', { class: 'lr-small lr-muted' }, _t('Switched off, the website still shows the event, but without a form. You can still register children by hand, and existing registrations stay. If it is only for a while, pause the registration instead.'))),
 		group(_t('Period and places'), h('div', { class: 'lr-formgrid' },
 			field(_t('Registration opens'), start, 5, _t('Leave empty to open immediately.')),
 			field(_t('Registration deadline'), deadline, 4), field(_t('Capacity'), capacity, 3))),
@@ -815,6 +865,7 @@ function registrationForm(ctx, exceptions) {
 		group(_t('Registration fields'), h('p', { class: 'lr-small lr-muted' }, _t('The form asks for these in addition to name, date of birth, contact details and emergency contacts. If you change or remove a field, the answers already given are kept.')),
 			fields.el),
 		saveButton(ctx, () => ({
+			reg_enabled: enabled.checked,
 			reg_start_at: fromLocalInput(start.value), reg_deadline: deadline.value || null,
 			capacity: capacity.value ? +capacity.value : null,
 			age_min: ageMin.value === '' ? null : +ageMin.value, age_max: ageMax.value === '' ? null : +ageMax.value,

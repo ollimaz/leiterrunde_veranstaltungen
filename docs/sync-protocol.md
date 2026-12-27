@@ -571,7 +571,8 @@ Dazu kommen Anmeldestart, Pause, Preise und Mitgliederprüfung:
 
 ```json
 {
-	"registration": {"starts_at": 1798743600, "paused": false},
+	"registration": {"starts_at": 1798743600, "enabled": true, "paused": false},
+	"website": {"visibility": "list", "tags": ["minis"]},
 	"tickets": [{"id": "sibling", "label": "Weiteres Geschwisterkind", "price": 20.0},
 	            {"id": "member", "label": "Mitglied", "price": 15.0}],
 	"membership": {"own_list": true, "groups": ["Partnerverein"]}
@@ -579,6 +580,18 @@ Dazu kommen Anmeldestart, Pause, Preise und Mitgliederprüfung:
 ```
 
 `fee` ist der reguläre Preis. `starts_at: null` heißt sofort offen.
+
+Ab App 0.0.36: `registration.enabled: false` heißt, dass es über die Website
+keine Anmeldung gibt; die Veranstaltung bleibt sichtbar. `paused` ist dann
+ebenfalls `true`, damit ältere Plugins keine Anmeldung annehmen.
+
+`website.visibility` legt fest, wo die Veranstaltung steht: `list` überall,
+`tag` nur in Listen, die eines ihrer `tags` nennen (Shortcode
+`schlagwort="minis"`), `off` nirgends. Bei `tag` und `off` kommt zusätzlich
+`"status": "draft"` mit, damit ältere Plugins sie ausblenden; ein Plugin, das
+`website` kennt, beachtet `status` nicht. Es meldet `event_visibility` in den
+`features` seiner Antwort. Bestehende Anmeldungen und ihre E-Mails laufen in
+jedem Fall weiter.
 
 `age` nennt den Altersbereich, zum Beispiel `{"min": 6, "max": 12}`. `null`
 heißt ohne Grenze. Es zählt das Alter am `start_date`. Außerhalb des Bereichs

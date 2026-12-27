@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\LeiterrundeVeranstaltungen\Tests\Unit;
 
+use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Service\SettingsService;
 use OCA\Leiterrunde\Service\Sync\Signer;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
@@ -17,6 +18,7 @@ use OCA\LeiterrundeVeranstaltungen\Service\MemberListService;
 use OCA\LeiterrundeVeranstaltungen\Service\MembershipService;
 use OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService;
 use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
+use OCA\LeiterrundeVeranstaltungen\Service\WebTags;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
 use OCP\Http\Client\IResponse;
@@ -120,5 +122,50 @@ class EventDeletionSyncTest extends TestCase {
 		$this->service()->retryPending();
 		$this->assertCount(1, $this->sent);
 		$this->assertSame([], $this->queued());
+	}
+
+	/** What the website learns about an event. */
+	private function pushed(Event $event): array {
+		$event->setTitle('Lager');
+		$event->setStartDate('2027-07-24');
+		$this->assertTrue($this->service()->push($event)['ok']);
+		return json_decode(end($this->sent)['options']['body'], true);
+	}
+
+	public function testPushSaysWhereTheEventIsShown(): void {
+		$p = $this->pushed($this->event(12));
+		$this->assertSame(['visibility' => 'list', 'tags' => []], $p['website']);
+		$this->assertArrayNotHasKey('status', $p);
+		$this->assertSame([true, false], [$p['registration']['enabled'], $p['registration']['paused']]);
+
+		$event = $this->event(12);
+		$event->setWebVisibility(Event::WEB_TAG);
+		$event->setWebTags(WebTags::normalize(' Minis, große  Fahrt,minis'));
+		$p = $this->pushed($event);
+		$this->assertSame(['visibility' => 'tag', 'tags' => ['minis', 'große fahrt']], $p['website']);
+		$this->assertSame('draft', $p['status'], 'hidden by plugins that do not know tags');
+		$this->assertSame('published', $event->getStatus(), 'still published in Nextcloud');
+	}
+
+	public function testSwitchedOffRegistrationIsAPauseForOlderPlugins(): void {
+		$event = $this->event(12);
+		$event->setRegOffAt(time());
+		$p = $this->pushed($event);
+		$this->assertSame([false, true], [$p['registration']['enabled'], $p['registration']['paused']]);
+		$this->assertArrayNotHasKey('status', $p);
+	}
+
+	public function testTags(): void {
+		$this->assertNull(WebTags::normalize(' , '));
+		$this->assertSame([], WebTags::split(null));
+		$this->assertSame(['2027', 'u-18'], WebTags::split(WebTags::normalize('2027, U-18')));
+		foreach (['a"]', '[x]', '<b>', str_repeat('a', 41), implode(',', range(1, 21))] as $bad) {
+			try {
+				WebTags::normalize($bad);
+				$this->fail($bad);
+			} catch (ApiException $e) {
+				$this->assertSame(422, $e->getStatus());
+			}
+		}
 	}
 }

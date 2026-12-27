@@ -172,6 +172,12 @@ class TicketRegistrationTest extends TestCase {
 		$this->assertRefused(409, ['accepted_at' => time() - 40 * 86400]);
 	}
 
+	public function testSwitchedOffRefusesNewRegistrationsButKeepsDelayedOnes(): void {
+		$this->event->setRegOffAt(time() - 600);
+		$this->assertRefused(409, []);
+		$this->assertSame('active', $this->register(['accepted_at' => time() - 900])['status']);
+	}
+
 	public function testSiblingTicketNeedsASiblingAndSharesTheFamily(): void {
 		$this->assertRefused(422, ['ticket' => 'sibling', 'booking_id' => 'b1']);
 		$this->register(['booking_id' => 'b1']);

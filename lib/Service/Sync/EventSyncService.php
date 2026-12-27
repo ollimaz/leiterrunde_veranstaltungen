@@ -20,6 +20,7 @@ use OCA\LeiterrundeVeranstaltungen\Service\MemberListService;
 use OCA\LeiterrundeVeranstaltungen\Service\MembershipService;
 use OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService;
 use OCA\LeiterrundeVeranstaltungen\Service\TicketService;
+use OCA\LeiterrundeVeranstaltungen\Service\WebTags;
 use OCA\Leiterrunde\Service\Sync\Signer;
 use OCP\Http\Client\IClientService;
 use Psr\Log\LoggerInterface;
@@ -79,7 +80,9 @@ class EventSyncService {
 			],
 			'registration' => [
 				'starts_at' => $event->getRegStartAt(),
-				'paused' => $event->getRegPausedAt() !== null,
+				'enabled' => $event->getRegOffAt() === null,
+				// Plugins before 3.13.0 do not know "enabled", for them it is a pause.
+				'paused' => $event->getRegPausedAt() !== null || $event->getRegOffAt() !== null,
 				'confirmation' => $event->getConfirmation(),
 			],
 			'tickets' => array_map(
@@ -92,6 +95,11 @@ class EventSyncService {
 				'groups' => $this->memberships->groups(),
 			],
 		];
+		$payload['website'] = ['visibility' => $event->getWebVisibility(), 'tags' => WebTags::split($event->getWebTags())];
+		if ($event->getWebVisibility() !== Event::WEB_LIST) {
+			// Plugins before 3.13.0 do not know "website" and would show the event everywhere. This hides it there.
+			$payload['status'] = 'draft';
+		}
 		$confirmation = MailText::confirmation($event, $this->mailContext->values($event));
 		if ($confirmation !== null) {
 			$payload['confirmation_mail'] = $confirmation;
