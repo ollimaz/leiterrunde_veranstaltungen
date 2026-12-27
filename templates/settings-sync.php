@@ -6,6 +6,9 @@ declare(strict_types=1);
  */
 
 \OCP\Util::addStyle('leiterrunde', 'leiterrunde');
+\OCP\Util::addStyle('leiterrunde_veranstaltungen', 'veranstaltungen');
+\OCP\Util::addScript('leiterrunde', 'lr-common');
+\OCP\Util::addScript('leiterrunde_veranstaltungen', 'fields', 'leiterrunde');
 \OCP\Util::addScript('leiterrunde_veranstaltungen', 'settings');
 ?>
 <div class="section lr" id="lr-veranstaltungen-settings">

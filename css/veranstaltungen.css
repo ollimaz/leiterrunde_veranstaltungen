@@ -1166,3 +1166,75 @@
 .lr .lr-kiosk-closed {
 	margin: 8px 0 20px;
 }
+
+/* ---- editor for registration fields ---- */
+
+.lr .lr-regfield-editor {
+	max-width: 760px;
+}
+
+.lr .lr-regfields {
+	margin: 0 0 10px;
+	padding: 0;
+	border-top: 1px solid var(--color-border);
+	list-style: none;
+}
+
+.lr .lr-regfield,
+.lr .lr-regfield-none {
+	padding: 8px 0;
+	border-bottom: 1px solid var(--color-border);
+}
+
+.lr .lr-regfield.is-open {
+	padding: 14px;
+	background: var(--color-background-hover);
+}
+
+.lr .lr-regfield-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 12px;
+}
+
+.lr .lr-regfield-text {
+	display: flex;
+	flex: 1 1 260px;
+	flex-direction: column;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.lr .lr-regfield-actions {
+	display: flex;
+	margin-inline-start: auto;
+}
+
+.lr .lr-regfield-icon {
+	width: var(--default-clickable-area);
+	padding: 0;
+}
+
+.lr .lr-btn.lr-regfield-icon:disabled {
+	background: transparent;
+	opacity: .35;
+}
+
+.lr .lr-regfield-editor .lr-form-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.lr .lr-regfield-form .lr-formgrid {
+	margin-bottom: 10px;
+}
+
+.lr .lr-regfield-form [hidden] {
+	display: none;
+}
+
+.lr .lr-regfield-form textarea {
+	padding: 8px 12px;
+}

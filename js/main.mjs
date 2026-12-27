@@ -798,7 +798,8 @@ function registrationForm(ctx, exceptions) {
 	presaleOn.addEventListener('change', applyPresale);
 	applyPresale();
 
-	const fields = h('textarea', { rows: 8, class: 'lr-mono' }, e.reg_fields || '[]');
+	const fields = window.LeiterrundeFields.editor(e.reg_fields);
+	ctx.api('/template-presets').then(p => fields.addSets(p.reg_field_sets || [])).catch(() => {});
 	const group = settingsGroup;
 	return h('div', { class: 'lr-settings' },
 		group(_t('Period and places'), h('div', { class: 'lr-formgrid' },
@@ -811,14 +812,15 @@ function registrationForm(ctx, exceptions) {
 		group(_t('Pre-sale'), checkField(_t('Members register first'), presaleOn),
 			h('p', { class: 'lr-small lr-muted' }, _t('Until the pre-sale ends, confirmed members get a place at once. Everyone else is put on hold until then.')),
 			presaleFields),
-		h('details', { class: 'lr-settings-group' }, h('summary', {}, _t('Form fields (advanced)')), field(_t('Registration fields (JSON)'), fields, 12)),
+		group(_t('Registration fields'), h('p', { class: 'lr-small lr-muted' }, _t('The form asks for these in addition to name, date of birth, contact details and emergency contacts. If you change or remove a field, the answers already given are kept.')),
+			fields.el),
 		saveButton(ctx, () => ({
 			reg_start_at: fromLocalInput(start.value), reg_deadline: deadline.value || null,
 			capacity: capacity.value ? +capacity.value : null,
 			age_min: ageMin.value === '' ? null : +ageMin.value, age_max: ageMax.value === '' ? null : +ageMax.value,
 			confirmation: confirmation.querySelector('input:checked').value,
 			presale_enabled: presaleOn.checked, presale_until: presaleUntil.value || null,
-			reg_fields: fields.value,
+			reg_fields: JSON.stringify(fields.collect()),
 		})));
 }
 
@@ -1439,7 +1441,7 @@ async function viewTemplates(v, ME, { api }) {
 			])],
 		}))),
 		h('h3', { class: 'lr-subhead' }, _t('Shared registration field sets')),
-		h('p', { class: 'lr-small lr-muted' }, _t('Field sets can be shared by multiple templates. Template-specific fields are added after the shared fields; duplicate keys override the shared field.')),
+		h('p', { class: 'lr-small lr-muted' }, _t('Field sets can be shared by multiple templates. A template can add its own fields or change a shared one just for itself.')),
 		presetCards('reg_fields', presets.reg_field_sets || [], '#/fieldset-new', '#/fieldset'),
 		h('h3', { class: 'lr-subhead' }, _t('Shared timeline presets')),
 		h('p', { class: 'lr-small lr-muted' }, _t('Timeline presets can be shared by multiple templates. Template-specific entries are added after the preset entries.')),
@@ -1518,7 +1520,10 @@ function templateForm(tpl = {}, presets = { reg_field_sets: [], milestone_sets: 
 	const msSetS = h('select', {}, h('option', { value: '' }, '–'),
 		...(presets.milestone_sets || []).map(set => h('option', { value: set.id }, set.label)));
 	msSetS.value = tpl.milestone_set || '';
-	const regFieldsI = h('textarea', { rows: 5, class: 'lr-mono' }, JSON.stringify(tpl.own_reg_fields ?? tpl.reg_fields ?? [], null, 2));
+	const regFields = window.LeiterrundeFields.editor(tpl.own_reg_fields ?? tpl.reg_fields);
+	const showShared = () => regFields.setShared((presets.reg_field_sets || []).find(set => set.id === regSetS.value)?.fields || []);
+	regSetS.addEventListener('change', showShared);
+	showShared();
 	const msEditor = milestoneRowsEditor(tpl.own_milestones ?? tpl.milestones ?? []);
 	const plan = window.LeiterrundeSchedule.planEditor(tpl.day_plan || []);
 	const addMs = h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => msEditor.addMilestoneRow() }, _t('Add timeline entry'));
@@ -1532,18 +1537,17 @@ function templateForm(tpl = {}, presets = { reg_field_sets: [], milestone_sets: 
 		field(_t('Fee (EUR)'), feeI, 3),
 		field(_t('Registration deadline offset'), regOffsetI, 3, _t('Negative values are days before the start.')),
 		account.el, mailBox,
+		h('div', { class: 'lr-f col-12' }, h('h3', { class: 'lr-subhead' }, _t('Registration fields')),
+			h('p', { class: 'lr-small lr-muted' }, _t('New events from this template start with these fields. You can change them per event.'))),
 		field(_t('Shared registration field set'), regSetS, 6),
+		h('div', { class: 'lr-f col-12' }, regFields.el),
+		h('div', { class: 'lr-f col-12' }, h('h3', { class: 'lr-subhead' }, _t('Timeline'))),
 		field(_t('Shared timeline preset'), msSetS, 6),
-		field(_t('Additional registration fields (JSON)'), regFieldsI, 12, _t('These fields are added to the selected shared field set.')),
 		h('div', { class: 'lr-f col-12' }, h('label', { class: 'lr-flabel' }, _t('Additional timeline entries')),
 			h('p', { class: 'lr-small lr-muted' }, _t('These entries are added to the selected shared preset. Offsets are relative to the event start: negative before, positive after.')),
 			msEditor.rowsEl, h('div', { class: 'lr-form-actions' }, addMs)),
 		plan.el);
 	const collect = () => {
-		let regFields;
-		try { regFields = JSON.parse(regFieldsI.value || '[]'); }
-		catch { throw new Error(_t('Registration fields: invalid JSON')); }
-		if (!Array.isArray(regFields)) throw new Error(_t('Registration fields: invalid JSON'));
 		return {
 			id: idI.value.trim(),
 			label: labelI.value,
@@ -1556,7 +1560,7 @@ function templateForm(tpl = {}, presets = { reg_field_sets: [], milestone_sets: 
 			mail_template_id: mailS.value ? +mailS.value : null,
 			reg_deadline_offset: regOffsetI.value === '' ? null : +regOffsetI.value,
 			reg_fields_set: regSetS.value || null,
-			reg_fields: regFields,
+			reg_fields: regFields.collect(),
 			milestone_set: msSetS.value || null,
 			milestones: msEditor.collect(),
 			day_plan: plan.collect(),
@@ -1606,14 +1610,9 @@ function presetForm(kind, set = {}) {
 	const labelI = h('input', { value: set.label || '' });
 	let itemsField, collectItems;
 	if (kind === 'reg_fields') {
-		itemsField = h('textarea', { rows: 8, class: 'lr-mono' }, JSON.stringify(set.fields || [], null, 2));
-		collectItems = () => {
-			let fields;
-			try { fields = JSON.parse(itemsField.value || '[]'); }
-			catch { throw new Error(_t('Registration fields: invalid JSON')); }
-			if (!Array.isArray(fields)) throw new Error(_t('Registration fields: invalid JSON'));
-			return { fields };
-		};
+		const editor = window.LeiterrundeFields.editor(set.fields);
+		itemsField = h('div', { class: 'lr-f col-12' }, h('h3', { class: 'lr-subhead' }, _t('Registration fields')), editor.el);
+		collectItems = () => ({ fields: editor.collect() });
 	} else {
 		const editor = milestoneRowsEditor(set.milestones || []);
 		itemsField = h('div', { class: 'lr-f col-12' }, h('label', { class: 'lr-flabel' }, _t('Timeline entries')), editor.rowsEl,
@@ -1623,7 +1622,7 @@ function presetForm(kind, set = {}) {
 	const el = h('div', { class: 'lr-form lr-formgrid' },
 		field(_t('Preset ID'), idI, 4, isEdit ? null : _t('Lowercase letters, numbers and underscores. Leave empty to generate one.')),
 		field(_t('Label'), labelI, 8),
-		kind === 'reg_fields' ? field(_t('Registration fields (JSON)'), itemsField, 12) : itemsField);
+		itemsField);
 	return { el, collect: () => ({ id: idI.value.trim(), label: labelI.value, ...collectItems() }) };
 }
 

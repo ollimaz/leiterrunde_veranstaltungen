@@ -13,15 +13,13 @@ const t = (s, v) => window.t('leiterrunde_veranstaltungen', s, v, undefined, { e
 	const form = document.getElementById('lr-sync-form');
 	const url = Object.assign(document.createElement('input'), { value: s.remote_url || '', placeholder: 'https://…' });
 	const urlHint = Object.assign(document.createElement('p'), { className: 'settings-hint', textContent: s.remote_url && !s.remote_url.startsWith('https://') ? t('Note: http allowed in debug mode only.') : '' });
-	const fields = Object.assign(document.createElement('textarea'), { rows: 5, value: s.default_reg_fields || '[]' });
-	const fieldsHint = Object.assign(document.createElement('p'), { className: 'settings-hint' });
-	fields.addEventListener('input', () => {
-		try { JSON.parse(fields.value); fieldsHint.textContent = t('JSON valid'); fieldsHint.style.color = 'var(--color-element-success)'; }
-		catch { fieldsHint.textContent = t('JSON invalid'); fieldsHint.style.color = 'var(--color-element-error)'; }
-	});
+	// The editor comes with modules, which may run after this script.
+	if (!window.LeiterrundeFields) await new Promise(done => window.addEventListener('load', done, { once: true }));
+	const fields = window.LeiterrundeFields.editor(s.default_reg_fields);
+	const fieldsTitle = Object.assign(document.createElement('h3'), { textContent: t('Registration fields') });
+	const fieldsHint = Object.assign(document.createElement('p'), { className: 'settings-hint', textContent: t('New events without a template start with these fields. Templates have their own.') });
 	form.append(
-		Object.assign(document.createElement('label'), { textContent: t('Website URL (https)') }), url, urlHint,
-		Object.assign(document.createElement('label'), { textContent: t('Default registration fields (JSON)') }), fields, fieldsHint);
+		Object.assign(document.createElement('label'), { textContent: t('Website URL (https)') }), url, urlHint);
 	// Shared Secret masked
 	const secWrap = document.createElement('p');
 	const sec = Object.assign(document.createElement('code'), { textContent: '••••••••' });
@@ -38,11 +36,14 @@ const t = (s, v) => window.t('leiterrunde_veranstaltungen', s, v, undefined, { e
 	});
 	secWrap.append(document.createTextNode(t('Shared secret: ')), sec, ' ', showBtn, ' ', copyBtn, ' ', regen);
 	form.append(secWrap);
+	form.append(fieldsTitle, fieldsHint, fields.el);
 	const msg = document.createElement('span'); msg.style.marginLeft = '8px';
 	document.getElementById('lr-sync-msg').replaceWith(msg);
 	document.getElementById('lr-sync-save').addEventListener('click', async () => {
+		let regFields;
+		try { regFields = JSON.stringify(fields.collect()); } catch (e) { msg.textContent = e.message; return; }
 		const r = await req('/settings', { method: 'PUT', headers: { requesttoken: OC.requestToken, 'Content-Type': 'application/json' },
-			body: JSON.stringify({ remote_url: url.value, default_reg_fields: fields.value }) });
+			body: JSON.stringify({ remote_url: url.value, default_reg_fields: regFields }) });
 		msg.textContent = r.error ? ('Error: ' + r.error) : t('Saved');
 	});
 	document.getElementById('lr-backfill').addEventListener('click', async () => {

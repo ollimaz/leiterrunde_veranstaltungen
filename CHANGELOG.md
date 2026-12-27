@@ -2,6 +2,15 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.34 – 2026-12-27
+
+### New
+
+- **Editor for registration fields:** You no longer have to write the fields of the registration form as JSON. Add, edit, move and remove them with a few clicks, and choose for each one what kind of answer it needs and whether it is required. You find the editor in the settings of an event under “Registration”, and also in templates, in shared field sets and in the administration settings.
+- In an event you can add the fields of a shared field set with one click.
+- A template now shows the fields it gets from its field set. You can change one of them just for this template.
+- If you rename a field, the answers already given stay with it.
+
 ## 0.0.33 – 2026-12-27
 
 ### Fixed

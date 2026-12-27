@@ -2,6 +2,15 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.34 – 2026-12-27
+
+### Neu
+
+- **Editor für Anmeldefelder:** Die Felder im Anmeldeformular müsst ihr nicht mehr als JSON schreiben. Ihr könnt sie mit ein paar Klicks hinzufügen, bearbeiten, verschieben und entfernen und bei jedem Feld wählen, welche Art von Antwort es braucht und ob es Pflicht ist. Den Editor gibt es in den Einstellungen einer Veranstaltung unter „Anmeldung“ und ebenso in Vorlagen, in gemeinsamen Feld-Sets und in den Verwaltungseinstellungen.
+- In einer Veranstaltung könnt ihr die Felder eines gemeinsamen Feld-Sets mit einem Klick hinzufügen.
+- Eine Vorlage zeigt jetzt die Felder, die sie aus ihrem Feld-Set bekommt. Einzelne davon könnt ihr nur für diese Vorlage ändern.
+- Benennt ihr ein Feld um, bleiben die bisherigen Antworten zugeordnet.
+
 ## 0.0.33 – 2026-12-27
 
 ### Behoben
