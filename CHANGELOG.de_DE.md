@@ -6,29 +6,20 @@ Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiter
 
 ### Neu
 
-- **E-Mail-Adresse je Veranstaltung:** Unter „Einstellungen → Titel, Datum und Ort“ könnt ihr eine E-Mail-Adresse für die Veranstaltung eintragen. {leitung mail} setzt sie in die E-Mails ein. Persönliche E-Mail-Adressen und Handynummern der Leitung bekommen die Familien nicht.
-- Auch in Veranstaltungsvorlagen könnt ihr eine E-Mail-Adresse hinterlegen. Neue Veranstaltungen übernehmen sie.
-
-## 0.0.36 – 2026-12-28
-
-### Neu
-
 - **Sichtbarkeit auf der Website:** Unter „Einstellungen → Website und Flyer“ legt ihr je Veranstaltung fest, ob die Website sie überall zeigt, nur in Listen mit einem bestimmten Schlagwort oder gar nicht. Beim Ausblenden bleibt in Nextcloud alles erhalten, und angemeldete Familien bekommen weiter ihre E-Mails.
 - **Schlagwörter:** Gebt einer Veranstaltung zum Beispiel das Schlagwort „minis“. Die Liste `[leiterrunde_veranstaltungen schlagwort="minis"]` zeigt auf der Website dann nur Veranstaltungen mit diesem Schlagwort.
 - **Anmeldung ausschalten:** Unter „Einstellungen → Anmeldung“ könnt ihr die Anmeldung über die Website für eine Veranstaltung ganz ausschalten, zum Beispiel für einen Gottesdienst. Die Website zeigt die Veranstaltung dann ohne Formular. Von Hand anmelden könnt ihr weiter. Für eine kurze Unterbrechung gibt es wie bisher „Anmeldung pausieren“.
-
-### Nach dem Update
-
-- Die Website braucht dafür das Plugin ab Version 3.13.0. Aktualisiert es am besten zuerst.
-
-## 0.0.35 – 2026-12-27
-
-### Neu
-
 - **Leitung in der Anmeldebestätigung:** {leitung} füllt sich jetzt von selbst aus. Die App nimmt den Namen der Person, die im Team der Veranstaltung die Rolle „Leitung“ hat. Sind es mehrere, stehen alle Namen da.
 - Ändert sich das Team, ziehen die E-Mails der Website von selbst nach.
 - **Eine Versicherung für alle Veranstaltungen:** Ihr tragt sie einmal unter „Einstellungen“, „Versicherung“ ein. Sie steht dann überall, wo eine E-Mail {versicherung} verwendet.
 - Eine Veranstaltung kann für all das weiter einen eigenen Text haben. Was ihr bei einer Veranstaltung schon eingetragen habt, bleibt und hat Vorrang. Leert das Feld, damit der automatische Wert gilt.
+- **E-Mail-Adresse je Veranstaltung:** Unter „Einstellungen → Titel, Datum und Ort“ könnt ihr eine E-Mail-Adresse für die Veranstaltung eintragen. {leitung mail} setzt sie in die E-Mails ein. Persönliche E-Mail-Adressen und Handynummern der Leitung bekommen die Familien nicht.
+- Auch in Veranstaltungsvorlagen könnt ihr eine E-Mail-Adresse hinterlegen. Neue Veranstaltungen übernehmen sie.
+
+### Nach dem Update
+
+- Die Website braucht dafür das Plugin ab Version 3.13.0. Aktualisiert es am besten zuerst.
+- Verwendet eure Anmeldebestätigung {leitung mail}, tragt bei der Veranstaltung oder in ihrer Vorlage eine E-Mail-Adresse ein. Ohne Adresse bekommen die Familien die normale Bestätigung statt eures Textes.
 
 ## 0.0.34 – 2026-12-27
 

@@ -6,29 +6,20 @@ What is new for the people using this app. Older versions: https://github.com/ol
 
 ### New
 
-- **Email address per event:** Under “Settings → Title, date and place” you can enter an email address for the event. {leitung mail} puts it into the emails. Families do not get personal email addresses or phone numbers of the people in charge.
-- Event templates can have an email address too. New events take it over.
-
-## 0.0.36 – 2026-12-28
-
-### New
-
 - **Visibility on the website:** under "Settings → Website and flyer" you choose for each event whether the website shows it everywhere, only in lists with a certain tag, or not at all. Hiding an event keeps everything in Nextcloud, and registered families still get their emails.
 - **Tags:** give an event the tag "minis", for example. The list `[leiterrunde_veranstaltungen schlagwort="minis"]` on the website then shows only events with this tag.
 - **Switch off registration:** under "Settings → Registration" you can switch off registration on the website for an event, for example for a church service. The website then shows the event without a form. You can still register children by hand. For a short break there is still "Pause registration".
-
-### After the update
-
-- The website needs version 3.13.0 of the plugin for this. It is best to update it first.
-
-## 0.0.35 – 2026-12-27
-
-### New
-
 - **People in charge in the confirmation email:** {leitung} now fills in by itself. The app takes the name of whoever has the role “Leitung” in the team of the event. With several people, all names are there.
 - If the team changes, the emails on the website follow by themselves.
 - **One insurance for all events:** Enter it once under “Settings”, “Insurance”. It then stands wherever an email uses {versicherung}.
 - An event can still have its own text for each of these. What you already entered for an event stays and has priority. Empty the field to use the automatic value.
+- **Email address per event:** Under “Settings → Title, date and place” you can enter an email address for the event. {leitung mail} puts it into the emails. Families do not get personal email addresses or phone numbers of the people in charge.
+- Event templates can have an email address too. New events take it over.
+
+### After the update
+
+- The website needs version 3.13.0 of the plugin for this. It is best to update it first.
+- If your confirmation email uses {leitung mail}, enter an email address for the event or in its template. Without one, families get the standard confirmation instead of your text.
 
 ## 0.0.34 – 2026-12-27
 
