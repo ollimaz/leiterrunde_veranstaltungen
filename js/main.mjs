@@ -1203,6 +1203,7 @@ async function viewMitgliedschaften(v, ME, { api }) {
 			meta: [
 				m.member_number ? _t('Member no. {number}', { number: m.member_number }) : null,
 				m.birthdate ? formatDate(m.birthdate) : null,
+				m.possible_double ? _t('Another entry has the same name and birthdate. Once both are verified, they become one.') : null,
 				_t('claimed') + ' ' + formatDate(tsDate(m.claimed_at)) + (['sync', 'list'].includes(m.claim_source) ? ' · ' + _t('via registration form') : ''),
 				m.verified_at ? _t('verified by {user}', { user: actorName(m.verified_by) }) + ' · ' + formatDate(tsDate(m.verified_at)) : null,
 				m.confirmed_at && m.status === 'verified' ? _t('last confirmed') + ' ' + formatDate(tsDate(m.confirmed_at)) : null,

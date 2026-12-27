@@ -22,7 +22,8 @@ class MembershipServiceTest extends TestCase {
 			'audit' => $this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
 			'approval' => $this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService::class),
 		];
-		return new MembershipService($deps['mapper'], $deps['config'], $deps['audit'], $deps['approval']);
+		return new MembershipService($deps['mapper'], $deps['config'], $deps['audit'], $deps['approval'],
+			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class));
 	}
 
 	private function configWithGroups(array $groups, string $recheck = '12'): \PHPUnit\Framework\MockObject\MockObject {

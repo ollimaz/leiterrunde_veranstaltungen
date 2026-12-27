@@ -111,7 +111,8 @@ class TicketRegistrationTest extends TestCase {
 			$modules, $audit, $this->createStub(\Psr\Log\LoggerInterface::class));
 		$config = $this->createMock(ModuleConfigService::class);
 		$config->method('get')->willReturnCallback(fn ($k, $d = '') => $k === 'membership_groups' ? "Partnerverein\nKLJB" : $d);
-		$this->memberships = new MembershipService($memberMapper, $config, $audit, $approval);
+		$this->memberships = new MembershipService($memberMapper, $config, $audit, $approval,
+			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class));
 		$list = $this->createMock(MemberListService::class);
 		$list->method('check')->willReturnCallback(fn ($n, $f) => $n === '123' && $f === 'Mia');
 		$this->sync = new RegistrationSyncService($events, $regs, $modules, $families, $approval, $this->memberships,

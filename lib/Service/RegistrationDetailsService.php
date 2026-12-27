@@ -50,7 +50,7 @@ class RegistrationDetailsService {
 		$childIds = self::ids($registrations, 'getChildId');
 		$children = self::byKey($this->children->findByIds($childIds), 'getId');
 		$guardians = self::byKey($this->guardians->findByIds(self::ids($registrations, 'getGuardianId')), 'getId');
-		$memberships = self::byKey($this->memberships->findForChildren($childIds), 'getChildId');
+		$memberships = $this->memberships->findForChildren($childIds);
 
 		$doubles = self::doubles($registrations, $children);
 		$out = $names;

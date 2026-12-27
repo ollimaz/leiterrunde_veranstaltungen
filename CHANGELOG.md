@@ -2,6 +2,17 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.33 – 2026-12-27
+
+### Fixed
+
+- **Only one membership per person:** When a member registers for several events, you now get only one request. Your decision counts for all registrations of this person. If the person is already verified, the app does not ask again. Until now the same member could be in the list several times, mainly when the family does not have its data stored permanently.
+- Two entries count as the same person if name and birthdate match, and also the email address of the family or the member number in the same association. If only name and birthdate match, you still decide. "Memberships" then shows a note, and once both are verified, they become one entry.
+
+### After the update
+
+- Memberships and requests that exist more than once are merged automatically during the update. If somebody who is already verified still has a registration waiting, it is confirmed shortly afterwards. If you confirm an event by hand, that stays with you.
+
 ## 0.0.32 – 2026-12-26
 
 ### New

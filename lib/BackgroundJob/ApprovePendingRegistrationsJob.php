@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\LeiterrundeVeranstaltungen\BackgroundJob;
 
+use OCA\LeiterrundeVeranstaltungen\Migration\MergeDoubleMemberships;
+use OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
 use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -22,6 +24,7 @@ class ApprovePendingRegistrationsJob extends TimedJob {
 		private RegistrationApprovalService $approval,
 		private EventSyncService $sync,
 		private LoggerInterface $logger,
+		private ModuleConfigService $config,
 	) {
 		parent::__construct($time);
 		$this->setInterval(15 * 60);
@@ -31,6 +34,14 @@ class ApprovePendingRegistrationsJob extends TimedJob {
 	protected function run($argument): void {
 		try {
 			$ids = $this->approval->approveDue();
+			// Claims that an update merged into a confirmed membership.
+			$settled = json_decode($this->config->get(MergeDoubleMemberships::CONFIRMED, '[]'), true) ?: [];
+			foreach ($settled as $childId) {
+				array_push($ids, ...$this->approval->activateIfMember((int)$childId));
+			}
+			if ($settled !== []) {
+				$this->config->set(MergeDoubleMemberships::CONFIRMED, '[]');
+			}
 			if ($ids !== []) {
 				$this->sync->announceRegistrations();
 				$this->logger->info('Leiterrunde ApprovePendingRegistrationsJob: activated {n} registrations', ['n' => count($ids)]);

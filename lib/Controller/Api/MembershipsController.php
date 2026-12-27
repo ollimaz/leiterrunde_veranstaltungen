@@ -45,10 +45,15 @@ class MembershipsController extends ApiController {
 		return $this->wrap(function () {
 			$this->perm->require('presale.verify');
 			$rows = $this->mapper->findAll();
+			$children = [];
+			foreach ($this->childMapper->findByIds(array_map(static fn ($row) => $row->getChildId(), $rows)) as $c) {
+				$children[$c->getId()] = $c;
+			}
+			$doubles = MembershipService::possibleDoubles($rows, $children);
 			return [
 				'groups' => $this->service->groups(),
 				'recheck_months' => $this->service->recheckMonths(),
-				'memberships' => array_map(fn ($row) => $this->serialize($row), $rows),
+				'memberships' => array_map(fn ($row) => $this->serialize($row) + ['possible_double' => isset($doubles[$row->getId()])], $rows),
 			];
 		});
 	}

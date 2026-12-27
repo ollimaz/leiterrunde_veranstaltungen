@@ -64,6 +64,10 @@ class FamilyMergeServiceTest extends TestCase {
 		$r->method('findForGuardian')->willReturnCallback(fn (int $id) => $this->where('r', 'getGuardianId', $id));
 		$m = $this->mapper('MembershipVerificationMapper', 'm');
 		$m->method('findForChild')->willReturnCallback(fn (int $id) => $this->where('m', 'getChildId', $id)[0] ?? null);
+		$m->method('share')->willReturnCallback(function (MembershipVerification $row, int $child): void {
+			$this->rows['m'] = array_filter($this->rows['m'], static fn ($e) => $e->getChildId() !== $child);
+			$row->setChildId($child);
+		});
 		$p = $this->mapper('PresaleAccessMapper', 'p');
 		$p->method('findForChild')->willReturnCallback(fn (int $id) => $this->where('p', 'getChildId', $id));
 		$p->method('findPair')->willReturnCallback(fn (int $e, int $id) => array_values(array_filter($this->where('p', 'getChildId', $id), static fn ($a) => $a->getEventId() === $e))[0] ?? null);

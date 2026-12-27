@@ -324,14 +324,24 @@ Mitgliedschafts-Verifizierung** pro Kind. Design-Entscheidungen:
   bereits bestätigte Anmeldungen.
 - **Wirkung.** Ein verifiziertes Kind erhält bei **jeder** Veranstaltung
   mit aktivem Vorverkauf sofort `active`; die Zuordnung passiert über den
-  bestehenden Kind-Datensatz, nicht über Namen. Beim Verifizieren werden
+  Kind-Datensatz oder die unten beschriebenen Merkmale, nie über den Namen
+  allein. Beim Verifizieren werden
   alle wartenden Anmeldungen des Kindes (veranstaltungsübergreifend)
   aktiviert.
 - **Ablehnung und erneute Anfrage.** Eine abgelehnte oder widerrufene
   Mitgliedschaft kann erneut beantragt werden (z.B. bei erneutem
   Gruppenbeitritt) — sie landet erneut als `pending` beim Prüfer, niemals
-  automatisch als verifiziert. Pro Kind existiert genau ein Datensatz;
+  automatisch als verifiziert. Pro Person existiert genau ein Datensatz;
   erneute Selbstauskünfte aktualisieren nur die offene Anfrage.
+- **Eine Person, mehrere Familien-Datensätze.** Ohne Speicher-Einwilligung
+  oder über verschiedene Elternteile kann dasselbe Kind mehrfach gespeichert
+  sein. Alle Datensätze teilen sich dann eine Mitgliedschaft
+  (`lr_children.membership_id`), wenn Name und Geburtsdatum gleich sind und
+  zusätzlich die E-Mail-Adresse der Familie oder Gruppe und Mitgliedsnummer.
+  `membership_claim` ist dann sofort `verified`, falls die Person schon
+  verifiziert ist. Name und Geburtsdatum allein genügen nie; solche Einträge
+  werden erst eins, wenn ein Mensch beide verifiziert hat. Eine Ablehnung
+  oder ein Widerruf für genau diesen Datensatz wird nicht übergangen.
 - **Konfigurierbare Gruppen.** Die Gruppenliste (`membership_groups`,
   eine pro Zeile, max. 50 Einträge à 200 Zeichen) wird über die Einstellungen
   gepflegt und mit dem Event-Push an das Plugin übertragen; der

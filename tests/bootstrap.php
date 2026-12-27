@@ -120,3 +120,7 @@ spl_autoload_register(static function (string $class): void {
 if (!class_exists(\OCP\Defaults::class)) {
 	eval('namespace OCP; class Defaults { public function getName(): string { return "Kolpingjugend"; } }');
 }
+
+if (!interface_exists(\OCP\Migration\IRepairStep::class)) {
+	eval('namespace OCP\Migration; interface IOutput { public function info($message); public function warning($message); } interface IRepairStep { public function getName(); public function run(IOutput $output); }');
+}

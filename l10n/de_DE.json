@@ -1184,7 +1184,8 @@
         "Selling for": "Verkauf für",
         "This is not today.": "Das ist nicht heute.",
         "Today, {day}, is not a day of the event.": "Heute, {day}, ist kein Tag der Veranstaltung.",
-        "Back to today": "Zurück zu heute"
+        "Back to today": "Zurück zu heute",
+        "Another entry has the same name and birthdate. Once both are verified, they become one.": "Ein weiterer Eintrag hat denselben Namen und dasselbe Geburtsdatum. Sind beide verifiziert, wird daraus einer."
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }

@@ -87,6 +87,7 @@ class ManualRegistrationTest extends TestCase {
 		$children->method('insert')->willReturnCallback($insert('child'));
 		$children->method('update')->willReturnArgument(0);
 		$children->method('find')->willReturnCallback($find('child'));
+		$children->method('findByIds')->willReturnCallback(fn (array $ids) => $where('child', static fn ($c) => in_array($c->getId(), $ids, true)));
 		$children->method('findForGuardian')->willReturnCallback(fn ($g) => $where('child', static fn ($c) => $c->getGuardianId() === $g));
 		$children->method('findByLookup')->willReturnCallback(fn ($n, $b) => $where('child', static fn ($c) => $c->getNameNorm() === $n && $c->getBirthdate() === $b));
 		$guardians = $this->createStub(GuardianMapper::class);
@@ -123,7 +124,7 @@ class ManualRegistrationTest extends TestCase {
 		$sync->method('websiteHas')->willReturnCallback(fn () => $this->websiteKnows);
 		$sync->method('announceRegistrations')->willReturnCallback(function (): void { $this->announced++; });
 		$this->service = new ManualRegistrationService($events, $regs, $guardians, $children, $members, $families, $approval,
-			new MembershipService($members, $config, $audit, $approval), $list, $config, $sync, $audit);
+			new MembershipService($members, $config, $audit, $approval, $children, $guardians), $list, $config, $sync, $audit);
 	}
 
 	private static function kid(string $first, array $extra = []): array {

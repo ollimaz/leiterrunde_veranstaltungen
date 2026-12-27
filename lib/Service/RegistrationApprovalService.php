@@ -256,6 +256,11 @@ class RegistrationApprovalService {
 		});
 	}
 
+	/** @return int[] registration ids; none if the membership ended in the meantime */
+	public function activateIfMember(int $childId): array {
+		return $this->isVerifiedMember($childId) ? $this->activatePendingForChildGlobal($childId) : [];
+	}
+
 	/** @return int[] registration ids activated for a globally verified child across all events */
 	public function activatePendingForChildGlobal(int $childId): array {
 		$ids = [];

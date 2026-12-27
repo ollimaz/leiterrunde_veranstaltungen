@@ -2,6 +2,17 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.33 – 2026-12-27
+
+### Behoben
+
+- **Nur noch eine Mitgliedschaft pro Person:** Meldet sich ein Mitglied für mehrere Veranstaltungen an, bekommt ihr jetzt nur noch eine Anfrage. Eure Entscheidung gilt für alle Anmeldungen dieser Person. Ist sie schon verifiziert, fragt die App nicht noch einmal. Bisher konnte dasselbe Mitglied mehrfach in der Liste stehen, vor allem wenn die Familie ihre Daten nicht dauerhaft speichern lässt.
+- Als dieselbe Person zählt, wer denselben Namen und dasselbe Geburtsdatum hat und dazu dieselbe E-Mail-Adresse der Familie oder dieselbe Mitgliedsnummer im selben Verein. Stimmen nur Name und Geburtsdatum, entscheidet weiter ihr. Unter „Mitgliedschaften“ steht dann ein Hinweis, und sobald beide verifiziert sind, wird daraus ein Eintrag.
+
+### Nach dem Update
+
+- Doppelte Mitgliedschaften und Anfragen werden beim Update automatisch zusammengeführt. Wartet noch eine Anmeldung von jemandem, der schon verifiziert ist, wird sie kurz danach bestätigt. Bestätigt ihr eine Veranstaltung von Hand, bleibt das bei euch.
+
 ## 0.0.32 – 2026-12-26
 
 ### Neu

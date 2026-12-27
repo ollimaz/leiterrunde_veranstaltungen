@@ -11,6 +11,9 @@ namespace OCA\LeiterrundeVeranstaltungen\Service;
 
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Service\AuditService;
+use OCA\LeiterrundeVeranstaltungen\Db\Child;
+use OCA\LeiterrundeVeranstaltungen\Db\ChildMapper;
+use OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerification;
 use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper;
 
@@ -19,6 +22,11 @@ use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper;
  * access by itself — it only creates a pending row until a human with the
  * presale.verify capability confirms it. Verified state has no expiry;
  * verifiers are reminded passively after the configured re-check interval.
+ *
+ * One membership per person, also when the person is stored in several
+ * families. Name and birthdate alone never pass a confirmed membership on:
+ * the email address of the family or the member number has to match as well,
+ * or a human has verified both records.
  */
 class MembershipService {
 	public const MAX_GROUPS = 50;
@@ -30,6 +38,8 @@ class MembershipService {
 		private ModuleConfigService $config,
 		private AuditService $audit,
 		private RegistrationApprovalService $approval,
+		private ChildMapper $children,
+		private GuardianMapper $guardians,
 	) {
 	}
 
@@ -89,13 +99,21 @@ class MembershipService {
 		if ($row !== null && $row->getStatus() === MembershipVerification::STATUS_VERIFIED) {
 			return 'verified';
 		}
+		$row = $this->joinPerson($childId, $row, $group, $number);
+		if ($row?->getStatus() === MembershipVerification::STATUS_VERIFIED) {
+			return 'verified';
+		}
 		$before = $row?->jsonSerialize();
 		if ($row === null) {
 			$row = new MembershipVerification();
 			$row->setChildId($childId);
 		}
+		$number = mb_substr(trim((string)$number), 0, self::MAX_NUMBER_LEN);
+		// The number from an earlier registration still counts if this one names none.
+		if ($number !== '' || $row->getGroupName() !== $group) {
+			$row->setMemberNumber($number === '' ? null : $number);
+		}
 		$row->setGroupName($group);
-		$row->setMemberNumber($number === null || trim($number) === '' ? null : mb_substr(trim($number), 0, self::MAX_NUMBER_LEN));
 		$row->setStatus(MembershipVerification::STATUS_PENDING);
 		$row->setClaimSource(mb_substr($source, 0, 20));
 		$row->setClaimedAt($now);
@@ -114,7 +132,10 @@ class MembershipService {
 			return;
 		}
 		$now ??= time();
-		$row = $this->mapper->findForChild($childId);
+		$row = $this->joinPerson($childId, $this->mapper->findForChild($childId), MembershipVerification::GROUP_OWN, $number);
+		if ($row?->getStatus() === MembershipVerification::STATUS_VERIFIED) {
+			return;
+		}
 		if ($row === null) {
 			$row = new MembershipVerification();
 			$row->setChildId($childId);
@@ -127,6 +148,219 @@ class MembershipService {
 			$row = $this->mapper->insert($row);
 		}
 		$this->verify($row, MembershipVerification::VERIFIED_BY_LIST, $now);
+	}
+
+	/** @return int[] all records of the person this membership counts for */
+	private function childIds(MembershipVerification $row): array {
+		return array_values(array_unique([$row->getChildId(), ...($row->getId() === null ? [] : $this->mapper->linkedChildren($row->getId()))]));
+	}
+
+	private static function personKey(Child $c): string {
+		return $c->getNameNorm() . '|' . $c->getBirthdate();
+	}
+
+	/**
+	 * What identifies a person besides name and birthdate.
+	 * @param int[] $childIds
+	 * @return string[]
+	 */
+	private function marks(array $childIds, string $group, ?string $number): array {
+		$norm = MemberListService::normalizeNumber((string)$number);
+		$marks = $norm === '' ? [] : ['number|' . $group . '|' . $norm];
+		$guardianIds = array_values(array_unique(array_map(static fn (Child $c) => $c->getGuardianId(), $this->children->findByIds($childIds))));
+		foreach ($this->guardians->findByIds($guardianIds) as $g) {
+			$email = mb_strtolower(trim((string)$g->getEmail()), 'UTF-8');
+			if ($email !== '') {
+				$marks[] = 'mail|' . $email;
+			}
+		}
+		return $marks;
+	}
+
+	private function certain(MembershipVerification $a, MembershipVerification $b): bool {
+		return array_intersect(
+			$this->marks($this->childIds($a), $a->getGroupName(), $a->getMemberNumber()),
+			$this->marks($this->childIds($b), $b->getGroupName(), $b->getMemberNumber()),
+		) !== [];
+	}
+
+	/** @return MembershipVerification[] memberships of other records with the same name and birthdate */
+	private function namesakes(int $childId, ?MembershipVerification $own): array {
+		$child = $this->children->findByIds([$childId])[0] ?? null;
+		if ($child === null || $child->getNameNorm() === '' || $child->getBirthdate() === '') {
+			return [];
+		}
+		$ids = array_map(static fn (Child $c) => $c->getId(), $this->children->findByLookup($child->getNameNorm(), $child->getBirthdate()));
+		$out = [];
+		foreach ($this->mapper->findForChildren(array_values(array_diff($ids, [$childId]))) as $row) {
+			if ($row->getId() !== $own?->getId()) {
+				$out[$row->getId()] = $row;
+			}
+		}
+		ksort($out);
+		return $out;
+	}
+
+	/**
+	 * The person registers again from another record: use the membership that
+	 * is already there instead of asking the team a second time. A decision of
+	 * the team against this very record stays until the team decides again.
+	 */
+	private function joinPerson(int $childId, ?MembershipVerification $own, string $group, ?string $number): ?MembershipVerification {
+		if ($own !== null && $own->getStatus() !== MembershipVerification::STATUS_PENDING) {
+			return $own;
+		}
+		$rank = static fn (MembershipVerification $m): int => match ($m->getStatus()) {
+			MembershipVerification::STATUS_VERIFIED => 2, MembershipVerification::STATUS_PENDING => 1, default => 0,
+		};
+		$marks = $this->marks([$childId], $group, $number);
+		$found = null;
+		foreach ($this->namesakes($childId, $own) as $row) {
+			if (($own !== null && $rank($row) === 0) || ($found !== null && $rank($row) <= $rank($found))) {
+				continue;
+			}
+			if (array_intersect($marks, $this->marks($this->childIds($row), $row->getGroupName(), $row->getMemberNumber())) !== []) {
+				$found = $row;
+			}
+		}
+		if ($found === null) {
+			return $own;
+		}
+		$joined = [$childId];
+		if ($own === null) {
+			$this->mapper->share($found, $childId);
+			$this->audit->diff('membership_verification', $found->getId(), null, ['_action' => 'shared:' . $childId]);
+		} else {
+			$joined = $this->childIds($own);
+			$this->absorb($own, $found);
+		}
+		if ($rank($found) === 2) {
+			foreach ($joined as $id) {
+				$this->approval->activatePendingForChildGlobal($id);
+			}
+		}
+		return $found;
+	}
+
+	private function absorb(MembershipVerification $from, MembershipVerification $into): void {
+		$before = $into->jsonSerialize();
+		if ((string)$into->getMemberNumber() === '' && $from->getGroupName() === $into->getGroupName()) {
+			$into->setMemberNumber($from->getMemberNumber());
+		}
+		if ($from->getStatus() === MembershipVerification::STATUS_VERIFIED) {
+			$into->setConfirmedAt(max((int)$into->getConfirmedAt(), (int)$from->getConfirmedAt()) ?: null);
+		}
+		if ($into->jsonSerialize() !== $before) {
+			$this->mapper->update($into);
+			$this->log($into, $before);
+		}
+		$gone = Reason::withoutText($from->jsonSerialize());
+		$this->mapper->absorb($from, $into);
+		$this->audit->diff('membership_verification', $into->getId(), null, ['merged_records' => $gone]);
+	}
+
+	/** Of two confirmed memberships the one a human confirmed stays, then the one with a number, then the older one. */
+	private static function better(MembershipVerification $a, MembershipVerification $b): MembershipVerification {
+		$rank = static fn (MembershipVerification $m): array => [
+			$m->getVerifiedBy() !== MembershipVerification::VERIFIED_BY_LIST, (string)$m->getMemberNumber() !== '', -(int)$m->getId(),
+		];
+		return $rank($b) > $rank($a) ? $b : $a;
+	}
+
+	/**
+	 * Merge what belongs to the same person: confirmed memberships always,
+	 * claims only if they certainly come from the same person.
+	 * @param MembershipVerification[] $rows same name and birthdate
+	 * @return array{rows: MembershipVerification[], confirmed: int[], merged: int} confirmed: children whose claim is settled by this
+	 */
+	private function unify(array $rows): array {
+		$kept = null;
+		$confirmed = [];
+		$merged = 0;
+		foreach ($rows as $row) {
+			if ($row->getStatus() !== MembershipVerification::STATUS_VERIFIED) {
+				continue;
+			}
+			if ($kept !== null) {
+				$best = self::better($kept, $row);
+				$this->absorb($best === $kept ? $row : $kept, $best);
+				$merged++;
+				$row = $best;
+			}
+			$kept = $row;
+		}
+		$out = $kept === null ? [] : [$kept];
+		foreach ($rows as $row) {
+			if ($row->getStatus() !== MembershipVerification::STATUS_PENDING) {
+				continue;
+			}
+			foreach ($out as $into) {
+				if ($this->certain($row, $into)) {
+					if ($into === $kept) {
+						array_push($confirmed, ...$this->childIds($row));
+					}
+					$this->absorb($row, $into);
+					$merged++;
+					continue 2;
+				}
+			}
+			$out[] = $row;
+		}
+		return ['rows' => $out, 'confirmed' => $confirmed, 'merged' => $merged];
+	}
+
+	/**
+	 * Merge memberships that were stored more than once per person.
+	 * @return array{merged: int, confirmed: int[], failed: list<string>} confirmed: children that now have a confirmed membership; their
+	 *                                              registrations still have to be confirmed
+	 */
+	public function mergeDoubles(): array {
+		$rows = [];
+		foreach ($this->mapper->findOpen() as $row) {
+			$rows[$row->getChildId()] = $row;
+		}
+		$groups = [];
+		foreach ($this->children->findByIds(array_keys($rows)) as $c) {
+			if ($c->getNameNorm() !== '' && $c->getBirthdate() !== '') {
+				$groups[self::personKey($c)][$rows[$c->getId()]->getId()] = $rows[$c->getId()];
+			}
+		}
+		$out = ['merged' => 0, 'confirmed' => [], 'failed' => []];
+		foreach ($groups as $group) {
+			if (count($group) < 2) {
+				continue;
+			}
+			ksort($group);
+			try {
+				$result = $this->unify($group);
+			} catch (\Throwable $e) {
+				// The other persons must not wait for this one.
+				$out['failed'][] = $e::class;
+				continue;
+			}
+			$out['merged'] += $result['merged'];
+			array_push($out['confirmed'], ...$result['confirmed']);
+		}
+		return $out;
+	}
+
+	/**
+	 * Open entries that name the same person as another one, but not certainly:
+	 * a hint for whoever decides.
+	 * @param MembershipVerification[] $rows
+	 * @param array<int, Child> $children by id
+	 * @return array<int, true> by membership
+	 */
+	public static function possibleDoubles(array $rows, array $children): array {
+		$groups = [];
+		foreach ($rows as $row) {
+			$c = $children[$row->getChildId()] ?? null;
+			if ($c !== null && in_array($row->getStatus(), [MembershipVerification::STATUS_PENDING, MembershipVerification::STATUS_VERIFIED], true)) {
+				$groups[self::personKey($c)][] = $row->getId();
+			}
+		}
+		$groups = array_filter($groups, static fn (array $ids) => count($ids) > 1);
+		return array_fill_keys(array_merge([], ...array_values($groups)), true);
 	}
 
 	/**
@@ -158,7 +392,12 @@ class MembershipService {
 		$row->setRevokedAt(null);
 		$row = $this->mapper->update($row);
 		$this->log($row, $before);
-		$this->approval->activatePendingForChildGlobal($row->getChildId());
+		$others = array_filter($this->namesakes($row->getChildId(), $row), static fn (MembershipVerification $m) => $m->getStatus() !== MembershipVerification::STATUS_REJECTED
+			&& $m->getStatus() !== MembershipVerification::STATUS_REVOKED);
+		$row = $this->unify([$row, ...$others])['rows'][0];
+		foreach ($this->childIds($row) as $childId) {
+			$this->approval->activatePendingForChildGlobal($childId);
+		}
 		return $row;
 	}
 
@@ -175,7 +414,9 @@ class MembershipService {
 		$row->setRejectedAt($now ?? time());
 		$row = $this->mapper->update($row);
 		$this->log($row, $before);
-		$this->approval->membershipRejected($row->getChildId(), $reason);
+		foreach ($this->childIds($row) as $childId) {
+			$this->approval->membershipRejected($childId, $reason);
+		}
 		return $row;
 	}
 

@@ -90,8 +90,8 @@ class FamiliesController extends ApiController {
 			$g['children'] = [];
 			$memberships = [];
 			if ($this->perm->has('presale.verify')) {
-				foreach ($this->memberships->findForChildren(array_map(static fn ($c) => $c->getId(), $children)) as $m) {
-					$memberships[$m->getChildId()] = [
+				foreach ($this->memberships->findForChildren(array_map(static fn ($c) => $c->getId(), $children)) as $childId => $m) {
+					$memberships[$childId] = [
 						'status' => $m->getStatus(),
 						'group_name' => $m->getGroupName(),
 						'member_number' => $m->getMemberNumber(),

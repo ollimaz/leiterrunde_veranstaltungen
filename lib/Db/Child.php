@@ -26,6 +26,8 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setLinkState(string $v)
  * @method ?int getPurgeAfter()
  * @method void setPurgeAfter(?int $v)
+ * @method ?int getMembershipId()
+ * @method void setMembershipId(?int $v)
  * @method int getCreatedAt()
  * @method void setCreatedAt(int $v)
  * @method int getUpdatedAt()
@@ -42,11 +44,13 @@ class Child extends BaseEntity {
 	protected string $nameNorm = '';
 	protected string $linkState = self::LINK_CONFIRMED;
 	protected ?int $purgeAfter = null;
+	/** Membership kept with another record of the same person; null: this record has its own or none. */
+	protected ?int $membershipId = null;
 	protected int $createdAt = 0;
 	protected int $updatedAt = 0;
 
 	public function __construct() {
-		foreach (['guardianId', 'purgeAfter', 'createdAt', 'updatedAt'] as $p) {
+		foreach (['guardianId', 'purgeAfter', 'membershipId', 'createdAt', 'updatedAt'] as $p) {
 			$this->addType($p, 'integer');
 		}
 	}

@@ -609,9 +609,7 @@ class FamilyService {
 		} + ((string)$m?->getMemberNumber() !== '' ? 1 : 0);
 		$m = $this->membershipMapper->findForChild($double->getId());
 		if ($rank($m) > $rank($this->membershipMapper->findForChild($keep->getId()))) {
-			$this->membershipMapper->deleteForChild($keep->getId());
-			$m->setChildId($keep->getId());
-			$this->membershipMapper->update($m);
+			$this->membershipMapper->share($m, $keep->getId());
 		}
 		foreach ($this->presaleAccessMapper->findForChild($double->getId()) as $access) {
 			$own = $this->presaleAccessMapper->findPair($access->getEventId(), $keep->getId());
