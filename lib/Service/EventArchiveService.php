@@ -68,9 +68,9 @@ class EventArchiveService {
 	}
 
 	/** As long after the event as families without consent stay stored, but never at once. */
-	public function suggestedDate(Event $event, string $today): string {
+	public function suggestedDate(Event $event, string $today, int $notice = 14): string {
 		$days = max(1, (int)$this->config->get('family_grace_days', '90'));
-		return max(self::shift(self::lastDay($event), $days), self::shift($today, 14));
+		return max(self::shift(self::lastDay($event), $days), self::shift($today, $notice));
 	}
 
 	public function plan(Event $event, string $date, string $today): EventMilestone {
@@ -97,6 +97,22 @@ class EventArchiveService {
 		}
 		$this->audit->diff('event', $event->getId(), ['archive_date' => $new ? null : $before], ['archive_date' => $date]);
 		return $m;
+	}
+
+	/**
+	 * Dates for all events that have none. Events that ended long ago get a month,
+	 * so that the team can still change the date or save something before.
+	 * @return int number of events that got a date
+	 */
+	public function planExisting(string $today): int {
+		$n = 0;
+		foreach ($this->events->findAll(PHP_INT_MAX) as $event) {
+			if ($this->planned($event->getId()) === null) {
+				$this->plan($event, $this->suggestedDate($event, $today, 30), $today);
+				$n++;
+			}
+		}
+		return $n;
 	}
 
 	/** If the end of the event moves, the date for archiving moves along. */

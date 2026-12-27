@@ -41,7 +41,7 @@ function task(milestones) {
 	const m = milestones.find(x => x.kind === 'archive');
 	if (!m) return _t('The event is over and can be archived.');
 	if (m.due_date < today()) return _t('Could not be archived on {date}. Please check what is still open.', { date: formatDate(m.due_date) });
-	return m.due_date <= addDays(today(), 14) ? _t('Will be archived on {date}. Its personal data is erased then.', { date: formatDate(m.due_date) }) : null;
+	return m.due_date <= addDays(today(), 30) ? _t('Will be archived on {date}. Its personal data is erased then.', { date: formatDate(m.due_date) }) : null;
 }
 
 /** Text for one CSV cell. Spreadsheets run cells that begin like a formula, and names come from the public form. */

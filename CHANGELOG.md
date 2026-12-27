@@ -2,7 +2,7 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
-## 0.0.38 – 2026-12-28
+## 0.0.39 – 2026-12-28
 
 ### New
 
@@ -16,7 +16,7 @@ What is new for the people using this app. Older versions: https://github.com/ol
 - **Email address per event:** Under “Settings → Title, date and place” you can enter an email address for the event. {leitung mail} puts it into the emails. Families do not get personal email addresses or phone numbers of the people in charge.
 - Event templates can have an email address too. New events take it over.
 - **Archive finished events:** under "Settings → Archive event" you archive an event once it is over. It then disappears from the app and from the website, and the data of the families is erased: names, contact details, answers and messages. Title, date, costs and the plan without names stay in the new archive. This cannot be undone.
-- **Date in the timeline:** new events get a date for this, 90 days after the last day or as long as you keep families without consent. You can change or remove it. On that day the app archives the event by itself, unless a registration is not paid or a child still has pocket money.
+- **Archived by itself:** every event has a date for this in its timeline, 90 days after the last day or as long as you keep families without consent. You can change or remove it. On that day the app archives the event by itself, unless a registration is not paid or a child still has pocket money.
 - **Badges:** after archiving, the app remembers who was there, for the team and for children whose families agreed to being stored. You see it in the team, in registrations and with the family: bronze from 3 events, silver from 5, gold from 10, platinum from 20.
 - Do you still need the list of participants, for example for subsidies? You can save it as a file before archiving.
 
@@ -24,7 +24,7 @@ What is new for the people using this app. Older versions: https://github.com/ol
 
 - For visibility, tags and switching off registration, the website needs version 3.13.0 of the plugin. It is best to update it first.
 - If your confirmation email uses {leitung mail}, enter an email address for the event or in its template. Without one, families get the standard confirmation instead of your text.
-- Existing events do not get a date by themselves. For finished ones, the overview reminds you.
+- Existing events get a date for archiving too. For events that ended long ago it is one month after the update. Until then you can change or remove the date in each event under “Settings → Archive event”.
 
 ## 0.0.34 – 2026-12-27
 

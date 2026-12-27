@@ -76,6 +76,7 @@ class EventArchiveServiceTest extends TestCase {
 	private function service(): EventArchiveService {
 		$events = $this->createStub(EventMapper::class);
 		$events->method('find')->willReturnCallback(fn () => $this->event);
+		$events->method('findAll')->willReturnCallback(fn () => [$this->event]);
 		$events->method('locked')->willReturnCallback(static fn (int $id, callable $fn) => $fn());
 		$events->method('update')->willReturnArgument(0);
 		$milestones = $this->createStub(EventMilestoneMapper::class);
@@ -175,6 +176,14 @@ class EventArchiveServiceTest extends TestCase {
 		$this->event->setEndDate('2026-07-12');
 		$service->follow($this->event, '2026-07-01', '2026-07-10', '2026-01-01');
 		$this->assertSame('2026-10-03', $this->milestones[0]->getDueDate());
+	}
+
+	public function testExistingEventsGetADateWithAMonthOfNotice(): void {
+		$service = $this->service();
+		$this->assertSame(1, $service->planExisting('2027-03-01'));
+		$this->assertSame('2027-03-31', $this->milestones[0]->getDueDate());
+		$this->assertSame(0, $service->planExisting('2027-03-02')); // keeps what is there
+		$this->assertSame('2027-03-31', $this->milestones[0]->getDueDate());
 	}
 
 	public function testRejectsDatesBeforeTheEnd(): void {

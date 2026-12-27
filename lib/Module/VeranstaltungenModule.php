@@ -148,7 +148,7 @@ class VeranstaltungenModule implements IModule, \OCA\Leiterrunde\Module\IEventCa
 			if ($this->milestoneMapper !== null && $this->perm->has('events.write', $uid)) {
 				$items = [];
 				$late = false;
-				foreach ($this->milestoneMapper->findArchiveDue(date('Y-m-d', strtotime('+14 days'))) as $m) {
+				foreach ($this->milestoneMapper->findArchiveDue(date('Y-m-d', strtotime('+30 days'))) as $m) {
 					try {
 						$items[] = ['label' => $this->eventMapper->find($m->getEventId())->getTitle(), 'date' => $m->getDueDate()];
 						$late = $late || $m->getDueDate() < date('Y-m-d');

@@ -2,7 +2,7 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
-## 0.0.38 – 2026-12-28
+## 0.0.39 – 2026-12-28
 
 ### Neu
 
@@ -16,7 +16,7 @@ Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiter
 - **E-Mail-Adresse je Veranstaltung:** Unter „Einstellungen → Titel, Datum und Ort“ könnt ihr eine E-Mail-Adresse für die Veranstaltung eintragen. {leitung mail} setzt sie in die E-Mails ein. Persönliche E-Mail-Adressen und Handynummern der Leitung bekommen die Familien nicht.
 - Auch in Veranstaltungsvorlagen könnt ihr eine E-Mail-Adresse hinterlegen. Neue Veranstaltungen übernehmen sie.
 - **Abgeschlossene Veranstaltungen archivieren:** Unter „Einstellungen → Archivieren“ archiviert ihr eine Veranstaltung, sobald sie vorbei ist. Sie verschwindet dann aus der App und von der Website, und die Daten der Familien werden gelöscht: Namen, Kontaktdaten, Antworten und Nachrichten. Titel, Datum, Kosten und der Plan ohne Namen bleiben im neuen Archiv. Das lässt sich nicht rückgängig machen.
-- **Datum im Zeitplan:** Neue Veranstaltungen bekommen dafür ein Datum, 90 Tage nach dem letzten Tag oder so lange, wie ihr Familien ohne Einwilligung aufbewahrt. Ihr könnt es ändern oder entfernen. An dem Tag archiviert die App die Veranstaltung von selbst, außer wenn eine Anmeldung nicht bezahlt ist oder ein Kind noch Taschengeld hat.
+- **Archivierung von selbst:** Jede Veranstaltung hat dafür ein Datum im Zeitplan, 90 Tage nach dem letzten Tag oder so lange, wie ihr Familien ohne Einwilligung aufbewahrt. Ihr könnt es ändern oder entfernen. An dem Tag archiviert die App die Veranstaltung von selbst, außer wenn eine Anmeldung nicht bezahlt ist oder ein Kind noch Taschengeld hat.
 - **Abzeichen:** Nach dem Archivieren merkt sich die App, wer dabei war, für das Team und für Kinder, deren Familien dem Speichern zugestimmt haben. Ihr seht es im Team, bei Anmeldungen und bei der Familie: Bronze ab 3 Veranstaltungen, Silber ab 5, Gold ab 10, Platin ab 20.
 - Braucht ihr die Teilnehmerliste noch, zum Beispiel für Zuschüsse? Ihr könnt sie vor dem Archivieren als Datei speichern.
 
@@ -24,7 +24,7 @@ Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiter
 
 - Für Sichtbarkeit, Schlagwörter und das Ausschalten der Anmeldung braucht die Website das Plugin ab Version 3.13.0. Aktualisiert es am besten zuerst.
 - Verwendet eure Anmeldebestätigung {leitung mail}, tragt bei der Veranstaltung oder in ihrer Vorlage eine E-Mail-Adresse ein. Ohne Adresse bekommen die Familien die normale Bestätigung statt eures Textes.
-- Bestehende Veranstaltungen bekommen nicht von selbst ein Datum. Bei abgeschlossenen erinnert euch die Übersicht.
+- Auch bestehende Veranstaltungen bekommen ein Datum für die Archivierung. Bei Veranstaltungen, die schon lange vorbei sind, liegt es einen Monat nach dem Update. Bis dahin könnt ihr das Datum bei jeder Veranstaltung unter „Einstellungen → Archivieren“ ändern oder entfernen.
 
 ## 0.0.34 – 2026-12-27
 
