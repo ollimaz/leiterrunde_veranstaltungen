@@ -11,8 +11,6 @@ What is new for the people using this app. Older versions: https://github.com/ol
 - A template now shows the fields it gets from its field set. You can change one of them just for this template.
 - If you rename a field, the answers already given stay with it.
 
-## 0.0.33 – 2026-12-27
-
 ### Fixed
 
 - **Only one membership per person:** When a member registers for several events, you now get only one request. Your decision counts for all registrations of this person. If the person is already verified, the app does not ask again. Until now the same member could be in the list several times, mainly when the family does not have its data stored permanently.

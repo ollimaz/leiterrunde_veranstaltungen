@@ -11,8 +11,6 @@ Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiter
 - Eine Vorlage zeigt jetzt die Felder, die sie aus ihrem Feld-Set bekommt. Einzelne davon könnt ihr nur für diese Vorlage ändern.
 - Benennt ihr ein Feld um, bleiben die bisherigen Antworten zugeordnet.
 
-## 0.0.33 – 2026-12-27
-
 ### Behoben
 
 - **Nur noch eine Mitgliedschaft pro Person:** Meldet sich ein Mitglied für mehrere Veranstaltungen an, bekommt ihr jetzt nur noch eine Anfrage. Eure Entscheidung gilt für alle Anmeldungen dieser Person. Ist sie schon verifiziert, fragt die App nicht noch einmal. Bisher konnte dasselbe Mitglied mehrfach in der Liste stehen, vor allem wenn die Familie ihre Daten nicht dauerhaft speichern lässt.
