@@ -102,7 +102,7 @@ class FamilyProfileServiceTest extends TestCase {
 		$families = new FamilyService($gm, $cm, $rm, $this->createStub(PresaleAccessMapper::class), $this->createStub(MembershipVerificationMapper::class),
 			$this->createStub(ModuleConfigService::class), $settings, $audit, $mailer, $logger, $sysConfig, $this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\ChangeLog::class));
 		$folders = $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventFolderService::class);
-		$folders->method('uploadUrl')->willReturn('https://cloud.example/s/abc');
+		$folders->method('linkUrl')->willReturnCallback(static fn ($e, string $kind) => 'https://cloud.example/s/' . $kind);
 		$this->svc = new FamilyProfileService($families, $gm, $cm, $rm, $em, $approval, $config, $audit, $mailer, $logger, $folders);
 	}
 
@@ -219,7 +219,8 @@ class FamilyProfileServiceTest extends TestCase {
 		$this->assertSame(['Letztes Jahr', 'Zeltlager'], array_column($families[0]['children'][0]['registrations'], 'title'));
 		$this->assertSame('**88', $families[0]['emergency_contacts'][1]['masked_phone']);
 		$this->assertSame('EVT1-REG1', $families[0]['children'][0]['registrations'][1]['payment_ref']);
-		$this->assertSame('https://cloud.example/s/abc', $families[0]['children'][0]['registrations'][1]['photo_upload']);
+		$this->assertSame('https://cloud.example/s/upload', $families[0]['children'][0]['registrations'][1]['photo_upload']);
+		$this->assertSame('https://cloud.example/s/view', $families[0]['children'][0]['registrations'][1]['photo_view']);
 	}
 
 	public function testNoPaymentReferenceBeforeConfirmation(): void {

@@ -48,7 +48,7 @@ return [
 		['name' => 'Api\\Archive#create', 'url' => '/api/events/{id}/archive', 'verb' => 'POST'],
 		['name' => 'Api\\Folders#show', 'url' => '/api/events/{id}/folders', 'verb' => 'GET'],
 		['name' => 'Api\\Folders#create', 'url' => '/api/events/{id}/folders', 'verb' => 'POST'],
-		['name' => 'Api\\Folders#upload', 'url' => '/api/events/{id}/photo-upload', 'verb' => 'PUT'],
+		['name' => 'Api\\Folders#link', 'url' => '/api/events/{id}/photo-link', 'verb' => 'PUT'],
 		['name' => 'Api\\Folders#settings', 'url' => '/api/folder-settings', 'verb' => 'GET'],
 		['name' => 'Api\\Folders#saveSettings', 'url' => '/api/folder-settings', 'verb' => 'PUT'],
 		['name' => 'Api\\Schedule#index', 'url' => '/api/events/{id}/schedule', 'verb' => 'GET'],

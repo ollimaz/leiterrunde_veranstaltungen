@@ -280,7 +280,8 @@ class FamilyProfileService {
 			'price' => round(RegistrationApprovalService::price($event, $r), 2),
 			'payment_state' => $active ? $r->getPaymentState() : null,
 			'payment_ref' => $active ? $r->getPaymentRef() : null,
-			'photo_upload' => $active ? $this->folders->uploadUrl($event) : null,
+			'photo_upload' => $active ? $this->folders->linkUrl($event, EventFolderService::UPLOAD) : null,
+			'photo_view' => $active ? $this->folders->linkUrl($event, EventFolderService::VIEW) : null,
 		];
 	}
 

@@ -58,7 +58,8 @@ class MailContext {
 			'versicherung' => $this->config->get('mail_insurance'),
 			'leitung' => $this->leaders((int)$event->getId()),
 			'leitung mail' => MailText::line((string)$event->getContactEmail()),
-			'fotolink' => (string)$this->folders->uploadUrl($event),
+			'fotolink' => (string)$this->folders->linkUrl($event, EventFolderService::UPLOAD),
+			'fotogalerie' => (string)$this->folders->linkUrl($event, EventFolderService::VIEW),
 		]
 			+ self::accountValues($this->account($event->getBankAccountId()));
 	}

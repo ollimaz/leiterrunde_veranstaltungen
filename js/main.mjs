@@ -2232,8 +2232,8 @@ async function viewTermin(v, ME, ctx) {
 
 const ownFieldsOf = (text, known) => [...new Set([...text.matchAll(/\{([\p{L}\p{N}][\p{L}\p{N} _-]{0,39})\}/gu)].map(m => m[1].toLowerCase()))].filter(n => !known.has(n));
 /** Filled in by themselves, from the team and the settings, unless the event has its own value. */
-const AUTO_NAMES = ['leitung', 'leitung mail', 'versicherung', 'fotolink'];
-const autoSources = (names) => [names.includes('leitung') ? _t('The name comes from the team: give the person the role "Leitung".') : null, names.includes('leitung mail') ? _t('The email address is the one of the event. You enter it under "Settings", "Title, date and place".') : null, names.includes('versicherung') ? _t('The insurance is the same for all events. You enter it under "Settings", "Insurance".') : null, names.includes('fotolink') ? _t('The link for photos exists once you allow the upload under "Settings", "Folders and photos".') : null].filter(Boolean).join(' ');
+const AUTO_NAMES = ['leitung', 'leitung mail', 'versicherung', 'fotolink', 'fotogalerie'];
+const autoSources = (names) => [names.includes('leitung') ? _t('The name comes from the team: give the person the role "Leitung".') : null, names.includes('leitung mail') ? _t('The email address is the one of the event. You enter it under "Settings", "Title, date and place".') : null, names.includes('versicherung') ? _t('The insurance is the same for all events. You enter it under "Settings", "Insurance".') : null, names.includes('fotolink') || names.includes('fotogalerie') ? _t('The links for photos exist once you switch them on under "Settings", "Folders and photos".') : null].filter(Boolean).join(' ');
 const BANK_NAMES = ['konto', 'kontoinhaber', 'iban', 'bic', 'bank'];
 /** Sections {wenn x} ... {ende x} that the team switches on per event. */
 const SECTION = /\{wenn ([\p{L}\p{N}][\p{L}\p{N} _-]{0,34})\}\n?([\s\S]*?)\{ende \1\}\n?/giu;
@@ -2243,7 +2243,7 @@ const PLACEHOLDER_HINTS = {
 	beginn: _t('First day'), ende: _t('Last day'), ort: _t('Location'), beschreibung: _t('Description'), beitrag: _t('Amount for the whole family'),
 	familie: _t('Link to the family page'), absender: _t('Name of the sender'), zahlung: _t('Amount, bank account and reference'), überweisung: _t('Amount and reference, without the bank account'),
 	konto: _t('Bank account of the event: holder, IBAN, BIC and bank'), kontoinhaber: _t('Holder of the bank account'), iban: _t('IBAN of the bank account'), bic: _t('BIC of the bank account'), bank: _t('Name of the bank'),
-	leitung: _t('Who has the role "Leitung" in the team'), 'leitung mail': _t('Email address of the event'), versicherung: _t('Insurance from the settings'), fotolink: _t('Link for parents to upload photos'),
+	leitung: _t('Who has the role "Leitung" in the team'), 'leitung mail': _t('Email address of the event'), versicherung: _t('Insurance from the settings'), fotolink: _t('Link for parents to upload photos'), fotogalerie: _t('Link for parents to view the photos you chose'),
 	widerruf: _t('Link for the withdrawal'), kontakt: _t('Contact from the settings of the website plugin'),
 };
 const MAIL_ERRORS = {

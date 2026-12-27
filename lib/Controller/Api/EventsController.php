@@ -244,7 +244,7 @@ class EventsController extends ApiController {
 	public function destroy(int $id): JSONResponse {
 		return $this->wrap(function () use ($id) {
 			$this->perm->require('events.write');
-			$event = $this->folders->closeUpload($this->mapper->find($id)); // folders and photos stay
+			$event = $this->folders->closeLinks($this->mapper->find($id)); // folders and photos stay
 			$this->kiosk->deleteForEvent($id);
 			$this->milestoneMapper->deleteForEvent($id);
 			$this->schedule->deleteForEvent($id);

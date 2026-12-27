@@ -28,12 +28,24 @@ use Psr\Log\LoggerInterface;
 /**
  * Folders of an event in Files: one for the team, one for photos. Whoever
  * creates them does so with their own rights in a team folder. Parents have no
- * account; they get a link that can only upload. This app never deletes a
+ * account; they get one link that can only upload, and one that only shows the
+ * photos the team chose. This app never deletes a
  * folder or a photo.
  */
 class EventFolderService {
 	public const ACTION = 'action';
 	public const PHOTOS = 'photos';
+	public const UPLOAD = 'upload';
+	public const VIEW = 'view';
+	/**
+	 * Folder inside the photo folder, permissions, title and note of the links.
+	 * Two folders next to each other: whoever can upload into a folder can also
+	 * write into the folders inside it.
+	 */
+	private const LINKS = [
+		self::UPLOAD => ['Von Eltern', Constants::PERMISSION_CREATE, 'Fotos hochladen: ', 'Hier könnt ihr eure Fotos von „%s“ hochladen. Andere Familien sehen sie nicht.'],
+		self::VIEW => ['Für Eltern', Constants::PERMISSION_READ, 'Fotos: ', 'Fotos von „%s“, nur für die Familien. Bitte gebt den Link nicht weiter und stellt die Fotos nicht ins Internet.'],
+	];
 	private const PATHS = [
 		self::ACTION => '/Leiterrunde/Aktionen/{jahr}/{veranstaltung}',
 		self::PHOTOS => '/Fotos/{jahr}/{veranstaltung}',
@@ -73,7 +85,7 @@ class EventFolderService {
 		$path = self::validPath($path);
 		if (!$enabled && $kind === self::PHOTOS) {
 			foreach ($this->events->findAll(PHP_INT_MAX) as $event) {
-				$this->closeUpload($event);
+				$this->closeLinks($event);
 			}
 		}
 		$this->config->set('folder_' . $kind . '_path', $path);
@@ -108,7 +120,7 @@ class EventFolderService {
 
 	/* ---- Folders of an event ---- */
 
-	/** What the user sees of the folders; the upload link only for those who manage the event. */
+	/** What the user sees of the folders; the links only for those who manage the event. */
 	public function status(Event $event, string $uid, bool $manages): array {
 		$out = [];
 		foreach ($this->settings() as $kind => $setting) {
@@ -121,14 +133,22 @@ class EventFolderService {
 				'url' => $id === null ? null : $this->urls->getAbsoluteURL('/index.php/f/' . $id),
 			];
 		}
-		$share = $manages ? $this->share($event) : null;
-		$out[self::PHOTOS]['upload'] = $share === null ? null : [
-			'url' => $this->link($share),
-			// Someone can change the link in Files.
-			'visible' => ($share->getPermissions() & Constants::PERMISSION_READ) !== 0,
-			'until' => $share->getExpirationDate()?->format('Y-m-d'),
-		];
-		$out[self::PHOTOS]['upload_lost'] = $manages && $share === null && $event->getPhotoShareId() !== null;
+		foreach (self::LINKS as $kind => [$name, $permissions]) {
+			$share = $manages ? $this->share($event, $kind) : null;
+			$folder = $share?->getNode();
+			$out[$kind] = [
+				'open' => $share !== null,
+				'lost' => $manages && $share === null && self::shareId($event, $kind) !== null,
+				'folder' => $name,
+			] + ($share === null ? [] : [
+				'url' => $this->link($share),
+				'folder_url' => $this->urls->getAbsoluteURL('/index.php/f/' . $folder->getId()),
+				'files' => $folder instanceof Folder ? count($folder->getDirectoryListing()) : 0,
+				// Someone can change the link in Files. Sharing on is part of every link there.
+				'changed' => ($share->getPermissions() & ~($permissions | Constants::PERMISSION_SHARE)) !== 0,
+				'until' => $share->getExpirationDate()?->format('Y-m-d'),
+			]);
+		}
 		return $out;
 	}
 
@@ -162,25 +182,11 @@ class EventFolderService {
 		$path = '';
 		foreach (self::segments($this->settings()[$kind]['path'], $event) as $name) {
 			$path .= '/' . $name;
-			try {
-				$next = $current->get($name);
-			} catch (NotFoundException) {
-				// Never in the private files of a person: nobody else would see it there.
-				if ($current->getMountPoint()->getMountPoint() === $own) {
-					throw new ApiException('You do not have the team folder "%s". Please check the path in the settings and your access to the folder.', 422, [$path]);
-				}
-				try {
-					$next = $current->newFolder($name);
-				} catch (NotPermittedException) {
-					throw new ApiException('You may not create the folder "%s"', 403, [$path]);
-				}
-			} catch (NotPermittedException) {
-				throw new ApiException('You may not create the folder "%s"', 403, [$path]);
+			// Never in the private files of a person: nobody else would see it there.
+			if ($current->getMountPoint()->getMountPoint() === $own && !$current->nodeExists($name)) {
+				throw new ApiException('You do not have the team folder "%s". Please check the path in the settings and your access to the folder.', 422, [$path]);
 			}
-			if (!$next instanceof Folder) {
-				throw new ApiException('"%s" is a file, not a folder', 422, [$path]);
-			}
-			$current = $next;
+			$current = $this->child($current, $name, $path);
 		}
 		if ($current->getMountPoint()->getMountPoint() === $own) {
 			throw new ApiException('"%s" is in your private files. Please choose a team folder in the settings.', 422, [$path]);
@@ -188,23 +194,40 @@ class EventFolderService {
 		return $current;
 	}
 
-	/* ---- Photos from the parents ---- */
+	private function child(Folder $parent, string $name, string $path): Folder {
+		try {
+			$node = $parent->nodeExists($name) ? $parent->get($name) : $parent->newFolder($name);
+		} catch (NotPermittedException|NotFoundException) {
+			throw new ApiException('You may not create the folder "%s"', 403, [$path]);
+		}
+		if (!$node instanceof Folder) {
+			throw new ApiException('"%s" is a file, not a folder', 422, [$path]);
+		}
+		return $node;
+	}
 
-	/** Creates the folder if needed, and a link that can upload but shows nothing. */
-	public function openUpload(Event $event, string $uid): Event {
-		if ($this->share($event) !== null) {
+	/* ---- Links for the parents ---- */
+
+	/** Creates the folders if needed, and a link that can only do what LINKS says. */
+	public function openLink(Event $event, string $kind, string $uid): Event {
+		if ($this->share($event, $kind) !== null) {
 			return $event;
 		}
-		$event = $this->closeUpload($event); // a link that no longer works, or was changed in Files
-		$folder = $this->folder($event, self::PHOTOS, $uid);
+		$event = $this->closeLink($event, $kind); // a link that no longer works, or was changed in Files
+		if ($this->uploadsEverywhere($event)) {
+			$event = $this->closeLink($event, self::UPLOAD);
+		}
+		[$name, $permissions, $label, $note] = self::LINKS[$kind];
+		$photos = $this->folder($event, self::PHOTOS, $uid);
+		$folder = $this->child($photos, $name, '/' . implode('/', [...self::segments($this->settings()[self::PHOTOS]['path'], $event), $name]));
 		$share = $this->shares->newShare();
 		$share->setNode($folder)
 			->setShareType(IShare::TYPE_LINK)
 			->setSharedBy($uid)
-			->setPermissions(Constants::PERMISSION_CREATE)
-			->setLabel(mb_substr('Fotos hochladen: ' . $event->getTitle(), 0, 200))
-			->setNote('Hier könnt ihr eure Fotos von „' . $event->getTitle() . '“ hochladen. Andere Familien sehen sie nicht.');
-		$share->setHideDownload(true);
+			->setPermissions($permissions)
+			->setLabel(mb_substr($label . $event->getTitle(), 0, 200))
+			->setNote(sprintf($note, $event->getTitle()));
+		$share->setHideDownload($kind === self::UPLOAD);
 		try {
 			$share = $this->shares->createShare($share);
 		} catch (HintException $e) {
@@ -215,41 +238,46 @@ class EventFolderService {
 		$this->config->set(self::LINK, str_replace($share->getToken(), '{token}', $this->urls->linkToRouteAbsolute('files_sharing.sharecontroller.showShare', ['token' => $share->getToken()])));
 		$id = $event->getId();
 		// Two people at once: the second link would stay open without anyone knowing it.
-		$saved = $this->events->locked($id, function () use ($id, $share, $folder) {
+		$saved = $this->events->locked($id, function () use ($id, $kind, $share, $photos) {
 			$event = $this->events->find($id);
-			if ($this->share($event) !== null) {
+			if ($this->share($event, $kind) !== null) {
 				$this->shares->deleteShare($share);
 				return $event;
 			}
-			$event->setPhotoFolderId($folder->getId());
-			$event->setPhotoShareId($share->getFullId());
+			$event->setPhotoFolderId($photos->getId());
+			self::remember($event, $kind, $share->getFullId());
 			$event->setUpdatedAt(time());
 			return $this->events->update($event);
 		});
-		$this->audit->diff('event', $id, null, ['_action' => 'photo_upload_opened']);
+		$this->audit->diff('event', $id, null, ['_action' => 'photo_' . $kind . '_opened']);
 		return $saved;
 	}
 
-	/** The link stops working; folder and photos stay. */
-	public function closeUpload(Event $event): Event {
-		if ($event->getPhotoShareId() === null) {
+	/** The link stops working; folders and photos stay. */
+	public function closeLink(Event $event, string $kind): Event {
+		$shareId = self::shareId($event, $kind);
+		if ($shareId === null) {
 			return $event;
 		}
 		try {
-			$this->shares->deleteShare($this->shares->getShareById($event->getPhotoShareId()));
+			$this->shares->deleteShare($this->shares->getShareById($shareId));
 		} catch (ShareNotFound) {
 			// Already deleted in Files, or expired.
 		}
-		$event->setPhotoShareId(null);
+		self::remember($event, $kind, null);
 		$event->setUpdatedAt(time());
 		$event = $this->events->update($event);
-		$this->audit->diff('event', $event->getId(), null, ['_action' => 'photo_upload_closed']);
+		$this->audit->diff('event', $event->getId(), null, ['_action' => 'photo_' . $kind . '_closed']);
 		return $event;
 	}
 
-	/** {fotolink}; null while parents cannot upload. */
-	public function uploadUrl(Event $event): ?string {
-		$share = $this->share($event);
+	public function closeLinks(Event $event): Event {
+		return $this->closeLink($this->closeLink($event, self::UPLOAD), self::VIEW);
+	}
+
+	/** {fotolink} and {fotogalerie}; null while there is no such link. */
+	public function linkUrl(Event $event, string $kind): ?string {
+		$share = $this->share($event, $kind);
 		return $share === null ? null : $this->link($share);
 	}
 
@@ -257,14 +285,36 @@ class EventFolderService {
 		return str_replace('{token}', (string)$share->getToken(), $this->config->get(self::LINK));
 	}
 
-	private function share(Event $event): ?IShare {
-		if ($event->getPhotoShareId() === null) {
+	private static function shareId(Event $event, string $kind): ?string {
+		return $kind === self::UPLOAD ? $event->getPhotoShareId() : $event->getPhotoViewShareId();
+	}
+
+	private static function remember(Event $event, string $kind, ?string $shareId): void {
+		$kind === self::UPLOAD ? $event->setPhotoShareId($shareId) : $event->setPhotoViewShareId($shareId);
+	}
+
+	/**
+	 * Test versions before 0.0.41 let parents upload into the whole photo folder.
+	 * Such a link could also put files into the folder that all parents see.
+	 */
+	private function uploadsEverywhere(Event $event): bool {
+		try {
+			return $event->getPhotoShareId() !== null && $this->shares->getShareById($event->getPhotoShareId())->getNodeId() === $event->getPhotoFolderId();
+		} catch (ShareNotFound) {
+			return false;
+		}
+	}
+
+	private function share(Event $event, string $kind): ?IShare {
+		$id = self::shareId($event, $kind);
+		if ($id === null) {
 			return null;
 		}
 		try {
-			$share = $this->shares->getShareById($event->getPhotoShareId());
+			$share = $this->shares->getShareById($id);
 			$share->getNode(); // fails if the folder is gone, or whoever opened the link lost access to it
-			return $share->getShareType() === IShare::TYPE_LINK && ($share->getPermissions() & Constants::PERMISSION_CREATE) !== 0 ? $share : null;
+			$needed = self::LINKS[$kind][1];
+			return $share->getShareType() === IShare::TYPE_LINK && ($share->getPermissions() & $needed) === $needed ? $share : null;
 		} catch (ShareNotFound|NotFoundException) {
 			return null;
 		} catch (\Throwable $e) {

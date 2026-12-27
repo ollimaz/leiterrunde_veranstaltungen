@@ -48,7 +48,7 @@ class FoldersController extends ApiController {
 
 	private function status(Event $event): array {
 		return $this->folders->status($event, $this->perm->requireLoggedIn()->getUID(), $this->perm->has('events.write'))
-			+ ['website_ready' => $this->sync->websiteHas('photo_upload')];
+			+ ['website_ready' => $this->sync->websiteHas('photo_view')];
 	}
 
 	#[NoAdminRequired]
@@ -62,14 +62,17 @@ class FoldersController extends ApiController {
 		});
 	}
 
-	/** Parents may upload photos, or not any more. */
+	/** Opens or closes one of the links for the parents. */
 	#[NoAdminRequired]
-	public function upload(int $id, bool $open = false): JSONResponse {
-		return $this->wrap(function () use ($id, $open) {
+	public function link(int $id, string $kind = '', bool $open = false): JSONResponse {
+		return $this->wrap(function () use ($id, $kind, $open) {
 			$this->perm->require('events.write');
+			if (!in_array($kind, [EventFolderService::UPLOAD, EventFolderService::VIEW], true)) {
+				throw new ApiException('Unknown link', 422);
+			}
 			$event = $this->events->find($id);
-			$event = $open ? $this->folders->openUpload($event, $this->perm->requireLoggedIn()->getUID()) : $this->folders->closeUpload($event);
-			if ($event->getStatus() === 'published' && MailText::confirmationUses($event, 'fotolink')) {
+			$event = $open ? $this->folders->openLink($event, $kind, $this->perm->requireLoggedIn()->getUID()) : $this->folders->closeLink($event, $kind);
+			if ($event->getStatus() === 'published' && (MailText::confirmationUses($event, 'fotolink') || MailText::confirmationUses($event, 'fotogalerie'))) {
 				$event->setSyncPending(true);
 				$this->sync->push($event);
 			}
@@ -95,7 +98,7 @@ class FoldersController extends ApiController {
 			$closed = $this->folders->enabled(EventFolderService::PHOTOS) && !$photos_enabled;
 			$this->folders->configure(EventFolderService::PHOTOS, $photos_enabled, $photos_path);
 			if ($closed) {
-				$this->events->markPublishedForSync(); // {fotolink} can be part of the confirmations
+				$this->events->markPublishedForSync(); // {fotolink} and {fotogalerie} can be part of the confirmations
 			}
 			return $this->folders->settings();
 		});

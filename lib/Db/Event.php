@@ -86,6 +86,8 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setPhotoFolderId(?int $v)
  * @method ?string getPhotoShareId()
  * @method void setPhotoShareId(?string $v)
+ * @method ?string getPhotoViewShareId()
+ * @method void setPhotoViewShareId(?string $v)
  * @method ?int getArchivedAt()
  * @method void setArchivedAt(?int $v)
  * @method int getCreatedAt()
@@ -153,6 +155,8 @@ class Event extends BaseEntity {
 	protected ?int $photoFolderId = null;
 	/** Link that lets parents upload photos; null: they cannot. */
 	protected ?string $photoShareId = null;
+	/** Link that shows parents the photos the team chose; null: there is none. */
+	protected ?string $photoViewShareId = null;
 	protected ?int $archivedAt = null;
 	protected int $createdAt = 0;
 	protected int $updatedAt = 0;

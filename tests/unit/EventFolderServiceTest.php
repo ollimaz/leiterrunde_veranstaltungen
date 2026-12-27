@@ -32,6 +32,7 @@ class EventFolderServiceTest extends TestCase {
 	private array $tree = ['' => 'home', '/Leiterrunde' => 'team', '/Fotos' => 'photos'];
 	private ?int $permissions = null;
 	private ?IShare $share = null;
+	private mixed $shared = null;
 
 	private function event(string $title = 'Zeltlager'): Event {
 		$e = new Event();
@@ -51,6 +52,7 @@ class EventFolderServiceTest extends TestCase {
 				return $this->name;
 			}
 		});
+		$f->method('nodeExists')->willReturnCallback(fn (string $n) => isset($this->tree[$path . '/' . $n]));
 		$f->method('get')->willReturnCallback(fn (string $n) => isset($this->tree[$path . '/' . $n]) ? $this->folder($path . '/' . $n) : throw new NotFoundException());
 		$f->method('newFolder')->willReturnCallback(function (string $n) use ($path) {
 			$this->tree[$path . '/' . $n] = $this->tree[$path];
@@ -65,7 +67,8 @@ class EventFolderServiceTest extends TestCase {
 		$shares = $this->createStub(IManager::class);
 		$shares->method('newShare')->willReturnCallback(function () {
 			$s = $this->createStub(IShare::class);
-			foreach (['setNode', 'setShareType', 'setSharedBy', 'setLabel', 'setNote', 'setHideDownload'] as $m) {
+			$s->method('setNode')->willReturnCallback(function ($node) use ($s) { $this->shared = array_search($node->getId(), array_combine(array_keys($this->tree), array_map(crc32(...), array_keys($this->tree))), true); return $s; });
+			foreach (['setShareType', 'setSharedBy', 'setLabel', 'setNote', 'setHideDownload'] as $m) {
 				$s->method($m)->willReturnSelf();
 			}
 			$s->method('setPermissions')->willReturnCallback(function (int $p) use ($s) { $this->permissions = $p; return $s; });
@@ -129,23 +132,36 @@ class EventFolderServiceTest extends TestCase {
 	public function testRefusesAPrivateFolderThatAlreadyExists(): void {
 		$this->tree = ['' => 'home', '/Fotos' => 'home', '/Fotos/2027' => 'home', '/Fotos/2027/Zeltlager' => 'home'];
 		$this->expectException(ApiException::class);
-		$this->service()->openUpload($this->event(), 'olli');
+		$this->service()->openLink($this->event(), EventFolderService::VIEW, 'olli');
 	}
 
 	public function testParentsCanOnlyUpload(): void {
 		$service = $this->service();
-		$e = $service->openUpload($this->event(), 'olli');
+		$e = $service->openLink($this->event(), EventFolderService::UPLOAD, 'olli');
 		$this->assertSame(\OCP\Constants::PERMISSION_CREATE, $this->permissions);
-		$this->assertSame('https://cloud.example/s/abc', $service->uploadUrl($e));
-		$e = $service->closeUpload($e);
+		$this->assertSame('https://cloud.example/s/abc', $service->linkUrl($e, EventFolderService::UPLOAD));
+		$e = $service->closeLinks($e);
 		$this->assertNull($this->share);
-		$this->assertNull($service->uploadUrl($e));
+		$this->assertNull($service->linkUrl($e, EventFolderService::UPLOAD));
 		$this->assertNotNull($e->getPhotoFolderId());
+	}
+
+	public function testParentsSeeOnlyTheirOwnFolder(): void {
+		$service = $this->service();
+		$e = $service->openLink($this->event(), EventFolderService::VIEW, 'olli');
+		$this->assertSame(\OCP\Constants::PERMISSION_READ, $this->permissions);
+		$this->assertSame('/Fotos/2027/Zeltlager/Für Eltern', $this->shared);
+		$this->assertNull($e->getPhotoShareId());
+	}
+
+	public function testUploadsGoNextToThatFolder(): void {
+		$this->service()->openLink($this->event(), EventFolderService::UPLOAD, 'olli');
+		$this->assertSame('/Fotos/2027/Zeltlager/Von Eltern', $this->shared);
 	}
 
 	public function testSwitchedOff(): void {
 		$this->config['folder_photos_enabled'] = '0';
 		$this->expectException(ApiException::class);
-		$this->service()->openUpload($this->event(), 'olli');
+		$this->service()->openLink($this->event(), EventFolderService::VIEW, 'olli');
 	}
 }

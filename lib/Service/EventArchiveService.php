@@ -164,7 +164,7 @@ class EventArchiveService {
 			$this->kiosk->archiveForEvent($id); // refuses while a child still has pocket money
 			$this->remember($event, $regs);
 			$this->erase($event, $regs);
-			return $this->close($this->folders->closeUpload($event));
+			return $this->close($this->folders->closeLinks($event));
 		});
 		$this->sync->announceDeletion($published);
 		return $event;

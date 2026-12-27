@@ -120,7 +120,7 @@ class EventArchiveServiceTest extends TestCase {
 		$config = $this->createStub(ModuleConfigService::class);
 		$config->method('get')->willReturnArgument(1);
 		$folders = $this->createStub(EventFolderService::class);
-		$folders->method('closeUpload')->willReturnCallback(function (Event $e) { $this->closedUploads++; return $e; });
+		$folders->method('closeLinks')->willReturnCallback(function (Event $e) { $this->closedUploads++; return $e; });
 		return new EventArchiveService($events, $milestones, $regs, $children, $guardians, $team, $attendance, $this->createStub(PresaleAccessMapper::class),
 			$families, $kiosk, $this->createStub(ScheduleService::class), $this->createStub(EventMailService::class), $sync, $config, $folders,
 			$this->createStub(AuditService::class), $this->createStub(\Psr\Log\LoggerInterface::class));
