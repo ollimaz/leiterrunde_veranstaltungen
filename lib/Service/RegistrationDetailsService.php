@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\LeiterrundeVeranstaltungen\Service;
 
+use OCA\LeiterrundeVeranstaltungen\Db\AttendanceMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Child;
 use OCA\LeiterrundeVeranstaltungen\Db\ChildMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
@@ -27,6 +28,7 @@ class RegistrationDetailsService {
 		private GuardianMapper $guardians,
 		private MembershipVerificationMapper $memberships,
 		private RegistrationApprovalService $approval,
+		private AttendanceMapper $attendance,
 	) {
 	}
 
@@ -52,6 +54,8 @@ class RegistrationDetailsService {
 		$guardians = self::byKey($this->guardians->findByIds(self::ids($registrations, 'getGuardianId')), 'getId');
 		$memberships = $this->memberships->findForChildren($childIds);
 
+		$visits = $this->attendance->findForChildren($childIds);
+
 		$doubles = self::doubles($registrations, $children);
 		$out = $names;
 		foreach ($registrations as $r) {
@@ -59,6 +63,7 @@ class RegistrationDetailsService {
 			$child = $children[$r->getChildId()] ?? null;
 			$row = $r->jsonSerialize();
 			$row['double_of'] = $doubles[$r->getId()] ?? [];
+			$row['visits'] = count($visits[$r->getChildId()] ?? []);
 			$row['age'] = AgeRange::ageOn($child?->getBirthdate(), $event?->getStartDate());
 			$row['age_warning'] = $event === null ? null : AgeRange::check($event, $row['age']);
 			$g = $guardians[$r->getGuardianId()] ?? null;

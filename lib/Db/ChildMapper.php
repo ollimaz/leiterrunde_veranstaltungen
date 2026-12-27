@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\LeiterrundeVeranstaltungen\Db;
 
-use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Db\Entity;
 use OCP\AppFramework\Db\QBMapper;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -25,6 +25,21 @@ class ChildMapper extends QBMapper {
 		$qb->select('*')->from($this->getTableName())
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
 		return $this->findEntity($qb);
+	}
+
+	/** Without the child, nobody may be able to tell which events it visited. */
+	public function delete(Entity $entity): Entity {
+		$this->visits()->deleteForChild($entity->getId());
+		return parent::delete($entity);
+	}
+
+	/** $double is about to be deleted because $keep is the same child. */
+	public function handOverVisits(Child $double, Child $keep): void {
+		$this->visits()->handOver($double->getId(), $keep->getId());
+	}
+
+	private function visits(): AttendanceMapper {
+		return new AttendanceMapper($this->db);
 	}
 
 	/** @return Child[] */

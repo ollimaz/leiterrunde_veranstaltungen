@@ -95,13 +95,7 @@ class ChildService {
 			}
 		}
 		$this->kiosk->requirePaidOut($regs);
-		foreach ($regs as $r) {
-			$this->families->anonymizeRegistration($r);
-		}
-		$this->presaleAccess->deleteForChild($id);
-		$this->memberships->deleteForChild($id);
-		$this->children->delete($child);
-		$this->audit->diff('child', $id, null, ['_action' => 'deleted']);
+		$this->families->eraseChild($child, 'deleted');
 	}
 
 	public function move(int $id, int $guardianId, ?int $now = null): Guardian {

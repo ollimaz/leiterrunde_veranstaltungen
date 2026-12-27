@@ -28,11 +28,13 @@ class RegistrationMapper extends QBMapper {
 		return $this->findEntity($qb);
 	}
 
-	/** @return Registration[] */
+	/** @return Registration[] without those of archived events */
 	public function findAll(): array {
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('*')->from($this->getTableName())
-			->orderBy('id', 'DESC');
+		$qb->select('r.*')->from($this->getTableName(), 'r')
+			->leftJoin('r', 'lr_events', 'e', $qb->expr()->eq('r.event_id', 'e.id'))
+			->where($qb->expr()->isNull('e.archived_at'))
+			->orderBy('r.id', 'DESC');
 		return $this->findEntities($qb);
 	}
 

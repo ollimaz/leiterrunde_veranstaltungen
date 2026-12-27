@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\LeiterrundeVeranstaltungen\Db;
 
+use OCA\LeiterrundeVeranstaltungen\Service\EventMilestoneService;
 use OCP\AppFramework\Db\QBMapper;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -33,6 +34,17 @@ class EventMilestoneMapper extends QBMapper {
 			->where($qb->expr()->eq('event_id', $qb->createNamedParameter($eventId, IQueryBuilder::PARAM_INT)))
 			->orderBy('due_date', 'ASC')
 			->addOrderBy('id', 'ASC');
+		return $this->findEntities($qb);
+	}
+
+	/** @return EventMilestone[] events that should be archived by this day */
+	public function findArchiveDue(string $day): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->eq('kind', $qb->createNamedParameter(EventMilestoneService::ARCHIVE)))
+			->andWhere($qb->expr()->eq('status', $qb->createNamedParameter('open')))
+			->andWhere($qb->expr()->lte('due_date', $qb->createNamedParameter($day)))
+			->orderBy('due_date', 'ASC');
 		return $this->findEntities($qb);
 	}
 

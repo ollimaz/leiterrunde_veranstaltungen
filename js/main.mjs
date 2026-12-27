@@ -144,6 +144,7 @@ function registrationDetails(r, e, siblings = [], family = false) {
 			[_t('Age on the first day'), ageText(r)],
 			[_t('Birthdate'), r.birthdate ? formatDate(r.birthdate) : null],
 			[_t('Membership'), membershipText(r.membership)],
+			[_t('Took part before'), r.visits ? _n('%n event', '%n events', r.visits) : null],
 			[_t('Registered together with'), siblings.map(s => s.name).join(', ') || null],
 		]],
 		[_t('Contact'), [
@@ -245,7 +246,8 @@ async function viewListe(v, ME, { api }) {
 	});
 	lv.setRows(events);
 	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: _t('Events'),
-			actions: canWrite ? [h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/neu' }, _t('New event'))] : [] }),
+			actions: [h('a', { class: 'lr-btn quiet', href: '#/archiv' }, _t('Archive')),
+				canWrite ? h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/neu' }, _t('New event')) : null].filter(Boolean) }),
 		lv.el);
 }
 
@@ -405,6 +407,7 @@ async function viewDetail(v, ME, { api, coreApi }) {
 				canWrite && !online ? h('button', { class: 'lr-btn', onclick: publish }, e.last_sync_status ? _t('Retry') : _t('Publish to website')) : null,
 				canWrite ? menuButton('', [
 					online ? { label: _t('Send again'), onclick: publish } : null,
+					(e.end_date || e.start_date) < localDate() ? { label: _t('Archive …'), onclick: () => ctx.go('settings', 'archive') } : null,
 					{ label: _t('Delete'), danger: true, onclick: del },
 				]) : null,
 			].filter(Boolean),
@@ -438,7 +441,8 @@ async function openTasks({ e, ME, api, canWrite, canVerifyPresale, go }) {
 	const doubles = regs.filter(r => (r.double_of || []).length).length;
 	const waiting = regs.filter(r => r.status === 'waitlisted').length;
 	const free = e.capacity ? e.capacity - takenPlaces(e, regs) : 0;
-	const late = milestones.filter(m => m.status === 'open' && m.due_date < localDate());
+	const late = milestones.filter(m => m.status === 'open' && m.kind !== 'archive' && m.due_date < localDate());
+	const archive = canWrite && over ? window.LeiterrundeArchive.task(milestones) : null;
 	const newFlyers = flyers.filter(f => f.status === 'pending').length;
 	const newReceipts = receipts.filter(x => x.status === 'pending').length;
 	return [
@@ -449,6 +453,7 @@ async function openTasks({ e, ME, api, canWrite, canVerifyPresale, go }) {
 		unpaid ? [_n('%n registration is not paid yet', '%n registrations are not paid yet', unpaid), look, list('unpaid')] : null,
 		newFlyers ? [_n('%n flyer waits for approval', '%n flyers wait for approval', newFlyers), look, () => go('settings', 'website')] : null,
 		newReceipts ? [_n('%n receipt has to be checked', '%n receipts have to be checked', newReceipts), look, () => go('money')] : null,
+		archive ? [archive, look, () => go('settings', 'archive')] : null,
 		pocketMoney ? [_n('%n child still has pocket money', '%n children still have pocket money', pocketMoney), look, () => go('kiosk')] : null,
 	].filter(Boolean);
 }
@@ -563,6 +568,7 @@ async function settingsTab(c, ctx) {
 		ME.caps['messages.send'] && ME.caps['registrations.read'] ? ['confirmation', _t('Confirmation email'), confirmationSection] : null,
 		['website', _t('Website and flyer'), websiteSection],
 		canWrite ? ['kiosk', _t('Kiosk'), window.LeiterrundeKiosk.settings] : null,
+		canWrite ? ['archive', _t('Archive event'), window.LeiterrundeArchive.settings] : null,
 	].filter(Boolean);
 	const box = h('div', { class: 'lr-eventsettings-body' });
 	let dirty = false;
@@ -652,6 +658,7 @@ async function teamTab(c, { e, canWrite, api, coreApi }) {
 	put(c, h('datalist', { id: 'lr-roles' }, ...roles.map(r => h('option', { value: r }))),
 		team.length ? h('div', { class: 'lr-chips' }, ...team.map(t => h('span', { class: 'lr-chip' },
 			h('span', {}, name(t) + (t.role ? ' · ' + t.role : '')),
+			window.LeiterrundeArchive.visitBadge(t.visits),
 			t.check ? badge(t.check.overall, 'overall') : null,
 			canWrite && t.has_account === false ? h('span', { class: 'lr-badge warn', title: _t('Without a linked Nextcloud account, this person only sees the names of the registrations. Link the account under “People” in Leiterrunde.') }, _t('No account linked')) : null,
 			canWrite ? h('button', { class: 'lr-chip-x', type: 'button', 'aria-label': _t('Remove'), onclick: () => remove(t) }, '×') : null)))
@@ -1298,6 +1305,7 @@ async function viewMitgliedschaften(v, ME, { api }) {
 /* ---- Timeline / deadlines / subsidies ---- */
 
 const MS_KIND_LABELS = {
+	archive: _t('Data protection'),
 	deadline: _t('Deadline'),
 	subsidy: _t('Subsidy'),
 	milestone: _t('Milestone'),
@@ -1326,9 +1334,9 @@ function milestoneBadge(item) {
 	return h('span', { class: 'lr-badge ' + cls }, label);
 }
 
-async function timelineTab(c, { e, canWrite, api }) {
+async function timelineTab(c, { e, canWrite, api, go }) {
 	const rows = await api('/events/' + e.id + '/milestones');
-	const reload = () => timelineTab(c, { e, canWrite, api }).catch(er => toast(er.message));
+	const reload = () => timelineTab(c, { e, canWrite, api, go }).catch(er => toast(er.message));
 	let editing = null;
 	const labelI = h('input', {});
 	const dueI = h('input', { type: 'date' });
@@ -1399,14 +1407,14 @@ async function timelineTab(c, { e, canWrite, api }) {
 			h('div', { class: 'lr-tl-rail' }, h('span', { class: 'lr-tl-dot' })),
 			h('div', { class: 'lr-tl-date' }, formatDate(item.due_date)),
 			h('div', { class: 'lr-tl-body' },
-				h('div', { class: 'lr-tl-title' }, h('strong', {}, item.label), milestoneBadge(item)),
+				h('div', { class: 'lr-tl-title' }, h('strong', {}, item.kind === 'archive' ? _t('Archiving') : item.label), milestoneBadge(item)),
 				h('div', { class: 'lr-small lr-muted' }, [
 					MS_KIND_LABELS[item.kind] || item.kind,
 					item.amount !== null && item.amount !== undefined && item.amount !== '' ? formatMoney(item.amount) : null,
-					item.notes || null,
+					item.kind === 'archive' ? _t('Erases personal data and removes the event from the app') : item.notes || null,
 				].filter(Boolean).join(' · ')),
 				canWrite && item.id ? h('div', { class: 'lr-pcard-actions' },
-					h('button', { class: 'lr-btn quiet', onclick: () => edit(item) }, _t('Edit')),
+					h('button', { class: 'lr-btn quiet', onclick: () => (item.kind === 'archive' ? go('settings', 'archive') : edit(item)) }, _t('Edit')),
 					h('button', { class: 'lr-btn quiet', onclick: () => remove(item) }, _t('Delete'))) : null)))
 		) : h('p', { class: 'lr-muted' }, _t('No timeline entries.')),
 		add && add.el);
@@ -2016,12 +2024,13 @@ async function viewFamilie(v, ME, ctx) {
 		h('h3', { class: 'lr-subhead' }, _t('Children')),
 		(g.children || []).length ? h('div', {}, ...g.children.map(c => { const box = h('div', {}); return h('section', { class: 'lr-family-child' },
 			h('div', { class: 'lr-family-childhead' },
-				h('h4', {}, c.first_name + ' ' + c.last_name, c.link_state === 'pending' ? [' ', h('span', { class: 'lr-badge pending' }, _t('link pending'))] : null),
+				h('h4', {}, c.first_name + ' ' + c.last_name, c.link_state === 'pending' ? [' ', h('span', { class: 'lr-badge pending' }, _t('link pending'))] : null, ' ', window.LeiterrundeArchive.visitBadge((c.visits || []).length)),
 				canWrite ? menuButton(_t('Actions'), childActions(c, g, box, { api, evTitle }, reload)) : null),
 			box,
 			h('p', { class: 'lr-muted' }, [
 				c.birthdate ? formatDate(c.birthdate) : null, ageText(c), membershipText(c.membership),
 			].filter(Boolean).join(' · ')),
+			window.LeiterrundeArchive.visitText(c.visits),
 			(c.registrations || []).length
 				? h('ul', { class: 'lr-reglist' }, ...c.registrations.map(r => {
 					const e = events.find(x => +x.id === +r.event_id);
@@ -2624,6 +2633,7 @@ mountApp({
 	nav: NAV,
 	routes: {
 		'#/liste': viewListe,
+		'#/archiv': window.LeiterrundeArchive.view,
 		'#/neu': eventForm,
 		'#/detail': viewDetail,
 		'#/einstellungen': viewSettings,

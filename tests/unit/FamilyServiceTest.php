@@ -46,6 +46,7 @@ class FamilyServiceTest extends TestCase {
 			$deps['guardianMapper'], $deps['childMapper'], $deps['regMapper'], $deps['presaleAccessMapper'], $deps['membershipMapper'],
 			$deps['moduleConfig'], $deps['settings'], $deps['audit'], $deps['mailer'], $deps['logger'],
 			$sysConfig,
+			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\ChangeLog::class),
 		);
 	}
 

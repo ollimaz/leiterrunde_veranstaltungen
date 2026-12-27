@@ -1257,7 +1257,76 @@
         "The email address is the one of the event. You enter it under \"Settings\", \"Title, date and place\".": "Die E-Mail-Adresse ist die der Veranstaltung. Ihr tragt sie unter „Einstellungen“, „Titel, Datum und Ort“ ein.",
         "Families get the name of whoever has the role \"Leitung\", if the emails of this event name them. They never get their phone number or email address.": "Familien bekommen den Namen der Person mit der Rolle „Leitung“, wenn die E-Mails dieser Veranstaltung sie nennen. Ihre Handynummer und E-Mail-Adresse bekommen sie nie.",
         "Email address of the event": "E-Mail-Adresse der Veranstaltung",
-        "For {name} in the emails to families.": "Für {name} in den E-Mails an Familien."
+        "For {name} in the emails to families.": "Für {name} in den E-Mails an Familien.",
+        "Archive": "Archiv",
+        "Archive …": "Archivieren …",
+        "Archive event": "Archivieren",
+        "Archiving": "Archivierung",
+        "Data protection": "Datenschutz",
+        "Erases personal data and removes the event from the app": "Löscht Personendaten und nimmt die Veranstaltung aus der App",
+        "Took part before": "Schon dabei gewesen",
+        "Platinum": "Platin",
+        "Gold": "Gold",
+        "Silver": "Silber",
+        "Bronze": "Bronze",
+        "{badge} from {count} events": "{badge} ab {count} Veranstaltungen",
+        "{count}× there": "{count}× dabei",
+        "Was there: {events}": "War dabei: {events}",
+        "The event is over and can be archived.": "Die Veranstaltung ist vorbei und kann archiviert werden.",
+        "Could not be archived on {date}. Please check what is still open.": "Konnte am {date} nicht archiviert werden. Bitte schaut nach, was noch offen ist.",
+        "Will be archived on {date}. Its personal data is erased then.": "Wird am {date} archiviert. Dann werden die Personendaten gelöscht.",
+        "Participants": "Teilnehmende",
+        "Archived": "Archiviert",
+        "Archive \"{title}\" now? The erased data cannot be brought back.": "„{title}“ jetzt archivieren? Die gelöschten Daten lassen sich nicht zurückholen.",
+        "An archived event disappears from the app and from the website. You find it in the archive, without the data of the families. This cannot be undone.": "Eine archivierte Veranstaltung verschwindet aus der App und von der Website. Ihr findet sie im Archiv, ohne die Daten der Familien. Das lässt sich nicht rückgängig machen.",
+        "Erased": "Wird gelöscht",
+        "Kept": "Bleibt",
+        "Names, contact details and answers of all registrations, for example about allergies": "Namen, Kontaktdaten und Antworten aller Anmeldungen, zum Beispiel zu Allergien",
+        "Families that did not agree to being stored, if no other event needs them": "Familien ohne Einwilligung zum Speichern, wenn keine andere Veranstaltung sie braucht",
+        "Messages to families, pre-sale access and pocket money limits": "Nachrichten an Familien, Vorverkaufszugänge und Taschengeld-Limits",
+        "Title, date, place, costs, timeline and day plan without names": "Titel, Datum, Ort, Kosten, Zeitplan und Tagesplan ohne Namen",
+        "Payments and receipts in Finances, because they have to be kept by law": "Zahlungen und Belege in Finanzen, weil sie gesetzlich aufbewahrt werden müssen",
+        "Do you still need the list of participants, for example for subsidies? Save it before.": "Braucht ihr die Teilnehmerliste noch, zum Beispiel für Zuschüsse? Speichert sie vorher.",
+        "Save list (CSV)": "Liste speichern (CSV)",
+        "Archive automatically on": "Automatisch archivieren am",
+        "Stands in the timeline.": "Steht im Zeitplan.",
+        "Not planned yet.": "Noch nicht geplant.",
+        "Save date": "Datum speichern",
+        "Do not archive automatically": "Nicht automatisch archivieren",
+        "Archive now": "Jetzt archivieren",
+        "No archived events yet.": "Noch keine archivierten Veranstaltungen.",
+        "Finished events, without the data of the families.": "Abgeschlossene Veranstaltungen, ohne die Daten der Familien.",
+        "You were there": "Du warst dabei",
+        "Every event in whose team you were counts as soon as it is archived.": "Jede Veranstaltung, bei der du im Team warst, zählt, sobald sie archiviert ist.",
+        "The date for archiving must be in the future and after the event": "Das Datum für die Archivierung muss in der Zukunft und nach der Veranstaltung liegen",
+        "Only finished events can be archived": "Nur abgeschlossene Veranstaltungen können archiviert werden",
+        "Registrations that are not paid yet: %s. Settle them first, because archiving erases the contact details.": "Noch nicht bezahlte Anmeldungen: %s. Klärt sie zuerst, denn beim Archivieren werden die Kontaktdaten gelöscht.",
+        "Some children still have pocket money. Pay it out before you archive the event.": "Einige Kinder haben noch Taschengeld. Zahlt es aus, bevor ihr die Veranstaltung archiviert.",
+        "Events to be archived soon": "Veranstaltungen kurz vor der Archivierung",
+        "_%n event_::_%n events_": [
+            "%n Veranstaltung",
+            "%n Veranstaltungen"
+        ],
+        "_%n participant_::_%n participants_": [
+            "%n Teilnehmende/r",
+            "%n Teilnehmende"
+        ],
+        "_%n registration is not paid yet. Its contact details are erased too._::_%n registrations are not paid yet. Their contact details are erased too._": [
+            "%n Anmeldung ist noch nicht bezahlt. Auch ihre Kontaktdaten werden gelöscht.",
+            "%n Anmeldungen sind noch nicht bezahlt. Auch ihre Kontaktdaten werden gelöscht."
+        ],
+        "_%n child still has pocket money. Pay it out first._::_%n children still have pocket money. Pay it out first._": [
+            "%n Kind hat noch Taschengeld. Zahlt es zuerst aus.",
+            "%n Kinder haben noch Taschengeld. Zahlt es zuerst aus."
+        ],
+        "_%n registration is not paid yet. Until then, the event is not archived automatically._::_%n registrations are not paid yet. Until then, the event is not archived automatically._": [
+            "%n Anmeldung ist noch nicht bezahlt. Solange wird die Veranstaltung nicht automatisch archiviert.",
+            "%n Anmeldungen sind noch nicht bezahlt. Solange wird die Veranstaltung nicht automatisch archiviert."
+        ],
+        "_\"Was there\" for the team and %n child whose family agreed to being stored_::_\"Was there\" for the team and %n children whose families agreed to being stored_": [
+            "„War dabei“ für das Team und %n Kind, dessen Familie dem Speichern zugestimmt hat",
+            "„War dabei“ für das Team und %n Kinder, deren Familien dem Speichern zugestimmt haben"
+        ]
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }

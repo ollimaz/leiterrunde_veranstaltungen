@@ -16,6 +16,8 @@ use OCA\LeiterrundeVeranstaltungen\Db\EventMilestoneMapper;
 
 class EventMilestoneService {
 	public const KINDS = ['deadline', 'subsidy', 'milestone'];
+	/** The day the event is archived. One per event, set by EventArchiveService. */
+	public const ARCHIVE = 'archive';
 	public const STATUSES = ['open', 'in_progress', 'done', 'cancelled'];
 
 	private static function stringInput(mixed $value, string $error): string {

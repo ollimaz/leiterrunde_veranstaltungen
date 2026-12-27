@@ -250,6 +250,15 @@ class ScheduleService {
 		$this->duties->deleteForEvent($eventId);
 	}
 
+	/** The plan stays, but not who was responsible. */
+	public function forgetPersons(int $eventId): void {
+		foreach ($this->mapper->findForEvent($eventId) as $entry) {
+			$entry->setPersonIds(null);
+			$this->mapper->update($entry);
+		}
+		$this->duties->deleteForEvent($eventId);
+	}
+
 	public function delete(Event $event, int $id): void {
 		$this->mapper->delete($this->mapper->findInEvent($id, (int)$event->getId()));
 	}

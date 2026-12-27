@@ -12,6 +12,7 @@ namespace OCA\LeiterrundeVeranstaltungen\Service;
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Service\AuditService;
 use OCA\Leiterrunde\Service\SettingsService;
+use OCA\LeiterrundeVeranstaltungen\Db\ChangeLog;
 use OCA\LeiterrundeVeranstaltungen\Db\Child;
 use OCA\LeiterrundeVeranstaltungen\Db\ChildMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Guardian;
@@ -63,6 +64,7 @@ class FamilyService {
 		private IMailer $mailer,
 		private LoggerInterface $logger,
 		private IConfig $config,
+		private ChangeLog $changeLog,
 	) {
 	}
 
@@ -628,6 +630,7 @@ class FamilyService {
 		$keep->setPurgeAfter(self::laterPurge($keep->getPurgeAfter(), $double->getPurgeAfter()));
 		$keep->setUpdatedAt(time());
 		$this->childMapper->update($keep);
+		$this->childMapper->handOverVisits($double, $keep);
 		$this->childMapper->delete($double);
 		$this->audit->diff('child', $keep->getId(), null, ['_action' => 'merged:' . $double->getId()]);
 	}
@@ -947,13 +950,7 @@ class FamilyService {
 	public function purgeDue(int $now): array {
 		$purgedChildren = 0;
 		foreach ($this->childMapper->findDueForPurge($now) as $child) {
-			foreach ($this->regMapper->findForChild($child->getId()) as $reg) {
-				$this->anonymizeRegistration($reg);
-			}
-			$this->presaleAccessMapper->deleteForChild($child->getId());
-			$this->membershipMapper->deleteForChild($child->getId());
-			$this->childMapper->delete($child);
-			$this->audit->diff('child', $child->getId(), null, ['_action' => 'purged']);
+			$this->eraseChild($child, 'purged');
 			$purgedChildren++;
 		}
 		$purgedGuardians = 0;
@@ -961,14 +958,54 @@ class FamilyService {
 			if ($this->childMapper->findForGuardian($guardian->getId()) !== []) {
 				continue;
 			}
-			foreach ($this->regMapper->findForGuardian($guardian->getId()) as $reg) {
-				$this->anonymizeRegistration($reg);
-			}
-			$this->guardianMapper->delete($guardian);
-			$this->audit->diff('guardian', $guardian->getId(), null, ['_action' => 'purged']);
+			$this->eraseGuardian($guardian, 'purged');
 			$purgedGuardians++;
 		}
 		return ['children' => $purgedChildren, 'guardians' => $purgedGuardians];
+	}
+
+	/**
+	 * Nach dem Archivieren: Familien ohne Einwilligung löschen, die keine andere Veranstaltung mehr braucht.
+	 * Die Anmeldungen der archivierten Veranstaltung sind da schon anonymisiert.
+	 * @param int[] $childIds
+	 * @param int[] $guardianIds
+	 */
+	public function eraseUnneeded(array $childIds, array $guardianIds): void {
+		$guardians = [];
+		foreach ($this->childMapper->findByIds($childIds) as $child) {
+			$guardians[$child->getGuardianId()] ??= $this->guardianMapper->findByIds([$child->getGuardianId()])[0] ?? null;
+			$consent = $guardians[$child->getGuardianId()]?->getConsent() ?? false;
+			if (!$consent && $this->regMapper->findForChild($child->getId()) === []) {
+				$this->eraseChild($child, 'purged');
+			}
+		}
+		foreach ($this->guardianMapper->findByIds(array_values(array_unique([...$guardianIds, ...array_keys($guardians)]))) as $guardian) {
+			if (!$guardian->getConsent() && $this->childMapper->findForGuardian($guardian->getId()) === []
+				&& $this->regMapper->findForGuardian($guardian->getId()) === []) {
+				$this->eraseGuardian($guardian, 'purged');
+			}
+		}
+	}
+
+	/** Kind mit allem löschen, was an ihm hängt. Anmeldungen bleiben ohne Personendaten, auch das Protokoll vergisst die Werte. */
+	public function eraseChild(Child $child, string $action): void {
+		foreach ($this->regMapper->findForChild($child->getId()) as $reg) {
+			$this->anonymizeRegistration($reg);
+		}
+		$this->presaleAccessMapper->deleteForChild($child->getId());
+		$this->membershipMapper->deleteForChild($child->getId());
+		$this->childMapper->delete($child);
+		$this->changeLog->forgetValues('child', [$child->getId()]);
+		$this->audit->diff('child', $child->getId(), null, ['_action' => $action]);
+	}
+
+	public function eraseGuardian(Guardian $guardian, string $action): void {
+		foreach ($this->regMapper->findForGuardian($guardian->getId()) as $reg) {
+			$this->anonymizeRegistration($reg);
+		}
+		$this->guardianMapper->delete($guardian);
+		$this->changeLog->forgetValues('guardian', [$guardian->getId()]);
+		$this->audit->diff('guardian', $guardian->getId(), null, ['_action' => $action]);
 	}
 
 	public function anonymizeRegistration($reg): void {
@@ -982,5 +1019,6 @@ class FamilyService {
 		$reg->setGuardianId(null);
 		$reg->setUpdatedAt(time());
 		$this->regMapper->update($reg);
+		$this->changeLog->forgetValues('registration', [$reg->getId()]);
 	}
 }

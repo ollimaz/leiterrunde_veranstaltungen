@@ -1241,3 +1241,37 @@
 .lr .lr-regfield-form textarea {
 	padding: 8px 12px;
 }
+
+/* ---- archive and badges ---- */
+
+.lr .lr-tl-archive .lr-tl-dot { background: var(--color-text-maxcontrast); }
+
+.lr .lr-visits { background: var(--color-background-dark); border-color: transparent; color: var(--color-main-text); }
+.lr .lr-visits.bronze { background: #e7c3a0; color: #3d2208; }
+.lr .lr-visits.silver { background: #d3d8de; color: #22282e; }
+.lr .lr-visits.gold { background: #f3d35b; color: #3a2c00; }
+.lr .lr-visits.platinum { background: #bfe3ea; color: #0d333b; }
+
+.lr .lr-archive-what {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+	gap: 8px 28px;
+}
+
+.lr .lr-archive-points,
+.lr .lr-archive-open,
+.lr .lr-archive-me ul,
+.lr .lr-archive-more ul {
+	margin: 4px 0 14px;
+	padding-inline-start: 20px;
+	list-style: disc;
+}
+
+.lr .lr-archive-open {
+	padding-block: 10px;
+	border-radius: var(--border-radius-large);
+	background: var(--color-background-hover);
+}
+
+.lr .lr-archive-more summary { cursor: pointer; }
+.lr .lr-archive-me { margin-bottom: 18px; }

@@ -14,12 +14,12 @@ use OCA\Leiterrunde\AppInfo\Application;
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Service\AuditService;
 use OCA\Leiterrunde\Service\PermissionService;
+use OCA\LeiterrundeVeranstaltungen\Db\AttendanceMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Child;
 use OCA\LeiterrundeVeranstaltungen\Db\ChildMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Guardian;
 use OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper;
-use OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\ActivityGuardService;
 use OCA\LeiterrundeVeranstaltungen\Service\AgeRange;
@@ -44,7 +44,6 @@ class FamiliesController extends ApiController {
 		private GuardianMapper $guardianMapper,
 		private ChildMapper $childMapper,
 		private RegistrationMapper $regMapper,
-		private PresaleAccessMapper $presaleAccessMapper,
 		private MembershipVerificationMapper $memberships,
 		private AuditService $audit,
 		private FamilyMergeService $merge,
@@ -52,6 +51,8 @@ class FamiliesController extends ApiController {
 		private ChildService $childService,
 		private ActivityGuardService $activity,
 		private RegistrationAccessService $access,
+		private FamilyService $families,
+		private AttendanceMapper $attendance,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -101,9 +102,11 @@ class FamiliesController extends ApiController {
 			$regs = array_map(fn (Child $c) => $this->regMapper->findForChild($c->getId()), $children);
 			$byId = array_combine(array_map(static fn (Child $c) => $c->getId(), $children), $children);
 			$doubles = RegistrationDetailsService::doubles(array_merge(...$regs), $byId);
+			$visits = $this->attendance->findForChildren(array_keys($byId));
 			foreach ($children as $i => $c) {
 				$row = self::childRow($c);
 				$row['membership'] = $memberships[$c->getId()] ?? null;
+				$row['visits'] = array_map(static fn ($a) => $a->visit(), $visits[$c->getId()] ?? []);
 				$row['registrations'] = array_map(
 					fn ($r) => $this->access->seesDetails($r->getEventId())
 						? $r->jsonSerialize() + ['double_of' => $doubles[$r->getId()] ?? []]
@@ -206,33 +209,10 @@ class FamiliesController extends ApiController {
 				$this->kiosk->requirePaidOut($this->regMapper->findForChild($c->getId()));
 			}
 			foreach ($this->childMapper->findForGuardian($id) as $c) {
-				foreach ($this->regMapper->findForChild($c->getId()) as $r) {
-					$this->anonymize($r);
-				}
-				$this->presaleAccessMapper->deleteForChild($c->getId());
-				$this->memberships->deleteForChild($c->getId());
-				$this->childMapper->delete($c);
-				$this->audit->diff('child', $c->getId(), null, ['_action' => 'deleted']);
+				$this->families->eraseChild($c, 'deleted');
 			}
-			foreach ($this->regMapper->findForGuardian($id) as $r) {
-				$this->anonymize($r);
-			}
-			$this->guardianMapper->delete($g);
-			$this->audit->diff('guardian', $id, null, ['_action' => 'deleted']);
+			$this->families->eraseGuardian($g, 'deleted');
 			return new JSONResponse(['ok' => true], Http::STATUS_OK);
 		});
-	}
-
-	private function anonymize($r): void {
-		$r->setName(FamilyService::ANONYMIZED_NAME);
-		$r->setEmail(null);
-		$r->setPhone(null);
-		$r->setData('{}');
-		$r->setCancelReason(null);
-		$r->setMemberRejectReason(null);
-		$r->setChildId(null);
-		$r->setGuardianId(null);
-		$r->setUpdatedAt(time());
-		$this->regMapper->update($r);
 	}
 }

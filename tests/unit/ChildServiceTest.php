@@ -58,7 +58,7 @@ class ChildServiceTest extends TestCase {
 		$sysConfig = $this->createStub(\OCP\IConfig::class);
 		$sysConfig->method('getSystemValueString')->willReturn('nc-test-secret');
 		$families = new FamilyService($gm, $cm, $rm, $pm, $mm, $config, $this->createStub(\OCA\Leiterrunde\Service\SettingsService::class), $audit,
-			$this->createStub(\OCP\Mail\IMailer::class), $this->createStub(\Psr\Log\LoggerInterface::class), $sysConfig);
+			$this->createStub(\OCP\Mail\IMailer::class), $this->createStub(\Psr\Log\LoggerInterface::class), $sysConfig, $this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\ChangeLog::class));
 		return new ChildService($cm, $gm, $rm, $pm, $mm, $em, $families, $audit, $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\KioskService::class));
 	}
 

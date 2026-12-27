@@ -20,6 +20,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerification;
 use OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
+use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\IUser;
 use OCP\IL10N;
 
@@ -34,6 +35,7 @@ class VeranstaltungenModule implements IModule, \OCA\Leiterrunde\Module\IEventCa
 		private ?EventFlyerMapper $flyerMapper = null,
 		private ?\OCA\LeiterrundeVeranstaltungen\Service\MembershipService $memberships = null,
 		private ?\OCA\LeiterrundeVeranstaltungen\Db\EventTeamMapper $teamMapper = null,
+		private ?\OCA\LeiterrundeVeranstaltungen\Db\EventMilestoneMapper $milestoneMapper = null,
 	) {
 	}
 
@@ -69,15 +71,20 @@ class VeranstaltungenModule implements IModule, \OCA\Leiterrunde\Module\IEventCa
 		$this->perm->require('events.read');
 		$person = $this->perm->currentPerson();
 		$own = $person !== null && $this->teamMapper !== null ? $this->teamMapper->eventIdsForPerson($person->getId()) : [];
+		// Receipts and books keep their event for years, so Finances still needs the archived ones.
 		return array_map(static fn ($e) => [
 			'id' => $e->getId(), 'title' => $e->getTitle(), 'start_date' => $e->getStartDate(),
 			'in_team' => in_array($e->getId(), $own, true),
-		], $this->eventMapper->findAll());
+		], [...$this->eventMapper->findAll(), ...$this->eventMapper->findArchived()]);
 	}
 
 	public function requireEvent(int $id): void {
 		$this->perm->require('events.read');
-		$this->eventMapper->find($id);
+		try {
+			$this->eventMapper->find($id);
+		} catch (DoesNotExistException) {
+			$this->eventMapper->findArchivedById($id);
+		}
 	}
 
 	public function createEventOption(string $title): int {
@@ -137,6 +144,21 @@ class VeranstaltungenModule implements IModule, \OCA\Leiterrunde\Module\IEventCa
 			if ($this->perm->has('events.write', $uid)) {
 				$items = array_map(static fn ($e) => ['label' => $e->getTitle(), 'sublabel' => $e->getLastSyncStatus()], $syncBad);
 				$tiles[] = new OverviewTile('events.syncerrors', $this->l10n->t('Sync errors'), count($syncBad) > 0 ? 'fail' : 'ok', count($syncBad), array_slice($items, 0, 5), '/apps/leiterrunde_veranstaltungen/#/liste');
+			}
+			if ($this->milestoneMapper !== null && $this->perm->has('events.write', $uid)) {
+				$items = [];
+				$late = false;
+				foreach ($this->milestoneMapper->findArchiveDue(date('Y-m-d', strtotime('+14 days'))) as $m) {
+					try {
+						$items[] = ['label' => $this->eventMapper->find($m->getEventId())->getTitle(), 'date' => $m->getDueDate()];
+						$late = $late || $m->getDueDate() < date('Y-m-d');
+					} catch (DoesNotExistException) {
+						// deleted in the meantime
+					}
+				}
+				if ($items !== []) {
+					$tiles[] = new OverviewTile('events.archive', $this->l10n->t('Events to be archived soon'), $late ? 'warn' : 'info', count($items), array_slice($items, 0, 5), '/apps/leiterrunde_veranstaltungen/#/liste');
+				}
 			}
 			if ($this->membershipMapper !== null && $this->memberships !== null && $this->perm->has('presale.verify', $uid)) {
 				$pending = 0;

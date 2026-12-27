@@ -500,6 +500,20 @@ class KioskService {
 		$this->products->deleteForEvent($eventId);
 	}
 
+	/** @return int children whose balance is not zero */
+	public function openBalances(int $eventId): int {
+		return count(array_filter($this->bookings->balances($eventId)));
+	}
+
+	public function archiveForEvent(int $eventId): void {
+		if ($this->openBalances($eventId) > 0) {
+			throw new ApiException('Some children still have pocket money. Pay it out before you archive the event.', 422);
+		}
+		$this->bookings->forgetRegistrations($eventId);
+		$this->limits->deleteForEvent($eventId);
+		$this->products->deleteForEvent($eventId);
+	}
+
 	/* ---- Checks ---- */
 
 	private static function isEventDay(Event $event, string $day): bool {

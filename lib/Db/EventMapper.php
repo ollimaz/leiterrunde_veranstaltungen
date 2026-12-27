@@ -20,17 +20,37 @@ class EventMapper extends QBMapper {
 		parent::__construct($db, 'lr_events', Event::class);
 	}
 
+	/** Archived events are gone for the app: they are only found with the methods for the archive. */
 	public function find(int $id): Event {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')->from($this->getTableName())
-			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNull('archived_at'));
 		return $this->findEntity($qb);
+	}
+
+	public function findArchivedById(int $id): Event {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNotNull('archived_at'));
+		return $this->findEntity($qb);
+	}
+
+	/** @return Event[] */
+	public function findArchived(int $limit = 500): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->isNotNull('archived_at'))
+			->orderBy('start_date', 'DESC')->setMaxResults($limit);
+		return $this->findEntities($qb);
 	}
 
 	/** @return Event[] */
 	public function findAll(int $limit = 500): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->isNull('archived_at'))
 			->orderBy('start_date', 'DESC')->setMaxResults($limit);
 		return $this->findEntities($qb);
 	}

@@ -116,6 +116,15 @@ class KioskBookingMapper extends QBMapper {
 		return $out;
 	}
 
+	/** The sales stay for the cash records, but no longer say who bought something. */
+	public function forgetRegistrations(int $eventId): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('registration_id', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT))
+			->where($qb->expr()->eq('event_id', $qb->createNamedParameter($eventId, IQueryBuilder::PARAM_INT)));
+		$qb->executeStatement();
+	}
+
 	public function deleteForEvent(int $eventId): void {
 		$qb = $this->db->getQueryBuilder();
 		$qb->delete($this->getTableName())

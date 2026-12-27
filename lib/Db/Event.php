@@ -80,6 +80,8 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setKioskEnabled(int $v)
  * @method ?int getKioskDailyLimit()
  * @method void setKioskDailyLimit(?int $v)
+ * @method ?int getArchivedAt()
+ * @method void setArchivedAt(?int $v)
  * @method int getCreatedAt()
  * @method void setCreatedAt(int $v)
  * @method int getUpdatedAt()
@@ -95,6 +97,9 @@ class Event extends BaseEntity {
 	/** Only in lists that ask for one of its tags, and for whoever has the link. */
 	public const WEB_TAG = 'tag';
 	public const WEB_OFF = 'off';
+
+	/** Finished and without personal data; only the archive and Finances still know it. */
+	public const STATUS_ARCHIVED = 'archived';
 
 	protected string $title = '';
 	protected ?string $description = null;
@@ -137,6 +142,7 @@ class Event extends BaseEntity {
 	protected int $kioskEnabled = 0;
 	/** Cents a child may spend per day; null: no limit. */
 	protected ?int $kioskDailyLimit = null;
+	protected ?int $archivedAt = null;
 	protected int $createdAt = 0;
 	protected int $updatedAt = 0;
 
@@ -145,7 +151,7 @@ class Event extends BaseEntity {
 	}
 
 	public function __construct() {
-		foreach (['capacity', 'ageMin', 'ageMax', 'regStartAt', 'regPausedAt', 'regOffAt', 'lastPushedAt', 'bankAccountId', 'kioskEnabled', 'kioskDailyLimit', 'createdAt', 'updatedAt'] as $p) {
+		foreach (['capacity', 'ageMin', 'ageMax', 'regStartAt', 'regPausedAt', 'regOffAt', 'lastPushedAt', 'bankAccountId', 'kioskEnabled', 'kioskDailyLimit', 'archivedAt', 'createdAt', 'updatedAt'] as $p) {
 			$this->addType($p, 'integer');
 		}
 		$this->addType('syncPending', 'boolean');

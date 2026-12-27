@@ -116,7 +116,7 @@ class ManualRegistrationTest extends TestCase {
 		$logger = $this->createStub(\Psr\Log\LoggerInterface::class);
 		$access = $this->createStub(PresaleAccessMapper::class);
 		$families = new FamilyService($guardians, $children, $regs, $access, $members, $config, $this->createStub(\OCA\Leiterrunde\Service\SettingsService::class),
-			$audit, $this->createStub(\OCP\Mail\IMailer::class), $logger, $system);
+			$audit, $this->createStub(\OCP\Mail\IMailer::class), $logger, $system, $this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\ChangeLog::class));
 		$approval = new RegistrationApprovalService($regs, $events, $access, $members, $modules, $audit, $logger);
 		$list = $this->createStub(MemberListService::class);
 		$list->method('check')->willReturnCallback(static fn ($n, $f) => $n === '123' && $f === 'Mia');

@@ -39,9 +39,11 @@ class EventFlyerMapper extends QBMapper {
 	/** @return EventFlyer[] */
 	public function findPending(int $limit = 500): array {
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('*')->from($this->getTableName())
-			->where($qb->expr()->eq('status', $qb->createNamedParameter(EventFlyer::STATUS_PENDING)))
-			->orderBy('uploaded_at', 'ASC')
+		$qb->select('f.*')->from($this->getTableName(), 'f')
+			->leftJoin('f', 'lr_events', 'e', $qb->expr()->eq('f.event_id', 'e.id'))
+			->where($qb->expr()->eq('f.status', $qb->createNamedParameter(EventFlyer::STATUS_PENDING)))
+			->andWhere($qb->expr()->isNull('e.archived_at'))
+			->orderBy('f.uploaded_at', 'ASC')
 			->setMaxResults($limit);
 		return $this->findEntities($qb);
 	}

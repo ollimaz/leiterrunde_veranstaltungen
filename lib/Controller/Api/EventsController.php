@@ -11,6 +11,7 @@ namespace OCA\LeiterrundeVeranstaltungen\Controller\Api;
 
 use OCA\Leiterrunde\Controller\Api\ApiController;
 use OCA\Leiterrunde\AppInfo\Application;
+use OCA\LeiterrundeVeranstaltungen\Db\AttendanceMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCA\LeiterrundeVeranstaltungen\Db\EventCost;
 use OCA\LeiterrundeVeranstaltungen\Db\EventCostMapper;
@@ -28,6 +29,7 @@ use OCA\Leiterrunde\Service\PermissionService;
 use OCA\Leiterrunde\Service\SettingsService;
 use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
 use OCA\LeiterrundeVeranstaltungen\Service\AgeRange;
+use OCA\LeiterrundeVeranstaltungen\Service\EventArchiveService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventMailService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventMilestoneService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventTemplateService;
@@ -74,6 +76,8 @@ class EventsController extends ApiController {
 		private AuditService $audit,
 		private RegistrationAccessService $access,
 		private ScheduleService $schedule,
+		private EventArchiveService $archive,
+		private AttendanceMapper $attendance,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -164,6 +168,7 @@ class EventsController extends ApiController {
 					}
 				}
 			}
+			$this->archive->plan($e, $this->archive->suggestedDate($e, date('Y-m-d')), date('Y-m-d'));
 			$this->audit->diff('event', $e->getId(), null, ['_action' => 'created']);
 			return new JSONResponse($e->jsonSerialize(), Http::STATUS_CREATED);
 		});
@@ -223,6 +228,7 @@ class EventsController extends ApiController {
 				$e = $this->mapper->update($e);
 			}
 			$this->schedule->follow($e, $before['start_date'], $before['end_date']);
+			$this->archive->follow($e, $before['start_date'], $before['end_date'], date('Y-m-d'));
 			$this->audit->diff('event', $e->getId(), $before, $e->jsonSerialize());
 			$out = $e->jsonSerialize() + $this->website();
 			if ($sync !== null) {
@@ -278,8 +284,10 @@ class EventsController extends ApiController {
 			$at = \DateTimeImmutable::createFromFormat('!Y-m-d', $event->getStartDate()) ?: new \DateTimeImmutable('today');
 			$canFz = $this->perm->has('fz.read');
 			$out = [];
-			foreach ($this->teamMapper->findForEvent($id) as $t) {
-				$row = $t->jsonSerialize();
+			$team = $this->teamMapper->findForEvent($id);
+			$visits = $this->attendance->findForPersons(array_map(static fn (EventTeam $t) => $t->getPersonId(), $team));
+			foreach ($team as $t) {
+				$row = $t->jsonSerialize() + ['visits' => count($visits[$t->getPersonId()] ?? [])];
 				try {
 					$p = $this->personMapper->find($t->getPersonId());
 					$row['has_account'] = (string)$p->getNcUserId() !== '';
@@ -447,6 +455,7 @@ class EventsController extends ApiController {
 	public function costs(int $id): JSONResponse {
 		return $this->wrap(function () use ($id) {
 			$this->perm->require('events.read');
+			$this->mapper->find($id);
 			return array_map(static fn ($c) => $c->jsonSerialize(), $this->costMapper->findForEvent($id));
 		});
 	}
@@ -469,6 +478,7 @@ class EventsController extends ApiController {
 	public function costRemove(int $id, int $cost_id): JSONResponse {
 		return $this->wrap(function () use ($id, $cost_id) {
 			$this->perm->require('events.write');
+			$this->mapper->find($id);
 			$c = $this->costMapper->find($cost_id);
 			if ($c->getEventId() !== $id) {
 				throw new ApiException('Not found', 404);
@@ -521,7 +531,10 @@ class EventsController extends ApiController {
 	public function milestoneAdd(int $id): JSONResponse {
 		return $this->wrap(function () use ($id) {
 			$this->perm->require('events.write');
-			$this->mapper->find($id);
+			$event = $this->mapper->find($id);
+			if ($this->request->getParam('kind') === EventMilestoneService::ARCHIVE) {
+				return $this->planArchive($event);
+			}
 			$data = $this->milestones->validate($this->milestoneInput());
 			$m = new EventMilestone();
 			$m->setEventId($id);
@@ -539,6 +552,10 @@ class EventsController extends ApiController {
 			$m = $this->milestoneMapper->find($milestone_id);
 			if ($m->getEventId() !== $id) {
 				throw new ApiException('Not found', 404);
+			}
+			$event = $this->mapper->find($id);
+			if ($m->getKind() === EventMilestoneService::ARCHIVE) {
+				return $this->planArchive($event); // only its date can change
 			}
 			$data = $this->milestones->validate(array_merge($m->jsonSerialize(), $this->milestoneInput()));
 			$before = $m->jsonSerialize();
@@ -558,6 +575,7 @@ class EventsController extends ApiController {
 			if ($m->getEventId() !== $id) {
 				throw new ApiException('Not found', 404);
 			}
+			$this->mapper->find($id);
 			$this->milestoneMapper->delete($m);
 			$this->audit->diff('event_milestone', $milestone_id, null, ['_action' => 'deleted']);
 			return ['ok' => true];
@@ -651,6 +669,11 @@ class EventsController extends ApiController {
 			$this->templates->deleteMilestoneSet($id);
 		}
 		return ['ok' => true];
+	}
+
+	private function planArchive(Event $event): array {
+		$date = $this->request->getParam('due_date');
+		return $this->archive->plan($event, is_string($date) ? $date : '', date('Y-m-d'))->jsonSerialize();
 	}
 
 	private function milestoneInput(): array {

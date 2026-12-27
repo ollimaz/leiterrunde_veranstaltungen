@@ -100,7 +100,7 @@ class FamilyProfileServiceTest extends TestCase {
 		$sysConfig = $this->createStub(\OCP\IConfig::class);
 		$sysConfig->method('getSystemValueString')->willReturn('nc-test-secret');
 		$families = new FamilyService($gm, $cm, $rm, $this->createStub(PresaleAccessMapper::class), $this->createStub(MembershipVerificationMapper::class),
-			$this->createStub(ModuleConfigService::class), $settings, $audit, $mailer, $logger, $sysConfig);
+			$this->createStub(ModuleConfigService::class), $settings, $audit, $mailer, $logger, $sysConfig, $this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\ChangeLog::class));
 		$this->svc = new FamilyProfileService($families, $gm, $cm, $rm, $em, $approval, $config, $audit, $mailer, $logger);
 	}
 
