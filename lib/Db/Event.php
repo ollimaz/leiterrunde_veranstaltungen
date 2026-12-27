@@ -74,6 +74,8 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setMailFields(?string $v)
  * @method ?int getBankAccountId()
  * @method void setBankAccountId(?int $v)
+ * @method ?string getContactEmail()
+ * @method void setContactEmail(?string $v)
  * @method int getKioskEnabled()
  * @method void setKioskEnabled(int $v)
  * @method ?int getKioskDailyLimit()
@@ -130,6 +132,8 @@ class Event extends BaseEntity {
 	protected ?string $mailFields = null;
 	/** Account from leiterrunde_finanzen for the fee; null: the one in the plugin settings. */
 	protected ?int $bankAccountId = null;
+	/** Address for the families in the emails, instead of the personal ones of the people in charge. */
+	protected ?string $contactEmail = null;
 	protected int $kioskEnabled = 0;
 	/** Cents a child may spend per day; null: no limit. */
 	protected ?int $kioskDailyLimit = null;

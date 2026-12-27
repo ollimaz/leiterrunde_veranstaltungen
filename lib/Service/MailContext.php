@@ -31,7 +31,7 @@ class MailContext {
 	private const CATALOG = 'OCA\LeiterrundeFinanzen\Service\BankAccountCatalog';
 
 	/**
-	 * Roles whose holders are named to the families, with phone and email. Close
+	 * Roles whose holders are named to the families. Phone numbers are never included. Close
 	 * variants only: "Stellvertretende Leitung" or "Leiter/in" must not match.
 	 */
 	private const LEADER_ROLE = '/^((verantwortliche|gesamt|haupt|lager|freizeit)[ -]?)?leitung$/iu';
@@ -53,12 +53,13 @@ class MailContext {
 	/** @return array<string, string> placeholders with their values, empty ones included */
 	public function values(Event $event): array {
 		return ['absender' => $this->senderName(), 'versicherung' => $this->config->get('mail_insurance')]
-			+ $this->leaders((int)$event->getId())
+			+ $this->leaders($event)
 			+ self::accountValues($this->account($event->getBankAccountId()));
 	}
 
-	/** @return array<string, string> {leitung}, {leitung handy} and {leitung mail} */
-	public function leaders(int $eventId): array {
+	/** @return array<string, string> {leitung} and {leitung mail} */
+	public function leaders(Event $event): array {
+		$eventId = (int)$event->getId();
 		$team = $eventId === 0 ? [] : array_filter($this->team->findForEvent($eventId), static fn (EventTeam $t) => self::isLeader($t->getRole()));
 		usort($team, static fn (EventTeam $a, EventTeam $b) => $a->getId() <=> $b->getId());
 		$persons = [];
@@ -69,28 +70,32 @@ class MailContext {
 				// Deleted in the core app, but still in the team.
 			}
 		}
-		return self::leaderValues(array_values($persons));
+		return self::leaderValues(array_values($persons), $event->getContactEmail());
 	}
 
 	public static function isLeader(?string $role): bool {
 		return preg_match(self::LEADER_ROLE, trim((string)$role)) === 1;
 	}
 
-	/** @param list<Person> $persons @return array<string, string> */
-	public static function leaderValues(array $persons): array {
-		$names = $phones = $mails = [];
+	/**
+	 * The email address of the event replaces the personal ones.
+	 * @param list<Person> $persons
+	 * @return array<string, string>
+	 */
+	public static function leaderValues(array $persons, ?string $eventEmail = null): array {
+		$names = $mails = [];
 		foreach ($persons as $p) {
 			$name = MailText::line($p->getFirstName() . ' ' . $p->getLastName());
-			// With several people it has to be clear whose number it is.
+			// With several people it has to be clear whose address it is.
 			$whose = count($persons) > 1 ? ' (' . $name . ')' : '';
-			$phone = MailText::line((string)$p->getMobile()) ?: MailText::line((string)$p->getPhone());
 			$mail = MailText::line((string)$p->getEmail());
 			$names[] = $name;
-			$phones[] = $phone === '' ? '' : $phone . $whose;
-			$mails[] = $mail === '' ? '' : $mail . $whose;
+			if ($mail !== '') {
+				$mails[] = $mail . $whose;
+			}
 		}
-		$list = static fn (array $v) => implode(', ', array_filter($v, static fn (string $x) => $x !== ''));
-		return ['leitung' => MailText::names($names), 'leitung handy' => $list($phones), 'leitung mail' => $list($mails)];
+		$email = MailText::line((string)$eventEmail);
+		return ['leitung' => MailText::names($names), 'leitung mail' => $email !== '' ? $email : implode(', ', $mails)];
 	}
 
 	/** @param ?array{holder: string, iban: string, bic: string, bank: string} $account @return array<string, string> */

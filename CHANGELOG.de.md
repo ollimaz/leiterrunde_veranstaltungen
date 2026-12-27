@@ -2,6 +2,13 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.37 – 2026-12-28
+
+### Neu
+
+- **E-Mail-Adresse je Veranstaltung:** Unter „Einstellungen → Titel, Datum und Ort“ könnt ihr eine E-Mail-Adresse für die Veranstaltung eintragen. {leitung mail} verwendet sie dann statt der persönlichen Adresse der Leitung.
+- Auch in Veranstaltungsvorlagen könnt ihr eine E-Mail-Adresse hinterlegen. Neue Veranstaltungen übernehmen sie.
+
 ## 0.0.36 – 2026-12-28
 
 ### Neu
@@ -18,8 +25,8 @@ Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiter
 
 ### Neu
 
-- **Leitung in der Anmeldebestätigung:** {leitung}, {leitung handy} und {leitung mail} füllen sich jetzt von selbst aus. Die App nimmt Name, Handynummer und E-Mail-Adresse von der Person, die im Team der Veranstaltung die Rolle „Leitung“ hat. Sind es mehrere, steht der Name bei jeder Nummer und Adresse dabei.
-- Ändert sich das Team, eine Handynummer oder eine E-Mail-Adresse, ziehen die E-Mails der Website von selbst nach.
+- **Leitung in der Anmeldebestätigung:** {leitung} und {leitung mail} füllen sich jetzt von selbst aus. Die App nimmt Name und E-Mail-Adresse von der Person, die im Team der Veranstaltung die Rolle „Leitung“ hat. Sind es mehrere, steht der Name bei jeder Adresse dabei. Handynummern werden nie automatisch eingesetzt.
+- Ändert sich das Team oder eine E-Mail-Adresse, ziehen die E-Mails der Website von selbst nach.
 - **Eine Versicherung für alle Veranstaltungen:** Ihr tragt sie einmal unter „Einstellungen“, „Versicherung“ ein. Sie steht dann überall, wo eine E-Mail {versicherung} verwendet.
 - Eine Veranstaltung kann für all das weiter einen eigenen Text haben. Was ihr bei einer Veranstaltung schon eingetragen habt, bleibt und hat Vorrang. Leert das Feld, damit der automatische Wert gilt.
 

@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 class EventMailJobTest extends TestCase {
-	public function testNewPhoneNumberOfTheLeaderReachesTheWebsiteOnce(): void {
+	public function testNewEmailOfTheLeaderReachesTheWebsiteOnce(): void {
 		$event = static function (int $id, string $body): Event {
 			$e = new Event();
 			$e->setId($id);
@@ -28,12 +28,12 @@ class EventMailJobTest extends TestCase {
 			return $e;
 		};
 		$events = $this->createMock(EventMapper::class);
-		$events->method('findPublishedWithConfirmation')->willReturn([$event(7, '{leitung handy}'), $event(8, '{ort}')]);
+		$events->method('findPublishedWithConfirmation')->willReturn([$event(7, '{leitung mail}'), $event(8, '{ort}')]);
 		$marked = [];
 		$events->method('markForSync')->willReturnCallback(static function (int $id) use (&$marked): void { $marked[] = $id; });
-		$phone = '0151 1';
+		$mail = 'a@example.org';
 		$context = $this->createStub(MailContext::class);
-		$context->method('leaders')->willReturnCallback(static function () use (&$phone): array { return ['leitung handy' => $phone]; });
+		$context->method('leaders')->willReturnCallback(static function () use (&$mail): array { return ['leitung mail' => $mail]; });
 		$store = [];
 		$config = $this->createStub(ModuleConfigService::class);
 		$config->method('get')->willReturnCallback(static function (string $k, string $d = '') use (&$store): string { return $store[$k] ?? $d; });
@@ -44,7 +44,7 @@ class EventMailJobTest extends TestCase {
 		$run->invoke($job, null);
 		$run->invoke($job, null);
 		$this->assertSame([7], $marked);
-		$phone = '0151 2';
+		$mail = 'b@example.org';
 		$run->invoke($job, null);
 		$this->assertSame([7, 7], $marked);
 	}

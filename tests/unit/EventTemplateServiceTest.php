@@ -123,6 +123,11 @@ class EventTemplateServiceTest extends TestCase {
 		$this->assertSame('2027-07-22', $e->getRegDeadline());
 		$this->assertSame('42.50', $e->getFee());
 		$this->assertSame(12, $e->getCapacity());
+		$this->assertNull($e->getContactEmail());
+
+		$svc->save('testfreizeit', $this->validTemplate(['contact_email' => 'lager@example.org']));
+		$svc->applyTo($e, 'testfreizeit', [], '2027-08-01');
+		$this->assertSame('lager@example.org', $e->getContactEmail());
 	}
 
 	public function testBuiltinOverrideAndReset(): void {

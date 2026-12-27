@@ -51,7 +51,7 @@ class EventMailJob extends TimedJob {
 		}
 	}
 
-	/** The same for the people in charge: their phone number or email may change in the core app. */
+	/** The same for the people in charge: their name or email may change in the core app. */
 	private function followLeaders(): void {
 		$old = json_decode($this->config->get('leaders_state', '{}'), true) ?: [];
 		$new = [];
@@ -60,7 +60,7 @@ class EventMailJob extends TimedJob {
 				continue;
 			}
 			$id = (int)$event->getId();
-			$new[$id] = hash('sha256', (string)json_encode($this->context->leaders($id)));
+			$new[$id] = hash('sha256', (string)json_encode($this->context->leaders($event)));
 			if ($new[$id] !== ($old[$id] ?? null)) {
 				$this->events->markForSync($id);
 			}

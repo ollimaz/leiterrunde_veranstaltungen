@@ -125,12 +125,13 @@ class EventsController extends ApiController {
 		?int $age_max = null,
 		?string $confirmation = null,
 		?int $bank_account_id = null,
+		?string $contact_email = null,
 	): JSONResponse {
-		return $this->wrap(function () use ($title, $start_date, $template, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation, $bank_account_id) {
+		return $this->wrap(function () use ($title, $start_date, $template, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation, $bank_account_id, $contact_email) {
 			$this->perm->require('events.write');
 			$e = new Event();
 			$provided = array_filter(
-				compact('title', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max', 'confirmation', 'bank_account_id'),
+				compact('title', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max', 'confirmation', 'bank_account_id', 'contact_email'),
 				static fn ($v) => $v !== null
 			);
 			if ($template !== null && $template !== '') {
@@ -193,16 +194,17 @@ class EventsController extends ApiController {
 		?int $age_max = null,
 		?string $confirmation = null,
 		?int $bank_account_id = null,
+		?string $contact_email = null,
 		?bool $reg_enabled = null,
 		?string $web_visibility = null,
 		?string $web_tags = null,
 	): JSONResponse {
-		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation, $bank_account_id, $reg_enabled, $web_visibility, $web_tags) {
+		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation, $bank_account_id, $contact_email, $reg_enabled, $web_visibility, $web_tags) {
 			$this->perm->require('events.write');
 			$e = $this->mapper->find($id);
 			$before = $e->jsonSerialize();
 			$params = $this->request->getParams();
-			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max', 'confirmation', 'bank_account_id', 'reg_enabled', 'web_visibility', 'web_tags');
+			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max', 'confirmation', 'bank_account_id', 'contact_email', 'reg_enabled', 'web_visibility', 'web_tags');
 			foreach (array_keys($data) as $k) {
 				if (!array_key_exists($k, $params)) {
 					unset($data[$k]);
@@ -765,6 +767,9 @@ class EventsController extends ApiController {
 				throw new ApiException('Unknown bank account', 422);
 			}
 			$e->setBankAccountId($account);
+		}
+		if (array_key_exists('contact_email', $data)) {
+			$e->setContactEmail(MailText::email($data['contact_email']));
 		}
 		if (array_key_exists('tickets', $data)) {
 			$e->setTickets((string)json_encode(TicketService::validate($data['tickets']), JSON_UNESCAPED_UNICODE));
