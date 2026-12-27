@@ -54,6 +54,7 @@ class FamilyProfileService {
 		private AuditService $audit,
 		private IMailer $mailer,
 		private LoggerInterface $logger,
+		private EventFolderService $folders,
 	) {
 	}
 
@@ -279,6 +280,7 @@ class FamilyProfileService {
 			'price' => round(RegistrationApprovalService::price($event, $r), 2),
 			'payment_state' => $active ? $r->getPaymentState() : null,
 			'payment_ref' => $active ? $r->getPaymentRef() : null,
+			'photo_upload' => $active ? $this->folders->uploadUrl($event) : null,
 		];
 	}
 

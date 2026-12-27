@@ -27,6 +27,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Registration;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\EventArchiveService;
+use OCA\LeiterrundeVeranstaltungen\Service\EventFolderService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventMailService;
 use OCA\LeiterrundeVeranstaltungen\Service\FamilyService;
 use OCA\LeiterrundeVeranstaltungen\Service\KioskService;
@@ -36,6 +37,7 @@ use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
 use PHPUnit\Framework\TestCase;
 
 class EventArchiveServiceTest extends TestCase {
+	private int $closedUploads = 0;
 	private Event $event;
 	/** @var Registration[] */
 	private array $regs = [];
@@ -117,14 +119,17 @@ class EventArchiveServiceTest extends TestCase {
 		$sync->method('announceDeletion')->willReturnCallback(function ($e) { $this->announced[] = $e; });
 		$config = $this->createStub(ModuleConfigService::class);
 		$config->method('get')->willReturnArgument(1);
+		$folders = $this->createStub(EventFolderService::class);
+		$folders->method('closeUpload')->willReturnCallback(function (Event $e) { $this->closedUploads++; return $e; });
 		return new EventArchiveService($events, $milestones, $regs, $children, $guardians, $team, $attendance, $this->createStub(PresaleAccessMapper::class),
-			$families, $kiosk, $this->createStub(ScheduleService::class), $this->createStub(EventMailService::class), $sync, $config,
+			$families, $kiosk, $this->createStub(ScheduleService::class), $this->createStub(EventMailService::class), $sync, $config, $folders,
 			$this->createStub(AuditService::class), $this->createStub(\Psr\Log\LoggerInterface::class));
 	}
 
 	public function testKeepsOnlyVisitsWithConsentAndErasesTheRest(): void {
 		$this->service()->archive(5, false, '2026-10-08');
 		$this->assertSame([1, 2, 3], $this->anonymized);
+		$this->assertSame(1, $this->closedUploads);
 		$this->assertSame([[7, null, 'Leitung, Erste Hilfe'], [8, null, null], [null, 1, null]],
 			array_map(static fn ($a) => [$a->getPersonId(), $a->getChildId(), $a->getRole()], $this->visits));
 		$this->assertSame('archived', $this->event->getStatus());

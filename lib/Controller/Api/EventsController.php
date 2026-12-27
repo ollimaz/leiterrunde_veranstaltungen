@@ -30,6 +30,7 @@ use OCA\Leiterrunde\Service\SettingsService;
 use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
 use OCA\LeiterrundeVeranstaltungen\Service\AgeRange;
 use OCA\LeiterrundeVeranstaltungen\Service\EventArchiveService;
+use OCA\LeiterrundeVeranstaltungen\Service\EventFolderService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventMailService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventMilestoneService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventTemplateService;
@@ -78,6 +79,7 @@ class EventsController extends ApiController {
 		private ScheduleService $schedule,
 		private EventArchiveService $archive,
 		private AttendanceMapper $attendance,
+		private EventFolderService $folders,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -242,7 +244,7 @@ class EventsController extends ApiController {
 	public function destroy(int $id): JSONResponse {
 		return $this->wrap(function () use ($id) {
 			$this->perm->require('events.write');
-			$event = $this->mapper->find($id);
+			$event = $this->folders->closeUpload($this->mapper->find($id)); // folders and photos stay
 			$this->kiosk->deleteForEvent($id);
 			$this->milestoneMapper->deleteForEvent($id);
 			$this->schedule->deleteForEvent($id);
@@ -442,7 +444,7 @@ class EventsController extends ApiController {
 
 	/** The website keeps a copy of the confirmation, and that can name the people in charge. */
 	private function teamChanged(Event $event, EventTeam $member): void {
-		if ($event->getStatus() === 'published' && MailContext::isLeader($member->getRole()) && MailText::confirmationNamesLeaders($event)) {
+		if ($event->getStatus() === 'published' && MailContext::isLeader($member->getRole()) && MailText::confirmationUses($event, 'leitung')) {
 			$event->setSyncPending(true);
 			$this->syncService->push($event); // keeps it pending if the website does not answer
 		}

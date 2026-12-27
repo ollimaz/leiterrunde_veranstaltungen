@@ -133,3 +133,10 @@ if (!class_exists(\OCP\BackgroundJob\TimedJob::class)) {
 if (!interface_exists(\OCP\App\IAppManager::class)) {
 	eval('namespace OCP\App; interface IAppManager { public function isInstalled($appId); }');
 }
+
+if (!interface_exists(\OCP\Share\IManager::class)) {
+	eval('namespace OCP; class Constants { public const PERMISSION_READ = 1; public const PERMISSION_CREATE = 4; } class HintException extends \Exception { public function getHint(): string { return $this->getMessage(); } } interface IURLGenerator { public function linkToRouteAbsolute(string $routeName, array $arguments = []): string; public function getAbsoluteURL(string $url): string; }');
+	eval('namespace OCP\Files; class NotFoundException extends \Exception {} class NotPermittedException extends \Exception {} interface Folder { public function get($path); public function newFolder($path); public function getId(); public function getMountPoint(); } interface IRootFolder { public function getUserFolder($userId); }');
+	eval('namespace OCP\Share\Exceptions; class ShareNotFound extends \Exception {}');
+	eval('namespace OCP\Share; interface IShare { public const TYPE_LINK = 3; public function setNode($node); public function getNode(); public function setShareType($type); public function getShareType(); public function setSharedBy($uid); public function setPermissions($permissions); public function getPermissions(); public function setLabel($label); public function setNote($note); public function setHideDownload(bool $hide); public function getToken(); public function getFullId(); } interface IManager { public function newShare(); public function createShare(IShare $share); public function deleteShare(IShare $share); public function getShareById($id); }');
+}

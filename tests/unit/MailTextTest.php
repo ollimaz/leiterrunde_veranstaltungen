@@ -15,6 +15,7 @@ use OCA\Leiterrunde\Exception\ApiException;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCA\LeiterrundeVeranstaltungen\Db\EventTeam;
 use OCA\LeiterrundeVeranstaltungen\Db\EventTeamMapper;
+use OCA\LeiterrundeVeranstaltungen\Service\EventFolderService;
 use OCA\LeiterrundeVeranstaltungen\Service\MailContext;
 use OCA\LeiterrundeVeranstaltungen\Service\MailText;
 use OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService;
@@ -135,7 +136,7 @@ class MailTextTest extends TestCase {
 		$event = $this->event();
 		$event->setId(5);
 		$event->setContactEmail($eventEmail);
-		return (new MailContext($config, new Defaults(), $this->createStub(IAppManager::class), $this->createStub(LoggerInterface::class), $team, $mapper))->values($event);
+		return (new MailContext($config, new Defaults(), $this->createStub(IAppManager::class), $this->createStub(LoggerInterface::class), $team, $mapper, $this->createStub(EventFolderService::class)))->values($event);
 	}
 
 	public function testLeadersEmailAndInsuranceFillInByThemselves(): void {
@@ -146,8 +147,8 @@ class MailTextTest extends TestCase {
 		// What the team entered for this event wins.
 		$own = $this->event(['versicherung' => 'Andere AG', 'leitung mail' => 'x@example.org'], $text);
 		$this->assertSame('Anna Muster|x@example.org|Andere AG', MailText::confirmation($own, $context)['body']);
-		$this->assertTrue(MailText::confirmationNamesLeaders($own));
-		$this->assertFalse(MailText::confirmationNamesLeaders($this->event([], ['subject' => 'x', 'body' => '{leitung mail}'])));
+		$this->assertTrue(MailText::confirmationUses($own, 'leitung'));
+		$this->assertFalse(MailText::confirmationUses($this->event([], ['subject' => 'x', 'body' => '{leitung mail}']), 'leitung'));
 		// Nobody in charge yet: the usual confirmation, no gap.
 		$this->assertNull(MailText::confirmation($this->event([], $text), $this->context([], 'lager@example.org')));
 	}

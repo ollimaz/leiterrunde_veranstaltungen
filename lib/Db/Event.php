@@ -80,6 +80,12 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setKioskEnabled(int $v)
  * @method ?int getKioskDailyLimit()
  * @method void setKioskDailyLimit(?int $v)
+ * @method ?int getActionFolderId()
+ * @method void setActionFolderId(?int $v)
+ * @method ?int getPhotoFolderId()
+ * @method void setPhotoFolderId(?int $v)
+ * @method ?string getPhotoShareId()
+ * @method void setPhotoShareId(?string $v)
  * @method ?int getArchivedAt()
  * @method void setArchivedAt(?int $v)
  * @method int getCreatedAt()
@@ -142,6 +148,11 @@ class Event extends BaseEntity {
 	protected int $kioskEnabled = 0;
 	/** Cents a child may spend per day; null: no limit. */
 	protected ?int $kioskDailyLimit = null;
+	/** Folders in Files. */
+	protected ?int $actionFolderId = null;
+	protected ?int $photoFolderId = null;
+	/** Link that lets parents upload photos; null: they cannot. */
+	protected ?string $photoShareId = null;
 	protected ?int $archivedAt = null;
 	protected int $createdAt = 0;
 	protected int $updatedAt = 0;
@@ -151,7 +162,7 @@ class Event extends BaseEntity {
 	}
 
 	public function __construct() {
-		foreach (['capacity', 'ageMin', 'ageMax', 'regStartAt', 'regPausedAt', 'regOffAt', 'lastPushedAt', 'bankAccountId', 'kioskEnabled', 'kioskDailyLimit', 'archivedAt', 'createdAt', 'updatedAt'] as $p) {
+		foreach (['capacity', 'ageMin', 'ageMax', 'regStartAt', 'regPausedAt', 'regOffAt', 'lastPushedAt', 'bankAccountId', 'kioskEnabled', 'kioskDailyLimit', 'actionFolderId', 'photoFolderId', 'archivedAt', 'createdAt', 'updatedAt'] as $p) {
 			$this->addType($p, 'integer');
 		}
 		$this->addType('syncPending', 'boolean');

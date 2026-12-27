@@ -460,14 +460,15 @@ async function openTasks({ e, ME, api, canWrite, canVerifyPresale, go }) {
 
 /** First tab: what has to be done, by when, and who takes part. */
 async function overviewTab(c, ctx) {
-	const tasks = h('div', {}), timeline = h('div', {}), team = h('div', {});
-	put(c, card(_t('To do'), tasks), h('div', { class: 'lr-eventcards' }, card(_t('Timeline'), timeline), card(_t('Team'), team)));
+	const tasks = h('div', {}), timeline = h('div', {}), team = h('div', {}), folders = h('div', {});
+	put(c, card(_t('To do'), tasks), h('div', { class: 'lr-eventcards' }, card(_t('Timeline'), timeline), card(_t('Team'), team)), folders);
 	await Promise.all([
 		openTasks(ctx).then(list => put(tasks, list.length ? h('ul', { class: 'lr-tasks' }, ...list.map(([text, label, act]) => h('li', {}, h('span', {}, text),
 			act ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: act }, label) : null)))
 			: h('p', { class: 'lr-muted' }, _t('Nothing to do right now.')))),
 		timelineTab(timeline, ctx),
 		teamTab(team, ctx),
+		window.LeiterrundeFolders.links(ctx.e, ctx.api).then(list => list && put(folders, card(_t('Folders'), list))).catch(() => {}),
 	]);
 }
 
@@ -567,6 +568,7 @@ async function settingsTab(c, ctx) {
 		canWrite ? ['prices', _t('Prices and bank account'), async (box, x) => put(box, priceForm(x))] : null,
 		ME.caps['messages.send'] && ME.caps['registrations.read'] ? ['confirmation', _t('Confirmation email'), confirmationSection] : null,
 		['website', _t('Website and flyer'), websiteSection],
+		canWrite ? ['folders', _t('Folders and photos'), window.LeiterrundeFolders.section] : null,
 		canWrite ? ['kiosk', _t('Kiosk'), window.LeiterrundeKiosk.settings] : null,
 		canWrite ? ['archive', _t('Archive event'), window.LeiterrundeArchive.settings] : null,
 	].filter(Boolean);
@@ -2230,8 +2232,8 @@ async function viewTermin(v, ME, ctx) {
 
 const ownFieldsOf = (text, known) => [...new Set([...text.matchAll(/\{([\p{L}\p{N}][\p{L}\p{N} _-]{0,39})\}/gu)].map(m => m[1].toLowerCase()))].filter(n => !known.has(n));
 /** Filled in by themselves, from the team and the settings, unless the event has its own value. */
-const AUTO_NAMES = ['leitung', 'leitung mail', 'versicherung'];
-const autoSources = (names) => [names.includes('leitung') ? _t('The name comes from the team: give the person the role "Leitung".') : null, names.includes('leitung mail') ? _t('The email address is the one of the event. You enter it under "Settings", "Title, date and place".') : null, names.includes('versicherung') ? _t('The insurance is the same for all events. You enter it under "Settings", "Insurance".') : null].filter(Boolean).join(' ');
+const AUTO_NAMES = ['leitung', 'leitung mail', 'versicherung', 'fotolink'];
+const autoSources = (names) => [names.includes('leitung') ? _t('The name comes from the team: give the person the role "Leitung".') : null, names.includes('leitung mail') ? _t('The email address is the one of the event. You enter it under "Settings", "Title, date and place".') : null, names.includes('versicherung') ? _t('The insurance is the same for all events. You enter it under "Settings", "Insurance".') : null, names.includes('fotolink') ? _t('The link for photos exists once you allow the upload under "Settings", "Folders and photos".') : null].filter(Boolean).join(' ');
 const BANK_NAMES = ['konto', 'kontoinhaber', 'iban', 'bic', 'bank'];
 /** Sections {wenn x} ... {ende x} that the team switches on per event. */
 const SECTION = /\{wenn ([\p{L}\p{N}][\p{L}\p{N} _-]{0,34})\}\n?([\s\S]*?)\{ende \1\}\n?/giu;
@@ -2241,7 +2243,7 @@ const PLACEHOLDER_HINTS = {
 	beginn: _t('First day'), ende: _t('Last day'), ort: _t('Location'), beschreibung: _t('Description'), beitrag: _t('Amount for the whole family'),
 	familie: _t('Link to the family page'), absender: _t('Name of the sender'), zahlung: _t('Amount, bank account and reference'), überweisung: _t('Amount and reference, without the bank account'),
 	konto: _t('Bank account of the event: holder, IBAN, BIC and bank'), kontoinhaber: _t('Holder of the bank account'), iban: _t('IBAN of the bank account'), bic: _t('BIC of the bank account'), bank: _t('Name of the bank'),
-	leitung: _t('Who has the role "Leitung" in the team'), 'leitung mail': _t('Email address of the event'), versicherung: _t('Insurance from the settings'),
+	leitung: _t('Who has the role "Leitung" in the team'), 'leitung mail': _t('Email address of the event'), versicherung: _t('Insurance from the settings'), fotolink: _t('Link for parents to upload photos'),
 	widerruf: _t('Link for the withdrawal'), kontakt: _t('Contact from the settings of the website plugin'),
 };
 const MAIL_ERRORS = {
@@ -2583,6 +2585,7 @@ async function viewSettings(v, ME) {
 		may('messages.send') ? [_t('Email templates'), _t('Texts for messages and confirmations.'), '#/einstellungen/e-mail-vorlagen'] : null,
 		may('messages.send', 'events.write') ? [_t('Sender'), _t('Name and reply address of the emails.'), '#/einstellungen/absender'] : null,
 		may('messages.send', 'events.write') ? [_t('Insurance'), _t('Text for the emails, the same for all events.'), '#/einstellungen/versicherung'] : null,
+		may('settings.manage') ? [_t('Folders and photos'), _t('Folders in Files for each event, and photos from parents.'), '#/einstellungen/ordner'] : null,
 		may('settings.manage', 'presale.verify') ? [_t('Partner associations'), _t('Associations whose members count as members, and when to check again.'), '#/einstellungen/partnerverbaende'] : null,
 		window.OC?.isUserAdmin?.() ? [_t('Connection to the website'), _t('Address and secret for the website. Opens the Nextcloud administration.'), OC.generateUrl('/settings/admin/leiterrunde')] : null,
 	].filter(Boolean);
@@ -2642,6 +2645,7 @@ mountApp({
 		'#/einstellungen/absender': viewMailSender,
 		'#/einstellungen/versicherung': viewInsurance,
 		'#/einstellungen/partnerverbaende': viewPartners,
+		'#/einstellungen/ordner': window.LeiterrundeFolders.view,
 		// Addresses from before 0.0.24, for bookmarks and links in other apps.
 		'#/templates': viewTemplates,
 		'#/mail-templates': viewMailTemplates,

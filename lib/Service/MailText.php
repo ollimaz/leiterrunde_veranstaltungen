@@ -30,7 +30,7 @@ final class MailText {
 	/** Known from the bank account that the team picked for the event. */
 	public const BANK = ['konto', 'kontoinhaber', 'iban', 'bic', 'bank'];
 	/** Own fields that are filled in by themselves unless the event has its own value. */
-	public const AUTO = ['leitung', 'leitung mail', 'versicherung'];
+	public const AUTO = ['leitung', 'leitung mail', 'versicherung', 'fotolink'];
 	/** Known from the event itself. */
 	private const EVENT = ['veranstaltung', 'zeitraum', 'beginn', 'ende', 'ort', 'beschreibung', 'absender', ...self::BANK];
 	/** Known from the registrations of the family; only in messages from Nextcloud. */
@@ -142,10 +142,9 @@ final class MailText {
 		return ['subject' => $subject, 'body' => (string)preg_replace('/[^\P{Cc}\n\t]/u', '', $body)];
 	}
 
-	/** Whether the confirmation of the event names the people in charge. */
-	public static function confirmationNamesLeaders(Event $event): bool {
+	public static function confirmationUses(Event $event, string $name): bool {
 		$own = self::confirmationText($event);
-		return $own !== null && in_array('leitung', self::used($own['subject'] . $own['body']), true);
+		return $own !== null && in_array($name, self::used($own['subject'] . $own['body']), true);
 	}
 
 	/** Email address of an event or a template; null for none. */
@@ -213,6 +212,7 @@ final class MailText {
 			['id' => 'confirmation', 'name' => 'Anmeldebestätigung mit allen Infos', 'subject' => 'Anmeldung bestätigt: {veranstaltung}', 'body' => "Hallo,\n\ndie Anmeldung für {kind} ist bestätigt. Wir freuen uns!\n\nVeranstaltung: {veranstaltung}\nZeitraum: {zeitraum}\nOrt: {ort}\n\nVerantwortliche Leitung: {leitung}\nE-Mail: {leitung mail}\n\nTreffpunkt und Abfahrt:\n{treffpunkt}\n\nRückkehr:\n{rückkehr}\n\nVersicherung:\n{versicherung}\n\n{zahlung}\n\n{familie}\n\n{kontakt}\n\nViele Grüße\n{absender}"],
 			['id' => 'packing', 'name' => 'Packliste', 'subject' => 'Packliste: {veranstaltung}', 'body' => "Hallo {eltern},\n\nbald geht es los! Damit {kind} alles dabei hat, kommt hier die Packliste für {veranstaltung} ({zeitraum}):\n\n{packliste}\n\nBitte schreibt den Namen in Kleidung und Gepäck.\n\nBei Fragen antwortet einfach auf diese E-Mail.\n\nViele Grüße\n{absender}"],
 			['id' => 'last-info', 'name' => 'Letzte Infos vor der Abfahrt', 'subject' => 'Letzte Infos: {veranstaltung}', 'body' => "Hallo {eltern},\n\nam {beginn} startet {veranstaltung}. Hier noch einmal das Wichtigste für {kind}:\n\nTreffpunkt und Abfahrt:\n{treffpunkt}\n\nRückkehr:\n{rückkehr}\n\nSo erreicht ihr uns unterwegs:\n{notfallnummer}\n\nEure Kontaktdaten könnt ihr hier prüfen:\n{familie}\n\nViele Grüße\n{absender}"],
+			['id' => 'photos', 'name' => 'Fotos hochladen', 'subject' => 'Eure Fotos: {veranstaltung}', 'body' => "Hallo {eltern},\n\nschön, dass {kind} bei {veranstaltung} dabei war!\n\nHabt ihr Fotos? Hier könnt ihr sie für uns hochladen, ohne Konto:\n{fotolink}\n\nNur unser Team sieht die Fotos, andere Familien nicht. Bitte ladet nur Bilder hoch, mit denen alle Abgebildeten einverstanden sind.\n\nViele Grüße\n{absender}"],
 		];
 	}
 }

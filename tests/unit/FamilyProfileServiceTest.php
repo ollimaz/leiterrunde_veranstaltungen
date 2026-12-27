@@ -101,7 +101,9 @@ class FamilyProfileServiceTest extends TestCase {
 		$sysConfig->method('getSystemValueString')->willReturn('nc-test-secret');
 		$families = new FamilyService($gm, $cm, $rm, $this->createStub(PresaleAccessMapper::class), $this->createStub(MembershipVerificationMapper::class),
 			$this->createStub(ModuleConfigService::class), $settings, $audit, $mailer, $logger, $sysConfig, $this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\ChangeLog::class));
-		$this->svc = new FamilyProfileService($families, $gm, $cm, $rm, $em, $approval, $config, $audit, $mailer, $logger);
+		$folders = $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventFolderService::class);
+		$folders->method('uploadUrl')->willReturn('https://cloud.example/s/abc');
+		$this->svc = new FamilyProfileService($families, $gm, $cm, $rm, $em, $approval, $config, $audit, $mailer, $logger, $folders);
 	}
 
 	private function guardian(int $id, string $email): Guardian {
@@ -217,12 +219,13 @@ class FamilyProfileServiceTest extends TestCase {
 		$this->assertSame(['Letztes Jahr', 'Zeltlager'], array_column($families[0]['children'][0]['registrations'], 'title'));
 		$this->assertSame('**88', $families[0]['emergency_contacts'][1]['masked_phone']);
 		$this->assertSame('EVT1-REG1', $families[0]['children'][0]['registrations'][1]['payment_ref']);
+		$this->assertSame('https://cloud.example/s/abc', $families[0]['children'][0]['registrations'][1]['photo_upload']);
 	}
 
 	public function testNoPaymentReferenceBeforeConfirmation(): void {
 		$this->regs[0]->setStatus('waitlisted');
 		$r = $this->svc->show($this->session(), self::NOW)['families'][0]['children'][0]['registrations'][1];
-		$this->assertSame(['pending', true, null, null], [$r['status'], $r['waitlisted'], $r['payment_ref'], $r['payment_state']]);
+		$this->assertSame(['pending', true, null, null, null], [$r['status'], $r['waitlisted'], $r['payment_ref'], $r['payment_state'], $r['photo_upload']]);
 	}
 
 	public function testSessionEndsWithTimeAndWithTheAddress(): void {

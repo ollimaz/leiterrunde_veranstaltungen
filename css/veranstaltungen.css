@@ -1275,3 +1275,19 @@
 
 .lr .lr-archive-more summary { cursor: pointer; }
 .lr .lr-archive-me { margin-bottom: 18px; }
+
+/* ---- Folders and photos ---- */
+
+.lr .lr-folderlink {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 10px 0;
+}
+.lr .lr-folderlink input {
+	flex: 1 1 220px;
+	min-width: 0;
+}
+.lr .lr-folderlinks a {
+	text-decoration: underline;
+}

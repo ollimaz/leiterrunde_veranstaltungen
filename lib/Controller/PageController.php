@@ -42,6 +42,7 @@ class PageController extends Controller {
 		Util::addScript(Application::CORE_APP_ID, 'lr-common');
 		Util::addScript(Application::APP_ID, 'archive', Application::CORE_APP_ID);
 		Util::addScript(Application::APP_ID, 'fields', Application::CORE_APP_ID);
+		Util::addScript(Application::APP_ID, 'folders', Application::CORE_APP_ID);
 		Util::addScript(Application::APP_ID, 'kiosk', Application::CORE_APP_ID);
 		Util::addScript(Application::APP_ID, 'manual', Application::CORE_APP_ID);
 		Util::addScript(Application::APP_ID, 'schedule', Application::CORE_APP_ID);

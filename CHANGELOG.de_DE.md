@@ -2,7 +2,7 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
-## 0.0.39 – 2026-12-28
+## 0.0.40 – 2026-12-28
 
 ### Neu
 
@@ -19,12 +19,17 @@ Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiter
 - **Archivierung von selbst:** Jede Veranstaltung hat dafür ein Datum im Zeitplan, 90 Tage nach dem letzten Tag oder so lange, wie ihr Familien ohne Einwilligung aufbewahrt. Ihr könnt es ändern oder entfernen. An dem Tag archiviert die App die Veranstaltung von selbst, außer wenn eine Anmeldung nicht bezahlt ist oder ein Kind noch Taschengeld hat.
 - **Abzeichen:** Nach dem Archivieren merkt sich die App, wer dabei war, für das Team und für Kinder, deren Familien dem Speichern zugestimmt haben. Ihr seht es im Team, bei Anmeldungen und bei der Familie: Bronze ab 3 Veranstaltungen, Silber ab 5, Gold ab 10, Platin ab 20.
 - Braucht ihr die Teilnehmerliste noch, zum Beispiel für Zuschüsse? Ihr könnt sie vor dem Archivieren als Datei speichern.
+- **Ordner für jede Veranstaltung:** In einer Veranstaltung legt ihr unter „Einstellungen → Ordner und Fotos“ mit einem Klick ihren Ordner in „Dateien“ an, zum Beispiel `/Leiterrunde/Aktionen/2027/Zeltlager`. Gibt es den Ordner schon, verwendet ihn die App. Die Übersicht der Veranstaltung verlinkt ihn.
+- **Fotos von Eltern:** An derselben Stelle legt ihr einen Fotoordner an, zum Beispiel `/Fotos/2027/Zeltlager`, und entscheidet je Veranstaltung, ob Eltern Fotos hochladen können. Sie bekommen einen Link und brauchen kein Konto. Sie können nur hochladen und sehen keine Fotos, auch nicht die anderer Familien. In E-Mails steht {fotolink} für den Link, und es gibt dafür einen neuen Beispieltext.
 
 ### Nach dem Update
 
 - Für Sichtbarkeit, Schlagwörter und das Ausschalten der Anmeldung braucht die Website das Plugin ab Version 3.13.0. Aktualisiert es am besten zuerst.
 - Verwendet eure Anmeldebestätigung {leitung mail}, tragt bei der Veranstaltung oder in ihrer Vorlage eine E-Mail-Adresse ein. Ohne Adresse bekommen die Familien die normale Bestätigung statt eures Textes.
 - Auch bestehende Veranstaltungen bekommen ein Datum für die Archivierung. Bei Veranstaltungen, die schon lange vorbei sind, liegt es einen Monat nach dem Update. Bis dahin könnt ihr das Datum bei jeder Veranstaltung unter „Einstellungen → Archivieren“ ändern oder entfernen.
+- Ordner und Fotos sind zuerst ausgeschaltet. Ihr schaltet sie in den Einstellungen der App unter „Ordner und Fotos“ ein und legt dort auch die Pfade fest. Die Pfade müssen mit einem Gruppenordner beginnen.
+- Wird eine Veranstaltung archiviert oder gelöscht, endet das Hochladen. Ordner und Fotos in „Dateien“ löscht die App nie. Löscht dort bitte Fotos, die ihr nicht mehr braucht.
+- Für den Link zum Hochladen auf der Familienseite braucht die Website das Plugin ab Version 3.14.0.
 
 ## 0.0.34 – 2026-12-27
 

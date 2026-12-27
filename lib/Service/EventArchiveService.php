@@ -30,7 +30,7 @@ use Psr\Log\LoggerInterface;
  * Archiving a finished event erases what was only needed to run it. What stays:
  * the event itself, costs and timeline, registrations without names (their
  * payment reference leads to the claim in Finances, which has to be kept by
- * law), and one "was there" entry per team member and per child whose family
+ * law), the folders in Files with the photos, and one "was there" entry per team member and per child whose family
  * agreed to being stored. This cannot be undone.
  */
 class EventArchiveService {
@@ -51,6 +51,7 @@ class EventArchiveService {
 		private EventMailService $mails,
 		private EventSyncService $sync,
 		private ModuleConfigService $config,
+		private EventFolderService $folders,
 		private AuditService $audit,
 		private LoggerInterface $logger,
 	) {
@@ -163,7 +164,7 @@ class EventArchiveService {
 			$this->kiosk->archiveForEvent($id); // refuses while a child still has pocket money
 			$this->remember($event, $regs);
 			$this->erase($event, $regs);
-			return $this->close($event);
+			return $this->close($this->folders->closeUpload($event));
 		});
 		$this->sync->announceDeletion($published);
 		return $event;

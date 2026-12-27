@@ -56,7 +56,7 @@ class EventMailJob extends TimedJob {
 		$old = json_decode($this->config->get('leaders_state', '{}'), true) ?: [];
 		$new = [];
 		foreach ($this->events->findPublishedWithConfirmation() as $event) {
-			if (!MailText::confirmationNamesLeaders($event)) {
+			if (!MailText::confirmationUses($event, 'leitung')) {
 				continue;
 			}
 			$id = (int)$event->getId();

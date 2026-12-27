@@ -43,6 +43,7 @@ class MailContext {
 		private LoggerInterface $logger,
 		private EventTeamMapper $team,
 		private PersonMapper $persons,
+		private EventFolderService $folders,
 	) {
 	}
 
@@ -57,6 +58,7 @@ class MailContext {
 			'versicherung' => $this->config->get('mail_insurance'),
 			'leitung' => $this->leaders((int)$event->getId()),
 			'leitung mail' => MailText::line((string)$event->getContactEmail()),
+			'fotolink' => (string)$this->folders->uploadUrl($event),
 		]
 			+ self::accountValues($this->account($event->getBankAccountId()));
 	}

@@ -2,7 +2,7 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
-## 0.0.39 – 2026-12-28
+## 0.0.40 – 2026-12-28
 
 ### New
 
@@ -19,12 +19,17 @@ What is new for the people using this app. Older versions: https://github.com/ol
 - **Archived by itself:** every event has a date for this in its timeline, 90 days after the last day or as long as you keep families without consent. You can change or remove it. On that day the app archives the event by itself, unless a registration is not paid or a child still has pocket money.
 - **Badges:** after archiving, the app remembers who was there, for the team and for children whose families agreed to being stored. You see it in the team, in registrations and with the family: bronze from 3 events, silver from 5, gold from 10, platinum from 20.
 - Do you still need the list of participants, for example for subsidies? You can save it as a file before archiving.
+- **Folders for each event:** under "Settings → Folders and photos" in an event you create its folder in Files with one click, for example `/Leiterrunde/Aktionen/2027/Zeltlager`. If the folder is already there, the app uses it. The overview of the event links to it.
+- **Photos from parents:** in the same place you create a photo folder, for example `/Fotos/2027/Zeltlager`, and decide for each event whether parents can upload photos. They get a link and need no account. They only upload and do not see any photos, not even those of other families. In emails, {fotolink} stands for the link, and there is a new example text for it.
 
 ### After the update
 
 - For visibility, tags and switching off registration, the website needs version 3.13.0 of the plugin. It is best to update it first.
 - If your confirmation email uses {leitung mail}, enter an email address for the event or in its template. Without one, families get the standard confirmation instead of your text.
 - Existing events get a date for archiving too. For events that ended long ago it is one month after the update. Until then you can change or remove the date in each event under “Settings → Archive event”.
+- Folders and photos are switched off at first. You switch them on in the settings of the app under "Folders and photos", where you also set the paths. The paths have to begin with a team folder.
+- Archiving or deleting an event ends the upload. The app never deletes folders and photos in Files. Please delete photos there that you no longer need.
+- For the upload link on the family page, the website needs version 3.14.0 of the plugin.
 
 ## 0.0.34 – 2026-12-27
 

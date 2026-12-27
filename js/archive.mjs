@@ -98,6 +98,7 @@ async function settings(c, ctx) {
 			points(_t('Kept'), [
 				_t('Title, date, place, costs, timeline and day plan without names'),
 				_t('Payments and receipts in Finances, because they have to be kept by law'),
+				_t('Folders and photos in Files. Photos are personal data: please delete there what you no longer need. The upload link for parents stops working.'),
 				_n('"Was there" for the team and %n child whose family agreed to being stored', '"Was there" for the team and %n children whose families agreed to being stored', s.remembered),
 			])),
 		open.length ? h('ul', { class: 'lr-archive-open' }, ...open.map(x => h('li', {}, x))) : null,
