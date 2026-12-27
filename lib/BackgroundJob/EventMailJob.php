@@ -12,6 +12,7 @@ namespace OCA\LeiterrundeVeranstaltungen\BackgroundJob;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\EventMailService;
 use OCA\LeiterrundeVeranstaltungen\Service\MailContext;
+use OCA\LeiterrundeVeranstaltungen\Service\MailText;
 use OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
@@ -34,6 +35,7 @@ class EventMailJob extends TimedJob {
 	protected function run($argument): void {
 		try {
 			$this->followBankAccounts();
+			$this->followLeaders();
 			$this->mails->run(120);
 		} catch (\Throwable $e) {
 			$this->logger->warning('Leiterrunde EventMailJob: ' . $e::class);
@@ -46,6 +48,25 @@ class EventMailJob extends TimedJob {
 		if ($state !== $this->config->get('bank_accounts_state')) {
 			$this->events->markBankAccountsForSync();
 			$this->config->set('bank_accounts_state', $state);
+		}
+	}
+
+	/** The same for the people in charge: their phone number or email may change in the core app. */
+	private function followLeaders(): void {
+		$old = json_decode($this->config->get('leaders_state', '{}'), true) ?: [];
+		$new = [];
+		foreach ($this->events->findPublishedWithConfirmation() as $event) {
+			if (!MailText::confirmationNamesLeaders($event)) {
+				continue;
+			}
+			$id = (int)$event->getId();
+			$new[$id] = hash('sha256', (string)json_encode($this->context->leaders($id)));
+			if ($new[$id] !== ($old[$id] ?? null)) {
+				$this->events->markForSync($id);
+			}
+		}
+		if ($new !== $old) {
+			$this->config->set('leaders_state', (string)json_encode((object)$new));
 		}
 	}
 }

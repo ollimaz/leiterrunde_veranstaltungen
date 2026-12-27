@@ -15,7 +15,9 @@ use OCA\LeiterrundeVeranstaltungen\Db\Event;
 /**
  * Placeholders in emails, written like {ort}. Some are filled in from the
  * event or the registration. Any other name is a field of its own that the
- * team fills in per event, for example {versicherung}.
+ * team fills in per event, for example {treffpunkt}. The fields in AUTO have a
+ * value already, from the team of the event or the settings; what is entered
+ * for an event replaces it there.
  *
  * {wenn vortreffen} ... {ende vortreffen} is a section that the team switches
  * on per event. The switch is stored like a field, with the name "wenn vortreffen".
@@ -27,6 +29,10 @@ final class MailText {
 	private const PATTERN = '/\{([\p{L}\p{N}][\p{L}\p{N} _-]{0,39})\}/u';
 	/** Known from the bank account that the team picked for the event. */
 	public const BANK = ['konto', 'kontoinhaber', 'iban', 'bic', 'bank'];
+	/** From the people with the role "Leitung" in the team of the event. */
+	public const LEADERS = ['leitung', 'leitung handy', 'leitung mail'];
+	/** Own fields that are filled in by themselves unless the event has its own value. */
+	public const AUTO = [...self::LEADERS, 'versicherung'];
 	/** Known from the event itself. */
 	private const EVENT = ['veranstaltung', 'zeitraum', 'beginn', 'ende', 'ort', 'beschreibung', 'absender', ...self::BANK];
 	/** Known from the registrations of the family; only in messages from Nextcloud. */
@@ -138,6 +144,21 @@ final class MailText {
 		return ['subject' => $subject, 'body' => (string)preg_replace('/[^\P{Cc}\n\t]/u', '', $body)];
 	}
 
+	/** Whether the confirmation of the event names the people in charge. */
+	public static function confirmationNamesLeaders(Event $event): bool {
+		$own = self::confirmationText($event);
+		return $own !== null && array_intersect(self::LEADERS, self::used($own['subject'] . $own['body'])) !== [];
+	}
+
+	/** A text for all events, such as the insurance. */
+	public static function setting(string $text): string {
+		$text = trim((string)preg_replace('/[^\P{Cc}\n\t]/u', '', str_replace(["\r\n", "\r"], "\n", $text)));
+		if (mb_strlen($text) > self::MAX_VALUE) {
+			throw new ApiException('The text is too long', 422);
+		}
+		return $text;
+	}
+
 	/** Merge new values into the fields of the event; an empty value removes the field. */
 	public static function mergeFields(Event $event, array $values): string {
 		$fields = self::fields($event);
@@ -179,7 +200,7 @@ final class MailText {
 	/** Starting points that come with the app; the team saves its own versions. */
 	public static function builtin(): array {
 		return [
-			['id' => 'confirmation', 'name' => 'Anmeldebestätigung mit allen Infos', 'subject' => 'Anmeldung bestätigt: {veranstaltung}', 'body' => "Hallo,\n\ndie Anmeldung für {kind} ist bestätigt. Wir freuen uns!\n\nVeranstaltung: {veranstaltung}\nZeitraum: {zeitraum}\nOrt: {ort}\n\nTreffpunkt und Abfahrt:\n{treffpunkt}\n\nRückkehr:\n{rückkehr}\n\nVersicherung:\n{versicherung}\n\n{zahlung}\n\n{familie}\n\n{kontakt}\n\nViele Grüße\n{absender}"],
+			['id' => 'confirmation', 'name' => 'Anmeldebestätigung mit allen Infos', 'subject' => 'Anmeldung bestätigt: {veranstaltung}', 'body' => "Hallo,\n\ndie Anmeldung für {kind} ist bestätigt. Wir freuen uns!\n\nVeranstaltung: {veranstaltung}\nZeitraum: {zeitraum}\nOrt: {ort}\n\nVerantwortliche Leitung: {leitung}\nHandy: {leitung handy}\nE-Mail: {leitung mail}\n\nTreffpunkt und Abfahrt:\n{treffpunkt}\n\nRückkehr:\n{rückkehr}\n\nVersicherung:\n{versicherung}\n\n{zahlung}\n\n{familie}\n\n{kontakt}\n\nViele Grüße\n{absender}"],
 			['id' => 'packing', 'name' => 'Packliste', 'subject' => 'Packliste: {veranstaltung}', 'body' => "Hallo {eltern},\n\nbald geht es los! Damit {kind} alles dabei hat, kommt hier die Packliste für {veranstaltung} ({zeitraum}):\n\n{packliste}\n\nBitte schreibt den Namen in Kleidung und Gepäck.\n\nBei Fragen antwortet einfach auf diese E-Mail.\n\nViele Grüße\n{absender}"],
 			['id' => 'last-info', 'name' => 'Letzte Infos vor der Abfahrt', 'subject' => 'Letzte Infos: {veranstaltung}', 'body' => "Hallo {eltern},\n\nam {beginn} startet {veranstaltung}. Hier noch einmal das Wichtigste für {kind}:\n\nTreffpunkt und Abfahrt:\n{treffpunkt}\n\nRückkehr:\n{rückkehr}\n\nSo erreicht ihr uns unterwegs:\n{notfallnummer}\n\nEure Kontaktdaten könnt ihr hier prüfen:\n{familie}\n\nViele Grüße\n{absender}"],
 		];

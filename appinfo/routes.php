@@ -107,6 +107,7 @@ return [
 		['name' => 'Api\\Mails#templateDelete', 'url' => '/api/mail-templates/{id}', 'verb' => 'DELETE'],
 		['name' => 'Api\\Mails#bankAccounts', 'url' => '/api/bank-accounts', 'verb' => 'GET'],
 		['name' => 'Api\\Mails#sender', 'url' => '/api/mail-sender', 'verb' => 'PUT'],
+		['name' => 'Api\\Mails#insurance', 'url' => '/api/mail-insurance', 'verb' => 'PUT'],
 		['name' => 'Api\\Kiosk#show', 'url' => '/api/events/{id}/kiosk', 'verb' => 'GET'],
 		['name' => 'Api\\Kiosk#configure', 'url' => '/api/events/{id}/kiosk', 'verb' => 'PUT'],
 		['name' => 'Api\\Kiosk#settings', 'url' => '/api/events/{id}/kiosk/settings', 'verb' => 'GET'],

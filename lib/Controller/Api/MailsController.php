@@ -100,6 +100,8 @@ class MailsController extends ApiController {
 			], $candidates),
 			'fields' => (object)MailText::fields($event),
 			'event_values' => (object)array_diff_key(MailText::eventValues($event, $context), MailText::fields($event)),
+			// Values that are used unless the event has its own.
+			'auto' => (object)array_filter(array_intersect_key($context, array_flip(MailText::AUTO)), static fn (string $v) => $v !== ''),
 			'known' => ['message' => MailText::known(false), 'confirmation' => MailText::known(true)],
 			'confirmation' => $confirmation,
 			'confirmation_missing' => $confirmation === null ? [] : MailText::missing($confirmation['subject'] . $confirmation['body'], $event, $context),
@@ -301,6 +303,7 @@ class MailsController extends ApiController {
 				'sender_name' => $this->config->get('mail_sender_name'),
 				'default_sender_name' => $this->context->senderName(),
 				'reply_to' => $this->config->get('mail_reply_to'),
+				'insurance' => $this->config->get('mail_insurance'),
 			];
 		});
 	}
@@ -363,6 +366,21 @@ class MailsController extends ApiController {
 				$this->events->markPublishedForSync(); // {absender} is part of the confirmations
 			}
 			$this->config->set('mail_reply_to', $replyTo);
+			return ['ok' => true];
+		});
+	}
+
+	/** {versicherung} for all events. */
+	#[NoAdminRequired]
+	public function insurance(string $insurance = ''): JSONResponse {
+		return $this->wrap(function () use ($insurance) {
+			$this->perm->require('messages.send');
+			$this->perm->require('events.write');
+			$text = MailText::setting($insurance);
+			if ($text !== $this->config->get('mail_insurance')) {
+				$this->config->set('mail_insurance', $text);
+				$this->events->markPublishedForSync();
+			}
 			return ['ok' => true];
 		});
 	}

@@ -2,6 +2,15 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.35 – 2026-12-27
+
+### New
+
+- **People in charge in the confirmation email:** {leitung}, {leitung handy} and {leitung mail} now fill in by themselves. The app takes name, mobile number and email address from whoever has the role “Leitung” in the team of the event. With several people, the name stands next to each number and address.
+- If the team changes, or a phone number or email address, the emails on the website follow by themselves.
+- **One insurance for all events:** Enter it once under “Settings”, “Insurance”. It then stands wherever an email uses {versicherung}.
+- An event can still have its own text for each of these. What you already entered for an event stays and has priority. Empty the field to use the automatic value.
+
 ## 0.0.34 – 2026-12-27
 
 ### New

@@ -611,7 +611,7 @@ async function teamTab(c, { e, canWrite, api, coreApi }) {
 			: h('p', { class: 'lr-muted' }, _t('No team members.')),
 		canWrite ? opener(_t('Add person'), h('div', { class: 'lr-form lr-formgrid' },
 			field(_t('Person'), window.LeiterrundeUI.personPicker({ persons, onChange: (id) => { pSel = id; } }), 12),
-			field(_t('Role'), roleI, 12),
+			field(_t('Role'), roleI, 12, _t('Families get the name, phone number and email address of whoever has the role "Leitung", if the emails of this event name them.')),
 			formActions(add))).el : null);
 }
 
@@ -2165,6 +2165,10 @@ async function viewTermin(v, ME, ctx) {
 /* ---- Emails to families ---- */
 
 const ownFieldsOf = (text, known) => [...new Set([...text.matchAll(/\{([\p{L}\p{N}][\p{L}\p{N} _-]{0,39})\}/gu)].map(m => m[1].toLowerCase()))].filter(n => !known.has(n));
+/** Filled in by themselves, from the team and the settings, unless the event has its own value. */
+const LEADER_NAMES = ['leitung', 'leitung handy', 'leitung mail'];
+const AUTO_NAMES = [...LEADER_NAMES, 'versicherung'];
+const autoSources = (names) => [names.some(n => LEADER_NAMES.includes(n)) ? _t('The people in charge come from the team: give them the role "Leitung". Their phone number and email address are under "People" in Leiterrunde.') : null, names.includes('versicherung') ? _t('The insurance is the same for all events. You enter it under "Settings", "Insurance".') : null].filter(Boolean).join(' ');
 const BANK_NAMES = ['konto', 'kontoinhaber', 'iban', 'bic', 'bank'];
 /** Sections {wenn x} ... {ende x} that the team switches on per event. */
 const SECTION = /\{wenn ([\p{L}\p{N}][\p{L}\p{N} _-]{0,34})\}\n?([\s\S]*?)\{ende \1\}\n?/giu;
@@ -2174,6 +2178,7 @@ const PLACEHOLDER_HINTS = {
 	beginn: _t('First day'), ende: _t('Last day'), ort: _t('Location'), beschreibung: _t('Description'), beitrag: _t('Amount for the whole family'),
 	familie: _t('Link to the family page'), absender: _t('Name of the sender'), zahlung: _t('Amount, bank account and reference'), überweisung: _t('Amount and reference, without the bank account'),
 	konto: _t('Bank account of the event: holder, IBAN, BIC and bank'), kontoinhaber: _t('Holder of the bank account'), iban: _t('IBAN of the bank account'), bic: _t('BIC of the bank account'), bank: _t('Name of the bank'),
+	leitung: _t('Who has the role "Leitung" in the team'), 'leitung handy': _t('Phone number of the people in charge'), 'leitung mail': _t('Email address of the people in charge'), versicherung: _t('Insurance from the settings'),
 	widerruf: _t('Link for the withdrawal'), kontakt: _t('Contact from the settings of the website plugin'),
 };
 const MAIL_ERRORS = {
@@ -2200,7 +2205,7 @@ function mailTextFields({ subject = '', body = '', known, onChange = () => {} })
 	return {
 		el: h('div', { class: 'lr-formgrid' }, field(_t('Subject'), subjectIn, 12), field(_t('Text'), bodyIn, 12),
 			h('div', { class: 'lr-f col-12' }, chips, h('p', { class: 'lr-small lr-muted' },
-				_t('Click to insert. You can also make up your own, for example {example}: you then fill it in per event.', { example: '{versicherung}' })),
+				_t('Click to insert. You can also make up your own, for example {example}: you then fill it in per event.', { example: '{treffpunkt}' })),
 				h('p', { class: 'lr-small lr-muted' }, _t('A section that only some events need goes between {start} and {end}. You switch it on per event.', { start: '{wenn vortreffen}', end: '{ende vortreffen}' })))),
 		get: () => ({ subject: subjectIn.value, body: bodyIn.value }),
 		set: (t) => { subjectIn.value = t.subject; bodyIn.value = t.body; onChange(); },
@@ -2225,9 +2230,11 @@ function mailComposer(e, api, data, templates, { confirmation = false, start = {
 		const all = subject + '\n' + body;
 		const sections = sectionNames(all);
 		const visible = withSections(all);
-		const names = ownFieldsOf(visible, known);
+		const used = ownFieldsOf(visible, known);
+		const names = used.filter(n => !AUTO_NAMES.includes(n));
+		const auto = used.filter(n => AUTO_NAMES.includes(n));
 		const missing = ownEventValues(visible);
-		const key = [sections, names, missing].map(x => x.join('|')).join('#');
+		const key = [sections, names, auto, missing].map(x => x.join('|')).join('#');
 		if (key === shown) return;
 		shown = key;
 		put(ownBox, sections.length ? h('section', { class: 'lr-settings-group' }, h('h4', {}, _t('Sections for this event')),
@@ -2242,6 +2249,13 @@ function mailComposer(e, api, data, templates, { confirmation = false, start = {
 				el.value = values.get(n) || '';
 				return field('{' + n + '}', el, 12);
 			}))) : null,
+		auto.length ? h('section', { class: 'lr-settings-group' }, h('h4', {}, _t('Filled in automatically')),
+			h('p', { class: 'lr-small lr-muted' }, autoSources(auto) + ' ' + _t('Only enter something here if it is different for this event.')),
+			h('div', { class: 'lr-formgrid' }, ...auto.map(n => {
+				const el = h('textarea', { rows: 1, maxlength: 2000, placeholder: data.auto[n] || _t('Not entered yet'), oninput: () => values.set(n, el.value) });
+				el.value = values.get(n) || '';
+				return field('{' + n + '}', el, 12);
+			}))) : null,
 		missingNote(missing.filter(n => !BANK_NAMES.includes(n)), (names) => _t('Not entered for this event yet: {names}. Add it under "Settings".', { names })),
 		missingNote(missing.filter(n => BANK_NAMES.includes(n)), (names) => (e.bank_account_id ? _t('The bank account has no value for {names}. Add it in the finance app under "Bank accounts".', { names })
 			: _t('No bank account chosen yet for {names}. Choose it under "Settings", "Prices and bank account".', { names }))));
@@ -2249,7 +2263,7 @@ function mailComposer(e, api, data, templates, { confirmation = false, start = {
 	const missingNote = (names, sentence) => (names.length ? h('p', { class: 'lr-eventerror' }, sentence(names.map(n => '{' + n + '}').join(', '))) : null);
 	const withSections = (all) => all.replace(SECTION, (_, n, inner) => (values.get('wenn ' + n.toLowerCase()) ? inner : ''));
 	const ownEventValues = (all) => ['ort', 'beschreibung', ...BANK_NAMES].filter(n => all.toLowerCase().includes('{' + n + '}') && !data.event_values[n]);
-	const text = mailTextFields({ subject: start.subject, body: start.body, known: confirmation ? data.known.confirmation : data.known.message, onChange: () => drawOwn() });
+	const text = mailTextFields({ subject: start.subject, body: start.body, known: [...(confirmation ? data.known.confirmation : data.known.message), ...AUTO_NAMES], onChange: () => drawOwn() });
 	const fields = () => {
 		const { subject, body } = text.get();
 		const all = subject + '\n' + body;
@@ -2449,7 +2463,7 @@ async function confirmationSection(c, ctx) {
 			h('div', { class: 'lr-regstate-text' }, h('div', {}, h('strong', {}, _t('Confirmation email')), ' ',
 				h('span', { class: 'lr-badge ' + (own && !data.confirmation_missing.length ? 'ok' : 'missing') }, own ? _t('Own text') : _t('Usual text'))),
 			h('div', { class: 'lr-small lr-muted' }, own ? own.subject : _t('Every family gets it when the registration is confirmed. You can write your own with location, meeting point and insurance.')),
-			own && data.confirmation_missing.length ? h('p', { class: 'lr-eventerror' }, _t('Families get the usual confirmation until these are filled in: {names}', { names: data.confirmation_missing.map(n => '{' + n + '}').join(', ') })) : null,
+			own && data.confirmation_missing.length ? h('p', { class: 'lr-eventerror' }, _t('Families get the usual confirmation until these are filled in: {names}', { names: data.confirmation_missing.map(n => '{' + n + '}').join(', ') }), ' ', autoSources(data.confirmation_missing)) : null,
 			own && data.website_ready === false ? h('p', { class: 'lr-eventerror' }, _t('The plugin on the website is too old for this. Families get the usual confirmation until you update it to 3.10.0 or newer.')) : null),
 			h('div', { class: 'lr-regstate-actions' },
 				own ? h('button', { class: 'lr-btn quiet', type: 'button', onclick: usual }, _t('Usual text')) : null,
@@ -2461,7 +2475,7 @@ async function confirmationSection(c, ctx) {
 async function viewMailTemplates(v, ME, { api }) {
 	const data = await api('/mail-templates');
 	const reload = () => viewMailTemplates(v, ME, { api });
-	const known = ['kind', 'eltern', 'veranstaltung', 'zeitraum', 'beginn', 'ende', 'ort', 'beschreibung', 'beitrag', 'familie', 'absender', ...BANK_NAMES, 'zahlung', 'überweisung', 'widerruf', 'kontakt'];
+	const known = ['kind', 'eltern', 'veranstaltung', 'zeitraum', 'beginn', 'ende', 'ort', 'beschreibung', 'beitrag', 'familie', 'absender', ...BANK_NAMES, ...AUTO_NAMES, 'zahlung', 'überweisung', 'widerruf', 'kontakt'];
 	const box = h('div', {});
 	const edit = (t) => {
 		const name = h('input', { type: 'text', maxlength: 100, value: t.name || '' });
@@ -2505,6 +2519,7 @@ async function viewSettings(v, ME) {
 		may('events.write') ? [_t('Event templates'), _t('Defaults for new events, with questions for the form and timelines.'), '#/einstellungen/vorlagen'] : null,
 		may('messages.send') ? [_t('Email templates'), _t('Texts for messages and confirmations.'), '#/einstellungen/e-mail-vorlagen'] : null,
 		may('messages.send', 'events.write') ? [_t('Sender'), _t('Name and reply address of the emails.'), '#/einstellungen/absender'] : null,
+		may('messages.send', 'events.write') ? [_t('Insurance'), _t('Text for the emails, the same for all events.'), '#/einstellungen/versicherung'] : null,
 		may('settings.manage', 'presale.verify') ? [_t('Partner associations'), _t('Associations whose members count as members, and when to check again.'), '#/einstellungen/partnerverbaende'] : null,
 		window.OC?.isUserAdmin?.() ? [_t('Connection to the website'), _t('Address and secret for the website. Opens the Nextcloud administration.'), OC.generateUrl('/settings/admin/leiterrunde')] : null,
 	].filter(Boolean);
@@ -2521,6 +2536,17 @@ async function viewMailSender(v, ME, { api }) {
 		field(_t('Name of the sender'), sender, 6, _t('Also used for {name}.', { name: '{absender}' })), field(_t('Replies go to'), replyTo, 6)),
 	formActions(h('button', { class: 'lr-btn', type: 'button', onclick: async () => {
 		try { await api('/mail-sender', { method: 'PUT', json: { sender_name: sender.value, reply_to: replyTo.value } }); toast(_t('Saved'), false); reload(); } catch (er) { toast(er.message); }
+	} }, _t('Save')))));
+}
+
+async function viewInsurance(v, ME, { api }) {
+	const data = await api('/mail-templates');
+	const text = h('textarea', { rows: 4, maxlength: 2000 });
+	text.value = data.insurance;
+	put(v, lrPageHeader({ kicker: settingsBack(), title: _t('Insurance') }), h('div', { class: 'lr-form' }, h('div', { class: 'lr-formgrid' },
+		field(_t('Insurance for the participants'), text, 12, _t('Stands in every email that uses {name}. An event can have its own text. The website gets changes within 15 minutes.', { name: '{versicherung}' }))),
+	formActions(h('button', { class: 'lr-btn', type: 'button', onclick: async () => {
+		try { await api('/mail-insurance', { method: 'PUT', json: { insurance: text.value } }); toast(_t('Saved'), false); } catch (er) { toast(er.message); }
 	} }, _t('Save')))));
 }
 
@@ -2550,6 +2576,7 @@ mountApp({
 		'#/einstellungen/vorlagen': viewTemplates,
 		'#/einstellungen/e-mail-vorlagen': viewMailTemplates,
 		'#/einstellungen/absender': viewMailSender,
+		'#/einstellungen/versicherung': viewInsurance,
 		'#/einstellungen/partnerverbaende': viewPartners,
 		// Addresses from before 0.0.24, for bookmarks and links in other apps.
 		'#/templates': viewTemplates,

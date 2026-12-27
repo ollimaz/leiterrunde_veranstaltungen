@@ -76,7 +76,6 @@ class EventMapper extends QBMapper {
 		return $this->findEntities($qb);
 	}
 
-	/** Push all published events again with the next SyncRetryJob run. */
 	/** Send events with a chosen bank account to the website again. */
 	public function markBankAccountsForSync(): void {
 		$qb = $this->db->getQueryBuilder();
@@ -87,6 +86,24 @@ class EventMapper extends QBMapper {
 		$qb->executeStatement();
 	}
 
+	/** @return Event[] published events with their own confirmation email */
+	public function findPublishedWithConfirmation(): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->eq('status', $qb->createNamedParameter('published')))
+			->andWhere($qb->expr()->isNotNull('mail_confirmation'));
+		return $this->findEntities($qb);
+	}
+
+	public function markForSync(int $id): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('sync_pending', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
+		$qb->executeStatement();
+	}
+
+	/** Push all published events again with the next SyncRetryJob run. */
 	public function markPublishedForSync(): void {
 		$qb = $this->db->getQueryBuilder();
 		$qb->update($this->getTableName())

@@ -33,6 +33,7 @@ use OCA\LeiterrundeVeranstaltungen\Service\EventMilestoneService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventTemplateService;
 use OCA\LeiterrundeVeranstaltungen\Service\KioskService;
 use OCA\LeiterrundeVeranstaltungen\Service\MailContext;
+use OCA\LeiterrundeVeranstaltungen\Service\MailText;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationAccessService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
 use OCA\LeiterrundeVeranstaltungen\Service\ScheduleService;
@@ -394,13 +395,15 @@ class EventsController extends ApiController {
 	public function teamAdd(int $id, int $person_id, ?string $role = null): JSONResponse {
 		return $this->wrap(function () use ($id, $person_id, $role) {
 			$this->perm->require('events.write');
-			$this->mapper->find($id);
+			$event = $this->mapper->find($id);
 			$this->personMapper->find($person_id);
 			$t = new EventTeam();
 			$t->setEventId($id);
 			$t->setPersonId($person_id);
 			$t->setRole($role);
-			return new JSONResponse($this->teamMapper->insert($t)->jsonSerialize(), Http::STATUS_CREATED);
+			$t = $this->teamMapper->insert($t);
+			$this->teamChanged($event, $t);
+			return new JSONResponse($t->jsonSerialize(), Http::STATUS_CREATED);
 		});
 	}
 
@@ -413,8 +416,17 @@ class EventsController extends ApiController {
 				throw new ApiException('Not found', 404);
 			}
 			$this->teamMapper->delete($t);
+			$this->teamChanged($this->mapper->find($id), $t);
 			return ['ok' => true];
 		});
+	}
+
+	/** The website keeps a copy of the confirmation, and that can name the people in charge. */
+	private function teamChanged(Event $event, EventTeam $member): void {
+		if ($event->getStatus() === 'published' && MailContext::isLeader($member->getRole()) && MailText::confirmationNamesLeaders($event)) {
+			$event->setSyncPending(true);
+			$this->syncService->push($event); // keeps it pending if the website does not answer
+		}
 	}
 
 	/* ---- Kosten / Kalkulation ---- */

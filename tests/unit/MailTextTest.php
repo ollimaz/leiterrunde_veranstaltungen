@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\LeiterrundeVeranstaltungen\Tests\Unit;
 
+use OCA\Leiterrunde\Db\Person;
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCA\LeiterrundeVeranstaltungen\Service\MailContext;
@@ -99,5 +100,50 @@ class MailTextTest extends TestCase {
 		$this->assertNull(MailText::confirmation($this->event([], $text), MailContext::accountValues(null)));
 		$this->assertSame(['bic'], MailText::missing('{iban} {bic}', $this->event(), $context));
 		$this->assertSame([], MailText::own('{konto} {kontoinhaber} {iban} {bic} {bank}'));
+	}
+
+	private function person(string $first, string $last, ?string $mobile, ?string $phone = null, ?string $email = null): Person {
+		$p = new Person();
+		$p->setFirstName($first);
+		$p->setLastName($last);
+		$p->setMobile($mobile);
+		$p->setPhone($phone);
+		$p->setEmail($email);
+		return $p;
+	}
+
+	public function testLeadersAndInsuranceFillInByThemselves(): void {
+		$text = ['subject' => 'x', 'body' => '{leitung}|{Leitung Handy}|{leitung mail}|{versicherung}'];
+		$context = ['versicherung' => 'Muster AG'] + MailContext::leaderValues([$this->person('Anna', 'Muster', '0151 1', '05241 1', 'anna@example.org')]);
+		$this->assertSame('Anna Muster|0151 1|anna@example.org|Muster AG', MailText::confirmation($this->event([], $text), $context)['body']);
+		// What the team entered for this event wins.
+		$own = $this->event(['versicherung' => 'Andere AG', 'leitung handy' => '0160 2'], $text);
+		$this->assertSame('Anna Muster|0160 2|anna@example.org|Andere AG', MailText::confirmation($own, $context)['body']);
+		$this->assertTrue(MailText::confirmationNamesLeaders($own));
+		$this->assertFalse(MailText::confirmationNamesLeaders($this->event([], ['subject' => 'x', 'body' => '{versicherung}'])));
+		// Nobody in charge yet: the usual confirmation, no gap.
+		$this->assertNull(MailText::confirmation($this->event([], $text), ['versicherung' => 'Muster AG'] + MailContext::leaderValues([])));
+	}
+
+	public function testSeveralLeadersKeepTheirNumbersApart(): void {
+		$this->assertSame(
+			['leitung' => 'Anna Muster und Ben Beispiel', 'leitung handy' => '05241 1 (Anna Muster), 0160 2 (Ben Beispiel)', 'leitung mail' => 'ben@example.org (Ben Beispiel)'],
+			MailContext::leaderValues([$this->person('Anna', 'Muster', '', '05241 1'), $this->person('Ben', 'Beispiel', '0160 2', null, 'ben@example.org')])
+		);
+	}
+
+	public function testOnlyTheLeaderRoleCounts(): void {
+		foreach (['Leitung', ' leitung ', 'Verantwortliche Leitung', 'Lagerleitung', 'Haupt-Leitung'] as $role) {
+			$this->assertTrue(MailContext::isLeader($role), $role);
+		}
+		foreach ([null, '', 'Leiter/in', 'Betreuer/in', 'Stellvertretende Leitung', 'Küchenleitung', 'Leitung Küche'] as $role) {
+			$this->assertFalse(MailContext::isLeader($role), (string)$role);
+		}
+	}
+
+	public function testSettingTextIsCleanedAndLimited(): void {
+		$this->assertSame("a\nb", MailText::setting(" a\r\nb\0 "));
+		$this->expectException(ApiException::class);
+		MailText::setting(str_repeat('x', 2001));
 	}
 }

@@ -124,3 +124,8 @@ if (!class_exists(\OCP\Defaults::class)) {
 if (!interface_exists(\OCP\Migration\IRepairStep::class)) {
 	eval('namespace OCP\Migration; interface IOutput { public function info($message); public function warning($message); } interface IRepairStep { public function getName(); public function run(IOutput $output); }');
 }
+
+if (!class_exists(\OCP\BackgroundJob\TimedJob::class)) {
+	eval('namespace OCP\AppFramework\Utility; interface ITimeFactory {}');
+	eval('namespace OCP\BackgroundJob; abstract class TimedJob { public function __construct($time) {} protected function setInterval(int $seconds): void {} abstract protected function run($argument): void; }');
+}

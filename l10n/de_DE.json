@@ -1210,7 +1210,21 @@
         "The form asks for these in addition to name, date of birth, contact details and emergency contacts. If you change or remove a field, the answers already given are kept.": "Diese Felder fragt das Formular zusätzlich zu Name, Geburtsdatum, Kontaktdaten und Notfallkontakten ab. Änderst oder entfernst du ein Feld, bleiben die bisherigen Antworten erhalten.",
         "New events from this template start with these fields. You can change them per event.": "Neue Veranstaltungen aus dieser Vorlage starten mit diesen Feldern. Du kannst sie je Veranstaltung ändern.",
         "Field sets can be shared by multiple templates. A template can add its own fields or change a shared one just for itself.": "Feld-Sets können von mehreren Vorlagen gemeinsam verwendet werden. Eine Vorlage kann eigene Felder ergänzen oder ein gemeinsames Feld nur für sich ändern.",
-        "New events without a template start with these fields. Templates have their own.": "Neue Veranstaltungen ohne Vorlage starten mit diesen Feldern. Vorlagen haben ihre eigenen."
+        "New events without a template start with these fields. Templates have their own.": "Neue Veranstaltungen ohne Vorlage starten mit diesen Feldern. Vorlagen haben ihre eigenen.",
+        "The people in charge come from the team: give them the role \"Leitung\". Their phone number and email address are under \"People\" in Leiterrunde.": "Die Leitung kommt aus dem Team: Gebt der Person dort die Rolle „Leitung“. Handynummer und E-Mail-Adresse stehen in Leiterrunde unter „Personen“.",
+        "The insurance is the same for all events. You enter it under \"Settings\", \"Insurance\".": "Die Versicherung ist für alle Veranstaltungen gleich. Ihr tragt sie unter „Einstellungen“, „Versicherung“ ein.",
+        "Who has the role \"Leitung\" in the team": "Wer im Team die Rolle „Leitung“ hat",
+        "Phone number of the people in charge": "Handynummer der Leitung",
+        "Email address of the people in charge": "E-Mail-Adresse der Leitung",
+        "Insurance from the settings": "Versicherung aus den Einstellungen",
+        "Filled in automatically": "Automatisch ausgefüllt",
+        "Only enter something here if it is different for this event.": "Tragt hier nur etwas ein, wenn es bei dieser Veranstaltung anders ist.",
+        "Not entered yet": "Noch nicht eingetragen",
+        "Insurance": "Versicherung",
+        "Text for the emails, the same for all events.": "Text für die E-Mails, gleich für alle Veranstaltungen.",
+        "Insurance for the participants": "Versicherung für die Teilnehmenden",
+        "Stands in every email that uses {name}. An event can have its own text. The website gets changes within 15 minutes.": "Steht in jeder E-Mail, die {name} verwendet. Eine Veranstaltung kann einen eigenen Text haben. Änderungen kommen innerhalb von 15 Minuten auf der Website an.",
+        "Families get the name, phone number and email address of whoever has the role \"Leitung\", if the emails of this event name them.": "Familien bekommen Name, Handynummer und E-Mail-Adresse der Person mit der Rolle „Leitung“, wenn die E-Mails dieser Veranstaltung sie nennen."
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }

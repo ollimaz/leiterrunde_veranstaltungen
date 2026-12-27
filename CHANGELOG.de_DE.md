@@ -2,6 +2,15 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.35 – 2026-12-27
+
+### Neu
+
+- **Leitung in der Anmeldebestätigung:** {leitung}, {leitung handy} und {leitung mail} füllen sich jetzt von selbst aus. Die App nimmt Name, Handynummer und E-Mail-Adresse von der Person, die im Team der Veranstaltung die Rolle „Leitung“ hat. Sind es mehrere, steht der Name bei jeder Nummer und Adresse dabei.
+- Ändert sich das Team, eine Handynummer oder eine E-Mail-Adresse, ziehen die E-Mails der Website von selbst nach.
+- **Eine Versicherung für alle Veranstaltungen:** Ihr tragt sie einmal unter „Einstellungen“, „Versicherung“ ein. Sie steht dann überall, wo eine E-Mail {versicherung} verwendet.
+- Eine Veranstaltung kann für all das weiter einen eigenen Text haben. Was ihr bei einer Veranstaltung schon eingetragen habt, bleibt und hat Vorrang. Leert das Feld, damit der automatische Wert gilt.
+
 ## 0.0.34 – 2026-12-27
 
 ### Neu
