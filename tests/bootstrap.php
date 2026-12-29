@@ -135,8 +135,20 @@ if (!interface_exists(\OCP\App\IAppManager::class)) {
 }
 
 if (!interface_exists(\OCP\Share\IManager::class)) {
-	eval('namespace OCP; class Constants { public const PERMISSION_READ = 1; public const PERMISSION_CREATE = 4; public const PERMISSION_SHARE = 16; } class HintException extends \Exception { public function getHint(): string { return $this->getMessage(); } } interface IURLGenerator { public function linkToRouteAbsolute(string $routeName, array $arguments = []): string; public function getAbsoluteURL(string $url): string; }');
+	eval('namespace OCP; class Constants { public const PERMISSION_READ = 1; public const PERMISSION_CREATE = 4; public const PERMISSION_SHARE = 16; } class HintException extends \Exception { public function getHint(): string { return $this->getMessage(); } } interface IURLGenerator { public function linkToRouteAbsolute(string $routeName, array $arguments = []): string; public function getAbsoluteURL(string $url): string; public function imagePath(string $appName, string $file): string; }');
 	eval('namespace OCP\Files; class NotFoundException extends \Exception {} class NotPermittedException extends \Exception {} interface Folder { public function nodeExists($path); public function get($path); public function newFolder($path); public function getId(); public function getMountPoint(); } interface IRootFolder { public function getUserFolder($userId); }');
 	eval('namespace OCP\Share\Exceptions; class ShareNotFound extends \Exception {}');
 	eval('namespace OCP\Share; interface IShare { public const TYPE_LINK = 3; public function setNode($node); public function getNode(); public function getNodeId(); public function setShareType($type); public function getShareType(); public function setSharedBy($uid); public function setPermissions($permissions); public function getPermissions(); public function setLabel($label); public function setNote($note); public function setHideDownload(bool $hide); public function getToken(); public function getFullId(); } interface IManager { public function newShare(); public function createShare(IShare $share); public function deleteShare(IShare $share); public function getShareById($id); }');
+}
+
+if (!interface_exists(\OCP\Notification\IManager::class)) {
+	eval('namespace OCP\Notification; class AlreadyProcessedException extends \RuntimeException {} class UnknownNotificationException extends \InvalidArgumentException {} interface INotifier {} interface INotification { public function setApp(string $app): self; public function getApp(): string; public function setUser(string $user): self; public function getUser(): string; public function setDateTime(\DateTime $dateTime): self; public function setObject(string $type, string $id): self; public function getObjectId(): string; public function setSubject(string $subject, array $parameters = []): self; public function getSubject(): string; public function setParsedSubject(string $subject): self; public function setParsedMessage(string $message): self; public function setIcon(string $icon): self; public function setLink(string $link): self; } interface IManager { public function createNotification(): INotification; public function notify(INotification $notification): void; public function defer(): bool; public function flush(): void; }');
+}
+
+if (!class_exists(\OCP\AppFramework\Db\DoesNotExistException::class)) {
+	eval('namespace OCP\AppFramework\Db; class DoesNotExistException extends \Exception {}');
+}
+
+if (!interface_exists(\OCP\L10N\IFactory::class)) {
+	eval('namespace OCP\L10N; interface IFactory { public function get($app, $lang = null, $locale = null); }');
 }

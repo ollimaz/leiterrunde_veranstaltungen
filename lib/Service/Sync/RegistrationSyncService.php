@@ -23,6 +23,7 @@ use OCA\LeiterrundeVeranstaltungen\Service\ManualRegistrationService;
 use OCA\LeiterrundeVeranstaltungen\Service\MemberListService;
 use OCA\LeiterrundeVeranstaltungen\Service\MembershipService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
+use OCA\LeiterrundeVeranstaltungen\Service\RegistrationNotifyService;
 use OCA\LeiterrundeVeranstaltungen\Service\TicketService;
 
 use OCA\Leiterrunde\Exception\ApiException;
@@ -46,6 +47,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		private FamilyProfileService $profiles,
 		private EventSyncService $events,
 		private ActivityGuardService $activity,
+		private RegistrationNotifyService $notify,
 	) {
 	}
 
@@ -277,6 +279,9 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 			return $r->getId() === null ? $this->regMapper->insert($r) : $this->regMapper->update($r);
 		});
 
+		if ($isNew) {
+			$this->notify->registered($r);
+		}
 		if ($r->getStatus() === 'active') {
 			$this->approval->ensureObligation($event, $r);
 		}

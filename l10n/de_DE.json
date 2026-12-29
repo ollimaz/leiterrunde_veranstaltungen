@@ -1,5 +1,6 @@
 {
     "translations": {
+        "New registration for %s": "Neue Anmeldung für %s",
         "This child is registered more than once for this event.": "Dieses Kind ist für diese Veranstaltung mehrfach angemeldet.",
         "Registered twice?": "Doppelt angemeldet?",
         "Only possible double registrations": "Nur mögliche doppelte Anmeldungen",

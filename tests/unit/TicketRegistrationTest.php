@@ -44,6 +44,8 @@ class TicketRegistrationTest extends TestCase {
 	/** What the families' records say about the next registration. */
 	private array $sameFamily = ['guardians' => [], 'children' => []];
 	private RegistrationSyncService $sync;
+	/** @var int[] registrations the team was told about */
+	private array $notified = [];
 	private MembershipService $memberships;
 
 	protected function setUp(): void {
@@ -64,8 +66,8 @@ class TicketRegistrationTest extends TestCase {
 			return $this->regs[] = $r;
 		});
 		$regs->method('update')->willReturnArgument(0);
-		$regs->method('findByRemote')->willReturn(null);
 		$filter = fn (callable $f) => array_values(array_filter($this->regs, $f));
+		$regs->method('findByRemote')->willReturnCallback(fn ($e, $id) => $filter(fn ($r) => $r->getRemoteRegId() === $id)[0] ?? null);
 		$regs->method('findForBooking')->willReturnCallback(fn ($e, $b) => $filter(fn ($r) => $r->getBookingId() === $b));
 		$regs->method('findForEvent')->willReturnCallback(fn () => array_reverse($this->regs));
 		$events->method('locked')->willReturnCallback(function ($id, callable $fn) {
@@ -115,11 +117,16 @@ class TicketRegistrationTest extends TestCase {
 			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class));
 		$list = $this->createMock(MemberListService::class);
 		$list->method('check')->willReturnCallback(fn ($n, $f) => $n === '123' && $f === 'Mia');
+		$notify = $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\RegistrationNotifyService::class);
+		$notify->method('registered')->willReturnCallback(function ($r): void {
+			$this->notified[] = $r->getId();
+		});
 		$this->sync = new RegistrationSyncService($events, $regs, $modules, $families, $approval, $this->memberships,
 			$this->createMock(FlyerSyncService::class), $list,
 			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyProfileService::class),
 			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService::class),
-			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\ActivityGuardService::class));
+			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\ActivityGuardService::class),
+			$notify);
 	}
 
 	private function register(array $extra = [], string $first = 'Mia'): array {
@@ -128,6 +135,12 @@ class TicketRegistrationTest extends TestCase {
 			'id' => 'r' . ++$n, 'event_id' => 'x', 'name' => $first . ' Test',
 			'child' => ['first_name' => $first, 'last_name' => 'Test', 'birthdate' => '2014-03-02'],
 		]]);
+	}
+
+	public function testTheTeamHearsOnceAboutANewRegistration(): void {
+		$this->register(['id' => 'same']);
+		$this->register(['id' => 'same', 'phone' => '0221 1']);
+		$this->assertSame([1], $this->notified);
 	}
 
 	private int $locks = 0;

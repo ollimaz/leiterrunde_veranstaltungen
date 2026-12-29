@@ -30,10 +30,11 @@ class Application extends App implements IBootstrap {
 			'OCA\Leiterrunde\Module\RegisterModulesEvent',
 			RegisterVeranstaltungenModule::class
 		);
-		// Widgets brauchen Core-Klassen — bei deaktivierter Core-App würden
+		// Widgets und Benachrichtigungen brauchen Core-Klassen — bei deaktivierter Core-App würden
 		// sie fremde Seiten (z.B. das Dashboard) zum Fehler machen.
 		if (Server::get(IAppManager::class)->isEnabledForAnyone(self::CORE_APP_ID)) {
 			$context->registerDashboardWidget(\OCA\LeiterrundeVeranstaltungen\Dashboard\VeranstaltungenWidget::class);
+			$context->registerNotifierService(\OCA\LeiterrundeVeranstaltungen\Notification\Notifier::class);
 		}
 	}
 

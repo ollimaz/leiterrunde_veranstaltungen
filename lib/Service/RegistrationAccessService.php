@@ -37,6 +37,14 @@ class RegistrationAccessService {
 		return $this->perm->has('registrations.details') || in_array($eventId, $this->ownEvents(), true);
 	}
 
+	/** The same for another account, for notifications: nobody has to be logged in there. */
+	public function userSeesDetails(string $uid, int $eventId): bool {
+		if (!$this->perm->has('registrations.read', $uid)) {
+			return false;
+		}
+		return $this->perm->has('registrations.details', $uid) || in_array($eventId, $this->eventsOf($uid), true);
+	}
+
 	/** @throws ApiException */
 	public function requireDetails(int $eventId): void {
 		$this->perm->require('registrations.read');
@@ -62,7 +70,11 @@ class RegistrationAccessService {
 	 * @return int[]
 	 */
 	private function ownEvents(): array {
-		$uid = $this->perm->requireLoggedIn()->getUID();
+		return $this->eventsOf($this->perm->requireLoggedIn()->getUID());
+	}
+
+	/** @return int[] */
+	private function eventsOf(string $uid): array {
 		if (!isset($this->teams[$uid])) {
 			$person = $this->persons->findByUserId($uid);
 			$this->teams[$uid] = $person === null ? [] : $this->team->eventIdsForPerson($person->getId());

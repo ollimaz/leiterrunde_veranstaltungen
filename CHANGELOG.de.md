@@ -2,6 +2,14 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.43 – 2026-12-29
+
+### Neu
+
+- **Benachrichtigung bei neuen Anmeldungen:** Meldet sich eine Familie über die Website an, bekommt das Team der Veranstaltung eine Benachrichtigung in Nextcloud. Darin steht, ob die Anmeldung bestätigt ist, auf Freigabe wartet oder auf der Warteliste steht.
+- Sie geht nur an Personen im Team der Veranstaltung, die mit einem Nextcloud-Konto verknüpft sind und Anmeldungen sehen dürfen. Anmeldungen, die ihr von Hand eintragt, lösen keine aus.
+- Ausschalten könnt ihr sie zusammen mit den anderen Benachrichtigungen: in den Einstellungen der Leiterrunde unter „Nextcloud-Benachrichtigung senden“.
+
 ## 0.0.42 – 2026-12-29
 
 ### Neu

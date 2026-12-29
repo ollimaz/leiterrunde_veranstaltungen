@@ -2,6 +2,14 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.43 – 2026-12-29
+
+### New
+
+- **Notification for new registrations:** when a family registers on the website, the team of the event gets a notification in Nextcloud. It says whether the registration is confirmed, waiting for approval or on the waiting list.
+- Only people in the team of the event whose person is linked to a Nextcloud account and who may see registrations get it. Registrations you enter by hand send none.
+- You switch this off together with the other notifications: in the settings of Leiterrunde, "Send Nextcloud notification".
+
 ## 0.0.42 – 2026-12-29
 
 ### New
