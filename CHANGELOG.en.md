@@ -2,6 +2,12 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.42 – 2026-12-29
+
+### New
+
+- **Tags in event templates:** under "Settings → Event templates" you now also choose the tags and the visibility on the website. New events from the template start with them, and you can still change them for each event. Existing events stay as they are.
+
 ## 0.0.41 – 2026-12-28
 
 ### New

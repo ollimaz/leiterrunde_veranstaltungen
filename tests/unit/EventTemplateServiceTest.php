@@ -51,6 +51,31 @@ class EventTemplateServiceTest extends TestCase {
 		}
 	}
 
+	public function testTagsAndVisibilityOfTheTemplateReachNewEvents(): void {
+		$svc = $this->svc();
+		$svc->save('alt', $this->validTemplate());
+		$this->assertSame(['list', null], [$svc->get('alt')['web_visibility'], $svc->get('alt')['web_tags']]);
+
+		$svc->save('minis', $this->validTemplate(['web_visibility' => 'tag', 'web_tags' => ' Minis, große  Fahrt,minis']));
+		$event = new Event();
+		$svc->applyTo($event, 'minis', [], '2027-07-01');
+		$this->assertSame(['tag', 'minis, große fahrt'], [$event->getWebVisibility(), $event->getWebTags()]);
+
+		// Built-in templates that nobody changed have no entry for this.
+		$event = new Event();
+		$svc->applyTo($event, 'zeltlager', [], '2027-07-01');
+		$this->assertSame(['list', null], [$event->getWebVisibility(), $event->getWebTags()]);
+
+		foreach ([['web_visibility' => 'tag'], ['web_visibility' => 'secret'], ['web_tags' => 'a"]'], ['web_tags' => ['x']]] as $bad) {
+			try {
+				$svc->normalize('minis', $this->validTemplate($bad));
+				$this->fail('accepted ' . json_encode($bad));
+			} catch (ApiException $e) {
+				$this->assertSame(422, $e->getStatus());
+			}
+		}
+	}
+
 	public function testAudiencesAndDurations(): void {
 		$list = [];
 		foreach ($this->svc()->list() as $t) {

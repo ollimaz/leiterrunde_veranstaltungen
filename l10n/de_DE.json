@@ -1233,6 +1233,8 @@
         "Hidden on the website": "Auf der Website ausgeblendet",
         "On the website with tag": "Mit Schlagwort auf der Website",
         "Visibility": "Sichtbarkeit",
+        "New events from this template start with this visibility and these tags. You can change them per event.": "Neue Veranstaltungen aus dieser Vorlage starten mit dieser Sichtbarkeit und diesen Schlagwörtern. Du kannst beides pro Veranstaltung ändern.",
+        "Tags: {tags}": "Schlagwörter: {tags}",
         "Show everywhere": "Überall zeigen",
         "In the overview and in all lists of events.": "In der Übersicht und in allen Listen mit Veranstaltungen.",
         "Only in lists with a tag": "Nur in Listen mit Schlagwort",

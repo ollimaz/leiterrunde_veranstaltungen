@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\LeiterrundeVeranstaltungen\Service;
 
 use OCA\Leiterrunde\Exception\ApiException;
+use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCP\IL10N;
 
 /**
@@ -421,6 +422,14 @@ class EventTemplateService {
 		if ($validateReferences && $milestoneSet !== null && $this->getMilestoneSet($milestoneSet) === null) {
 			throw new ApiException('Unknown timeline preset', 422);
 		}
+		$visibility = self::stringValue($input['web_visibility'] ?? null, 'Invalid visibility') ?: Event::WEB_LIST;
+		if (!in_array($visibility, [Event::WEB_LIST, Event::WEB_TAG, Event::WEB_OFF], true)) {
+			throw new ApiException('Invalid visibility', 422);
+		}
+		$tags = WebTags::normalize(self::stringValue($input['web_tags'] ?? null, 'A tag has at most 40 letters, digits, spaces and hyphens'));
+		if ($visibility === Event::WEB_TAG && $tags === null) {
+			throw new ApiException('Please enter at least one tag', 422);
+		}
 		return [
 			'label' => $label,
 			'audience' => $audience,
@@ -431,6 +440,8 @@ class EventTemplateService {
 			'bank_account_id' => self::nullableInt($input['bank_account_id'] ?? null, 1, PHP_INT_MAX, 'Invalid bank account'),
 			'contact_email' => MailText::email(self::stringValue($input['contact_email'] ?? '', 'Please enter a valid email address')),
 			'mail_template_id' => self::nullableInt($input['mail_template_id'] ?? null, 1, PHP_INT_MAX, 'Invalid template'),
+			'web_visibility' => $visibility,
+			'web_tags' => $tags,
 			'reg_deadline_offset' => self::nullableInt($input['reg_deadline_offset'] ?? null, -365, 365, 'Invalid registration deadline offset'),
 			'reg_fields_set' => $regFieldsSet,
 			'reg_fields' => self::normalizeRegFields($input['reg_fields'] ?? []),
@@ -689,7 +700,7 @@ class EventTemplateService {
 	 * Template-Defaults auf ein neues Event anwenden (nur ungesetzte Felder).
 	 * @param array $provided already-set field keys
 	 */
-	public function applyTo(\OCA\LeiterrundeVeranstaltungen\Db\Event $event, string $templateId, array $provided, string $startDate): void {
+	public function applyTo(Event $event, string $templateId, array $provided, string $startDate): void {
 		$t = $this->get($templateId);
 		if ($t === null) {
 			return;
@@ -722,6 +733,8 @@ class EventTemplateService {
 		if (!isset($provided['contact_email'])) {
 			$event->setContactEmail($t['contact_email'] ?? null);
 		}
+		$event->setWebVisibility($t['web_visibility'] ?? Event::WEB_LIST);
+		$event->setWebTags($t['web_tags'] ?? null);
 		if (!isset($provided['reg_fields'])) {
 			$event->setRegFields((string)json_encode($t['reg_fields'], JSON_UNESCAPED_UNICODE));
 		}

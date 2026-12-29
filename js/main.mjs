@@ -508,18 +508,17 @@ async function registrationSection(c, ctx) {
 const WEB_SHORTCODE = 'leiterrunde_veranstaltungen'; // the list of the WordPress plugin
 const splitTags = (text) => [...new Set(text.split(',').map(t => t.trim().replace(/\s+/g, ' ').toLowerCase()).filter(Boolean))];
 
-/** Where the website shows the event, and with which tags. */
-function visibilityForm(ctx) {
-	const { e } = ctx;
-	const current = e.web_visibility || 'list';
+/** Choice where the website shows an event, and with which tags; start is an event or a template. */
+function visibilityFields(start) {
+	const current = start.web_visibility || 'list';
 	const choice = (value, title, hint) => h('label', { class: 'lr-choice' },
-		h('input', { type: 'radio', name: 'lr-visibility-' + e.id, value, ...(value === current ? { checked: true } : {}) }),
+		h('input', { type: 'radio', name: 'lr-visibility-' + (start.id ?? 'new'), value, ...(value === current ? { checked: true } : {}) }),
 		h('span', {}, title, h('span', { class: 'lr-small lr-muted' }, hint)));
 	const choices = h('div', { class: 'lr-choices', role: 'radiogroup', 'aria-label': _t('Visibility') },
 		choice('list', _t('Show everywhere'), _t('In the overview and in all lists of events.')),
 		choice('tag', _t('Only in lists with a tag'), _t('Not in the overview and not in the search of the website. Whoever has the link can open the page.')),
 		choice('off', _t('Do not show'), _t('No page and no registration. Families who are already registered still get their emails.')));
-	const tags = input('text', e.web_tags, { maxlength: 500, placeholder: _t('e.g. altar servers, camp') });
+	const tags = input('text', start.web_tags, { maxlength: 500, placeholder: _t('e.g. altar servers, camp') });
 	const code = h('p', { class: 'lr-small lr-muted' });
 	const tagField = h('div', { class: 'lr-formgrid lr-webtags' }, field(_t('Tags'), tags, 12, _t('Separate several with commas.')), h('div', { class: 'lr-f col-12' }, code));
 	const value = () => choices.querySelector('input:checked').value;
@@ -532,13 +531,19 @@ function visibilityForm(ctx) {
 	choices.addEventListener('change', apply);
 	tags.addEventListener('input', apply);
 	apply();
-	return h('div', { class: 'lr-settings' }, settingsGroup(_t('Visibility'), choices, tagField,
+	return { els: [choices, tagField], collect: () => {
+		if (value() === 'tag' && !splitTags(tags.value).length) throw new Error(_t('Please enter at least one tag'));
+		if (splitTags(tags.value).some(t => !/^[\p{L}\p{N}][\p{L}\p{M}\p{N} _-]{0,39}$/u.test(t))) throw new Error(_t('A tag has at most 40 letters, digits, spaces and hyphens'));
+		return { web_visibility: value(), web_tags: tags.value };
+	} };
+}
+
+function visibilityForm(ctx) {
+	const { e } = ctx;
+	const visibility = visibilityFields(e);
+	return h('div', { class: 'lr-settings' }, settingsGroup(_t('Visibility'), ...visibility.els,
 		e.website_visibility === false ? h('p', { class: 'lr-eventerror' }, _t('The plugin on the website is too old for this. Until you update it to 3.13.0, it hides events that are not shown everywhere. After the update, please save here again.')) : null,
-		saveButton(ctx, () => {
-			if (value() === 'tag' && !splitTags(tags.value).length) throw new Error(_t('Please enter at least one tag'));
-			if (splitTags(tags.value).some(t => !/^[\p{L}\p{N}][\p{L}\p{M}\p{N} _-]{0,39}$/u.test(t))) throw new Error(_t('A tag has at most 40 letters, digits, spaces and hyphens'));
-			return { web_visibility: value(), web_tags: tags.value };
-		})));
+		saveButton(ctx, visibility.collect)));
 }
 
 /** Where the event stands on the website, and its flyers. */
@@ -1437,6 +1442,8 @@ function templateMeta(tpl) {
 		tpl.fee !== null && tpl.fee !== undefined ? formatMoney(tpl.fee) : null,
 		tpl.reg_deadline_offset !== null && tpl.reg_deadline_offset !== undefined ? _t('registration deadline {days} days relative to start', { days: tpl.reg_deadline_offset }) : null,
 		(tpl.milestones || []).length ? _n('%n timeline entry', '%n timeline entries', (tpl.milestones || []).length) : null,
+		tpl.web_visibility === 'off' ? _t('Not on the website') : null,
+		tpl.web_tags && tpl.web_visibility !== 'off' ? _t('Tags: {tags}', { tags: tpl.web_tags }) : null,
 	].filter(Boolean).join(' · ');
 }
 
@@ -1563,6 +1570,7 @@ function templateForm(tpl = {}, presets = { reg_field_sets: [], milestone_sets: 
 		mailS.value = own.some(t => String(t.id) === chosen) ? chosen : '';
 		mailBox.hidden = !own.length;
 	}).catch(() => {});
+	const visibility = visibilityFields(tpl);
 	const isEdit = !!tpl.id;
 	const idI = h('input', { value: tpl.id || '', placeholder: 'zeltlager', disabled: isEdit });
 	const labelI = h('input', { value: tpl.label || '' });
@@ -1601,6 +1609,9 @@ function templateForm(tpl = {}, presets = { reg_field_sets: [], milestone_sets: 
 		field(_t('Fee (EUR)'), feeI, 3),
 		field(_t('Registration deadline offset'), regOffsetI, 3, _t('Negative values are days before the start.')),
 		account.el, field(_t('Email address'), emailI, 6, _t('New events from this template start with it. You can still change it per event.')), mailBox,
+		h('div', { class: 'lr-f col-12' }, h('h3', { class: 'lr-subhead' }, _t('Website')),
+			h('p', { class: 'lr-small lr-muted' }, _t('New events from this template start with this visibility and these tags. You can change them per event.')),
+			...visibility.els),
 		h('div', { class: 'lr-f col-12' }, h('h3', { class: 'lr-subhead' }, _t('Registration fields')),
 			h('p', { class: 'lr-small lr-muted' }, _t('New events from this template start with these fields. You can change them per event.'))),
 		field(_t('Shared registration field set'), regSetS, 6),
@@ -1623,6 +1634,7 @@ function templateForm(tpl = {}, presets = { reg_field_sets: [], milestone_sets: 
 			bank_account_id: account.value(),
 			contact_email: emailI.value || null,
 			mail_template_id: mailS.value ? +mailS.value : null,
+			...visibility.collect(),
 			reg_deadline_offset: regOffsetI.value === '' ? null : +regOffsetI.value,
 			reg_fields_set: regSetS.value || null,
 			reg_fields: regFields.collect(),

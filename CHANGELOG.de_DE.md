@@ -2,6 +2,12 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.42 – 2026-12-29
+
+### Neu
+
+- **Schlagwörter in den Vorlagen:** Unter „Einstellungen → Veranstaltungsvorlagen“ legt ihr jetzt auch die Schlagwörter und die Sichtbarkeit auf der Website fest. Neue Veranstaltungen aus der Vorlage starten damit, und ihr könnt sie je Veranstaltung weiter ändern. Bestehende Veranstaltungen bleiben, wie sie sind.
+
 ## 0.0.41 – 2026-12-28
 
 ### Neu
