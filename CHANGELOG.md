@@ -2,6 +2,14 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.44 – 2026-12-29
+
+### New
+
+- **Notification for changes in the timeline:** when someone adds, changes, completes or deletes an entry in the timeline of an event, the rest of its team gets a notification in Nextcloud. It says who changed what. This only happens while the event is running or if the entry is due within the next 3 days, so early planning stays quiet.
+- There is one notification per event, a newer change replaces the older one. Only people in the team whose person is linked to a Nextcloud account get it, and never the one who made the change.
+- You switch this off together with the other notifications: in the settings of Leiterrunde, "Send Nextcloud notification".
+
 ## 0.0.43 – 2026-12-29
 
 ### New

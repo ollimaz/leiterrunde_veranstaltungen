@@ -117,7 +117,7 @@ class TicketRegistrationTest extends TestCase {
 			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\ChildMapper::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\GuardianMapper::class));
 		$list = $this->createMock(MemberListService::class);
 		$list->method('check')->willReturnCallback(fn ($n, $f) => $n === '123' && $f === 'Mia');
-		$notify = $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\RegistrationNotifyService::class);
+		$notify = $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventNotifyService::class);
 		$notify->method('registered')->willReturnCallback(function ($r): void {
 			$this->notified[] = $r->getId();
 		});

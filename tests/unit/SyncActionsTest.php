@@ -51,7 +51,7 @@ class SyncActionsTest extends TestCase {
 			$deps['eventMapper'], $deps['regMapper'], $deps['modules'], $deps['families'], $deps['approval'], $deps['memberships'], $deps['flyers'], $deps['memberList'], $deps['profiles'],
 			$deps['events'] ?? $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService::class),
 			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\ActivityGuardService::class),
-			$deps['notify'] ?? $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\RegistrationNotifyService::class),
+			$deps['notify'] ?? $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventNotifyService::class),
 		);
 	}
 

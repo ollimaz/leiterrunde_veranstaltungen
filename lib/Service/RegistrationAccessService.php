@@ -45,6 +45,11 @@ class RegistrationAccessService {
 		return $this->perm->has('registrations.details', $uid) || in_array($eventId, $this->eventsOf($uid), true);
 	}
 
+	/** The team of the event, as long as the account may see events. */
+	public function userSeesTimeline(string $uid, int $eventId): bool {
+		return $this->perm->has('events.read', $uid) && in_array($eventId, $this->eventsOf($uid), true);
+	}
+
 	/** @throws ApiException */
 	public function requireDetails(int $eventId): void {
 		$this->perm->require('registrations.read');

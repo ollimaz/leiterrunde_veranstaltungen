@@ -1,5 +1,10 @@
 {
     "translations": {
+        "Timeline of %s changed": "Zeitplan von %s geändert",
+        "%1$s added \"%2$s\", due on %3$s.": "%1$s hat „%2$s“ hinzugefügt, fällig am %3$s.",
+        "%1$s changed \"%2$s\", due on %3$s.": "%1$s hat „%2$s“ geändert, fällig am %3$s.",
+        "%1$s marked \"%2$s\" as done.": "%1$s hat „%2$s“ erledigt.",
+        "%1$s deleted \"%2$s\".": "%1$s hat „%2$s“ gelöscht.",
         "New registration for %s": "Neue Anmeldung für %s",
         "This child is registered more than once for this event.": "Dieses Kind ist für diese Veranstaltung mehrfach angemeldet.",
         "Registered twice?": "Doppelt angemeldet?",

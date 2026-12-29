@@ -294,7 +294,7 @@ class EventArchiveService {
 		return array_values(array_unique(array_filter(array_map(static fn ($r) => $r->$getter(), $rows))));
 	}
 
-	private static function lastDay(Event $e): string {
+	public static function lastDay(Event $e): string {
 		return max($e->getStartDate(), (string)$e->getEndDate());
 	}
 

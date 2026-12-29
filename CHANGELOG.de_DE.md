@@ -2,6 +2,14 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.44 – 2026-12-29
+
+### Neu
+
+- **Benachrichtigung bei Änderungen am Zeitplan:** Wenn jemand im Zeitplan einer Veranstaltung etwas hinzufügt, ändert, erledigt oder löscht, bekommt der Rest des Teams eine Benachrichtigung in Nextcloud. Darin steht, wer was geändert hat. Das passiert nur, während die Veranstaltung läuft oder wenn der Eintrag in den nächsten 3 Tagen fällig ist. Frühe Planung bleibt also still.
+- Pro Veranstaltung gibt es eine Benachrichtigung, eine neue Änderung ersetzt die ältere. Sie geht nur an Personen im Team, die mit einem Nextcloud-Konto verknüpft sind, und nie an die Person, die etwas geändert hat.
+- Ausschalten könnt ihr sie zusammen mit den anderen Benachrichtigungen: in den Einstellungen der Leiterrunde unter „Nextcloud-Benachrichtigung senden“.
+
 ## 0.0.43 – 2026-12-29
 
 ### Neu

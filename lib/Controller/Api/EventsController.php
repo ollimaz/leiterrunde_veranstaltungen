@@ -33,6 +33,7 @@ use OCA\LeiterrundeVeranstaltungen\Service\EventArchiveService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventFolderService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventMailService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventMilestoneService;
+use OCA\LeiterrundeVeranstaltungen\Service\EventNotifyService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventTemplateService;
 use OCA\LeiterrundeVeranstaltungen\Service\KioskService;
 use OCA\LeiterrundeVeranstaltungen\Service\MailContext;
@@ -80,6 +81,7 @@ class EventsController extends ApiController {
 		private EventArchiveService $archive,
 		private AttendanceMapper $attendance,
 		private EventFolderService $folders,
+		private EventNotifyService $notify,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -543,7 +545,9 @@ class EventsController extends ApiController {
 			$this->milestones->fill($m, $data);
 			$m->setCreatedAt(time());
 			$m->setUpdatedAt(time());
-			return new JSONResponse($this->milestoneMapper->insert($m)->jsonSerialize(), Http::STATUS_CREATED);
+			$m = $this->milestoneMapper->insert($m);
+			$this->timelineChanged($event, $m, 'added');
+			return new JSONResponse($m->jsonSerialize(), Http::STATUS_CREATED);
 		});
 	}
 
@@ -565,6 +569,10 @@ class EventsController extends ApiController {
 			$m->setUpdatedAt(time());
 			$m = $this->milestoneMapper->update($m);
 			$this->audit->diff('event_milestone', $m->getId(), $before, $m->jsonSerialize());
+			// Saving without a change tells nobody.
+			if (array_diff_key($before, ['updated_at' => 0]) != array_diff_key($m->jsonSerialize(), ['updated_at' => 0])) {
+				$this->timelineChanged($event, $m, $m->getStatus() === 'done' && $before['status'] !== 'done' ? 'done' : 'changed', $before['due_date']);
+			}
 			return $m->jsonSerialize();
 		});
 	}
@@ -577,9 +585,10 @@ class EventsController extends ApiController {
 			if ($m->getEventId() !== $id) {
 				throw new ApiException('Not found', 404);
 			}
-			$this->mapper->find($id);
+			$event = $this->mapper->find($id);
 			$this->milestoneMapper->delete($m);
 			$this->audit->diff('event_milestone', $milestone_id, null, ['_action' => 'deleted']);
+			$this->timelineChanged($event, $m, 'deleted');
 			return ['ok' => true];
 		});
 	}
@@ -675,7 +684,16 @@ class EventsController extends ApiController {
 
 	private function planArchive(Event $event): array {
 		$date = $this->request->getParam('due_date');
-		return $this->archive->plan($event, is_string($date) ? $date : '', date('Y-m-d'))->jsonSerialize();
+		$before = $this->archive->planned($event->getId())?->getDueDate();
+		$m = $this->archive->plan($event, is_string($date) ? $date : '', date('Y-m-d'));
+		if ($m->getDueDate() !== $before) {
+			$this->timelineChanged($event, $m, $before === null ? 'added' : 'changed', $before);
+		}
+		return $m->jsonSerialize();
+	}
+
+	private function timelineChanged(Event $event, EventMilestone $m, string $action, ?string $dueBefore = null): void {
+		$this->notify->timelineChanged($event, $m, $action, $this->perm->requireLoggedIn()->getUID(), date('Y-m-d'), $dueBefore);
 	}
 
 	private function milestoneInput(): array {
