@@ -26,7 +26,7 @@ class ConsentService {
 
 	/** [ ] marks the words the website links. */
 	private const TERMS = 'Ich akzeptiere die [Teilnahmebedingungen] und melde auch im Namen weiterer Sorgeberechtigter an.';
-	private const PRIVACY = 'Ich habe die [Datenschutzhinweise] gelesen.';
+	private const PRIVACY = 'Ich stimme zu, dass ihr unsere Angaben für diese Anmeldung und die Veranstaltung speichert und verwendet. Mehr dazu steht in den [Datenschutzhinweisen].';
 	private const HEALTH = 'Ich willige ein, dass ihr die Gesundheitsangaben aus dieser Anmeldung für die Betreuung bei der Veranstaltung speichert und verwendet. Die Einwilligung kann ich jederzeit widerrufen.';
 	private const PHOTOS = 'Dürfen wir Fotos von %s auch öffentlich zeigen?';
 	private const PHOTO_HINT = 'Bei unseren Veranstaltungen machen wir Fotos für die angemeldeten Familien und das Team. Das ist mit „Nur intern“ gemeint. Öffentlich heißt: zum Beispiel Website, soziale Medien und Presse. Die Antwort ist freiwillig, hat keinen Einfluss auf die Teilnahme und lässt sich jederzeit für die Zukunft ändern. Ihr möchtet gar keine Fotos von eurem Kind? Dann sagt uns bitte Bescheid.';
@@ -128,7 +128,7 @@ class ConsentService {
 		$content = [
 			// Without conditions there is nothing to accept.
 			'terms' => $termsUrl === '' && $termsText === '' ? null : ['label' => self::TERMS, 'url' => $termsUrl, 'text' => $termsText],
-			// Without an address the website links its own privacy page.
+			// Without an address the website links its own privacy page. If there is none, it leaves out the sentence with [ ].
 			'privacy' => ['label' => self::PRIVACY, 'url' => $this->config->get('consent_privacy_url')],
 			'health' => ['label' => self::HEALTH],
 			'photos' => [

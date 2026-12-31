@@ -33,6 +33,9 @@ const day = (ts) => { const d = new Date(ts * 1000); return formatDate(d.getFull
 /** Only https and http addresses become links. */
 const link = (url) => (/^https?:\/\//i.test(url || '') ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, url) : null);
 
+/** Without a privacy page, the website left out the sentence that links it. */
+const withoutLink = (s) => String(s || '').replace(/[^.!?]*\[[^[\]]+\][^.!?]*[.!?]?/g, '').trim();
+
 /** The wording a family saw, in a dialog. */
 async function showText(version, consents) {
 	const base = window.OC.generateUrl('/apps/leiterrunde_veranstaltungen/api/consents/texts/');
@@ -45,7 +48,7 @@ async function showText(version, consents) {
 	const box = h('dialog', { class: 'lr lr-ask lr-consent-text' }, h('form', { method: 'dialog' },
 		h('h3', {}, _t('Wording from {date}', { date: day(data.created_at) })),
 		consents.terms && c.terms ? part(_t('Conditions of participation'), h('p', {}, plain(c.terms.label)), link(c.terms.url), c.terms.text ? h('p', { class: 'lr-consent-long' }, String(c.terms.text).replace(/^#{1,6}\s+/gm, '')) : null) : null,
-		consents.privacy && c.privacy ? part(_t('Privacy notice'), h('p', {}, plain(c.privacy.label)), link(consents.privacy_url || c.privacy.url)) : null,
+		consents.privacy && c.privacy ? part(_t('Privacy notice'), h('p', {}, plain(consents.privacy_url || c.privacy.url ? c.privacy.label : withoutLink(c.privacy.label))), link(consents.privacy_url || c.privacy.url)) : null,
 		consents.health && c.health ? part(_t('Health data'), h('p', {}, plain(c.health.label))) : null,
 		consents.photos && c.photos ? part(_t('Photos'), h('p', {}, plain(c.photos.label).replace('%s', '…')), h('p', {}, c.photos.hint)) : null,
 		formActions(h('button', { class: 'lr-btn', type: 'submit' }, _t('Close')))));
@@ -65,7 +68,7 @@ export function consentRows(r) {
 			c.photo_changed ? _t('changed on {date} by {user}', { date: day(c.photo_changed.at), user: c.photo_changed.by }) : null,
 			c.photo_text ? _t('answer in the old form: {text}', { text: c.photo_text }) : null].filter(Boolean).join(' · ')],
 		[_t('Conditions of participation'), agreed(c.terms)],
-		[_t('Privacy notice'), c.privacy ? _t('Read on {date}', { date: day(c.at) }) : null],
+		[_t('Privacy notice'), c.privacy ? _t('Confirmed on {date}', { date: day(c.at) }) : null],
 		[_t('Health data'), agreed(c.health)],
 	] };
 }
@@ -147,12 +150,15 @@ async function view(v, ME, { api }) {
 	};
 	show(s);
 	const none = h('p', { class: 'lr-consent-missing' }, h('span', { class: 'lr-badge warn' }, _t('Missing')), ' ', _t('Without a link or text, the form does not ask for the conditions of participation.'));
+	const noPrivacy = h('p', { class: 'lr-consent-missing' }, h('span', { class: 'lr-badge warn' }, _t('Please check')), ' ', _t('Without a link here, the form links the privacy page from WordPress. If none is set there either, families agree without being able to read the privacy notice.'));
 	const draw = () => {
+		noPrivacy.hidden = privacyUrl.value.trim() !== '';
 		termsText.disabled = termsUrl.value.trim() !== '';
 		none.hidden = termsUrl.value.trim() !== '' || termsText.value.trim() !== '';
 	};
 	termsUrl.addEventListener('input', draw);
 	termsText.addEventListener('input', draw);
+	privacyUrl.addEventListener('input', draw);
 	draw();
 	const group = (title, ...els) => h('section', { class: 'lr-settings-group' }, h('h4', {}, title), ...els);
 	const save = async (ev) => {
@@ -173,7 +179,7 @@ async function view(v, ME, { api }) {
 		group(_t('Conditions of participation'), none, notice, h('div', { class: 'lr-formgrid' },
 			field(_t('Text'), termsText, 12, _t('For the form and the page on the website. "## " at the start of a line makes a heading, "- " a list.')),
 			field(_t('Or a link instead'), termsUrl, 12, _t('Page or PDF. If there is a link, only the link counts, and the text above is not shown anywhere.'))), website),
-		group(_t('Privacy notice'), h('div', { class: 'lr-formgrid' },
+		group(_t('Privacy notice'), noPrivacy, h('div', { class: 'lr-formgrid' },
 			field(_t('Link'), privacyUrl, 12, _t('Leave empty to use the privacy page that is set in WordPress.')))),
 		group(_t('Photos'), h('div', { class: 'lr-formgrid' },
 			field(_t('Explanation below the question'), hint, 12, _t('Families choose for each child between "Yes, also public" and "Only internal". If a family wants no photos at all, note that in the menu of the registration. Leave empty to use the suggested text.')))),

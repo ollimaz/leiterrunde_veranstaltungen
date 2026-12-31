@@ -8,11 +8,12 @@ Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiter
 
 - **Fotos: nur noch die Frage, ob sie öffentlich sein dürfen.** Das Formular bietet jetzt „Ja, auch öffentlich“ und „Nur intern“ an. Es erklärt dazu, dass ihr Fotos für die angemeldeten Familien und das Team macht.
 - **Gar keine Fotos:** Widerspricht eine Familie, tragt ihr „Nein“ im Menü der Anmeldung ein. Frühere Antworten mit „Nein“ bleiben und stehen weiter in der Liste.
+- **Datenschutz: Zustimmung bei jeder Anmeldung.** Das Häkchen steht als letztes vor dem Abschicken und ist Pflicht. Tragt bitte unter „Einstellungen → Einverständnis“ den Link zu euren Datenschutzhinweisen ein.
 - Habt ihr unter „Einstellungen → Einverständnis“ eine eigene Erklärung zu Fotos geschrieben, prüft bitte, ob sie noch passt.
 
 ### Nach dem Update
 
-- Mit dem Plugin 3.18.1 öffnen sich die Teilnahmebedingungen in einem Fenster über dem Formular.
+- Mit dem Plugin 3.18.1 öffnen sich die Teilnahmebedingungen in einem Fenster über dem Formular. Auch das Datenschutz-Häkchen ohne eingetragene Seite braucht diese Version.
 
 ## 0.0.48 – 2026-12-31
 

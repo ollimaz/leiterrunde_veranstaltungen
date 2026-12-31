@@ -8,11 +8,12 @@ What is new for the people using this app. Older versions: https://github.com/ol
 
 - **Photos: only ask whether they may be public.** The form now offers "Yes, also public" and "Only internal". It explains that you take photos for the registered families and the team.
 - **No photos at all:** if a family objects, note "No" in the menu of the registration. Earlier answers with "No" stay and are still shown in the list.
+- **Privacy: consent with every registration.** The checkbox is the last one before sending and is required. Please enter the link to your privacy notice under "Settings → Consent".
 - If you wrote your own explanation about photos under "Settings → Consent", please check that it still fits.
 
 ### After the update
 
-- With plugin 3.18.1, the conditions of participation open in a window above the form.
+- With plugin 3.18.1, the conditions of participation open in a window above the form. The privacy checkbox without a privacy page also needs this version.
 
 ## 0.0.48 – 2026-12-31
 
