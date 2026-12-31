@@ -23,6 +23,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\MailTemplate;
 use OCA\LeiterrundeVeranstaltungen\Db\MailTemplateMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\EventMailService;
 use OCA\LeiterrundeVeranstaltungen\Service\MailContext;
+use OCA\LeiterrundeVeranstaltungen\Service\MailTemplateFollowService;
 use OCA\LeiterrundeVeranstaltungen\Service\MailText;
 use OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationAccessService;
@@ -54,6 +55,7 @@ class MailsController extends ApiController {
 		private AuditService $audit,
 		private IMailer $mailer,
 		private RegistrationAccessService $access,
+		private MailTemplateFollowService $follow,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -322,9 +324,12 @@ class MailsController extends ApiController {
 	public function templateUpdate(int $id, string $name = '', string $subject = '', string $body = ''): JSONResponse {
 		return $this->wrap(function () use ($id, $name, $subject, $body) {
 			$this->perm->require('messages.send');
-			$t = $this->templates->update(self::fillTemplate($this->templates->find($id), $name, $subject, $body));
-			$this->audit->diff('mail_template', $id, null, ['_action' => 'changed']);
-			return $t;
+			$t = $this->templates->find($id);
+			$old = ['subject' => $t->getSubject(), 'body' => $t->getBody()];
+			$t = $this->templates->update(self::fillTemplate($t, $name, $subject, $body));
+			$events = $this->follow->follow($t, $old, date('Y-m-d'));
+			$this->audit->diff('mail_template', $id, null, ['_action' => 'changed', 'events' => $events['updated']]);
+			return ['events' => $events] + $t->jsonSerialize();
 		});
 	}
 

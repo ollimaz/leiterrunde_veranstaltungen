@@ -2,6 +2,15 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.47 – 2026-12-31
+
+### Neu
+
+- **Bestätigungsmails folgen ihrer Vorlage:** Ändert ihr eine E-Mail-Vorlage, bekommen alle kommenden Veranstaltungen, die deren Text unverändert als Bestätigung nutzen, den neuen Text automatisch. Nach dem Speichern seht ihr, wie viele das waren. Die Website bekommt ihn mit dem nächsten Hintergrund-Abgleich, meist innerhalb von 15 Minuten.
+- Veranstaltungen, deren Text ihr selbst geändert habt, behalten ihn. Den neuen Text könnt ihr weiterhin unter „Einstellungen → Aus Vorlage übernehmen“ holen.
+- Fehlen einer Veranstaltung Angaben für den neuen Text, nennt die App sie direkt nach dem Speichern.
+- Hatte eine Veranstaltung schon vor diesem Update einen älteren Text der Vorlage, müsst ihr den neuen dort einmal von Hand übernehmen.
+
 ## 0.0.46 – 2026-12-31
 
 ### Neu

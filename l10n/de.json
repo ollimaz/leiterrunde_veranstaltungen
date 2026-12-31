@@ -1451,7 +1451,10 @@
       "%n vollständige Veranstaltung",
       "%n vollständige Veranstaltungen"
     ],
-    "The template has information that is missing in this event.": "In der Vorlage stehen Angaben, die dieser Veranstaltung fehlen."
+    "The template has information that is missing in this event.": "In der Vorlage stehen Angaben, die dieser Veranstaltung fehlen.",
+    "Upcoming events that use this text unchanged as their confirmation get your changes automatically. Events with their own text keep it.": "Kommende Veranstaltungen, die diesen Text unverändert als Bestätigung nutzen, übernehmen deine Änderungen automatisch. Veranstaltungen mit eigenem Text behalten ihn.",
+    "Saved. Events with the new confirmation: {n}": "Gespeichert. Veranstaltungen mit der neuen Bestätigung: {n}",
+    "The new text needs information that is missing in these events: {names}. Until you add it there, families get the usual confirmation.": "Für den neuen Text fehlen in diesen Veranstaltungen Angaben: {names}. Bis sie dort eingetragen sind, bekommen Familien die übliche Bestätigung."
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

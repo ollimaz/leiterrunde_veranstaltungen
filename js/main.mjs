@@ -2556,21 +2556,24 @@ async function confirmationSection(c, ctx) {
 		compose);
 }
 
-async function viewMailTemplates(v, ME, { api }) {
+async function viewMailTemplates(v, ME, { api, notice = null }) {
 	const data = await api('/mail-templates');
-	const reload = () => viewMailTemplates(v, ME, { api });
+	const reload = (notice) => viewMailTemplates(v, ME, { api, notice });
 	const known = ['kind', 'eltern', 'veranstaltung', 'zeitraum', 'beginn', 'ende', 'ort', 'beschreibung', 'beitrag', 'familie', 'absender', ...BANK_NAMES, ...AUTO_NAMES, 'zahlung', 'überweisung', 'widerruf', 'kontakt'];
-	const box = h('div', {});
+	const box = h('div', {}, notice);
 	const edit = (t) => {
 		const name = h('input', { type: 'text', maxlength: 100, value: t.name || '' });
 		const text = mailTextFields({ subject: t.subject, body: t.body, known });
 		put(box, h('div', { class: 'lr-panel lr-panel-open lr-mail-form' }, h('h3', {}, t.id ? _t('Edit template') : _t('New template')),
 			h('div', { class: 'lr-formgrid' }, field(_t('Name'), name, 12)), text.el,
 			h('p', { class: 'lr-small lr-muted' }, _t('{zahlung}, {überweisung}, {widerruf} and {kontakt} only work in the confirmation, {eltern} and {beitrag} only in messages.')),
+			t.id ? h('p', { class: 'lr-small lr-muted' }, _t('Upcoming events that use this text unchanged as their confirmation get your changes automatically. Events with their own text keep it.')) : null,
 			formActions(h('button', { class: 'lr-btn', type: 'button', onclick: async () => {
 				try {
-					await api('/mail-templates' + (t.id ? '/' + t.id : ''), { method: t.id ? 'PUT' : 'POST', json: { name: name.value, ...text.get() } });
-					toast(_t('Saved'), false); reload();
+					const saved = await api('/mail-templates' + (t.id ? '/' + t.id : ''), { method: t.id ? 'PUT' : 'POST', json: { name: name.value, ...text.get() } });
+					const { updated = 0, incomplete = [] } = saved.events || {};
+					toast(updated ? _t('Saved. Events with the new confirmation: {n}', { n: updated }) : _t('Saved'), false);
+					reload(incomplete.length ? h('p', { class: 'lr-eventerror' }, _t('The new text needs information that is missing in these events: {names}. Until you add it there, families get the usual confirmation.', { names: incomplete.join(', ') })) : null);
 				} catch (er) { toast(er.message); }
 			} }, _t('Save')), h('button', { class: 'lr-btn quiet', type: 'button', onclick: () => put(box) }, _t('Cancel')))));
 		box.scrollIntoView({ block: 'start' });

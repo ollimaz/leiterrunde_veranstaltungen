@@ -2,6 +2,15 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.47 – 2026-12-31
+
+### New
+
+- **Confirmation emails follow their template:** if you change an email template, all upcoming events that use its text unchanged as their confirmation get the new text automatically. After saving, you see how many events that were. The website gets it with the next background sync, usually within 15 minutes.
+- Events whose text you changed yourselves keep it. You can still take over the new text under "Settings → Take over from template".
+- If the new text needs information that an event lacks, the app names those events right after saving.
+- Events that still had an older text of the template before this update have to take over the new text once by hand.
+
 ## 0.0.46 – 2026-12-31
 
 ### New

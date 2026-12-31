@@ -115,6 +115,14 @@ class EventMapper extends QBMapper {
 		return $this->findEntities($qb);
 	}
 
+	/** @return Event[] events with their own confirmation email, whatever their status */
+	public function findWithConfirmation(): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->isNotNull('mail_confirmation'));
+		return $this->findEntities($qb);
+	}
+
 	public function markForSync(int $id): void {
 		$qb = $this->db->getQueryBuilder();
 		$qb->update($this->getTableName())
