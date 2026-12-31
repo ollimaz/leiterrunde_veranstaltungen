@@ -2,6 +2,26 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.48 – 2026-12-31
+
+### New
+
+- **Consent with every registration:** for all events, the form now asks for the photo consent for each child, the privacy notice and the conditions of participation. If a family answers a question about health, for example about allergies, it also asks for consent to that.
+- **Texts in one place:** under "Settings → Consent" you enter the conditions of participation, the privacy notice and the explanation about photos. An event can have its own conditions.
+- **Conditions of participation on the website:** you write the text in the app. The shortcode `[leiterrunde_teilnahmebedingungen]` shows it on a page of your website, and the form shows the same text.
+- **Inform families about a change:** after you change the conditions, the app offers to send an email. It goes to the families with a registration for a coming event, one email per family, and only after you confirm it. Families who registered with the new text do not get it.
+- **Photos at a glance:** the list of registrations shows of whom you may take no photos or only show them internally, and you can filter by that. If a family changes its mind, note it in the menu of the registration.
+- **Proof:** every registration shows when the family agreed and which text it saw.
+
+### Changed
+
+- **The photo consent you had so far moves:** the field disappears from templates, field sets and existing events, and the answers stay. Where the only choices were "yes" and "no", a "yes" counts as "Only internal", because it says nothing about publishing. The old answer is still shown in the registration.
+
+### After the update
+
+- Enter the conditions of participation. As long as they are missing, the form does not ask for them.
+- The new questions need plugin 3.18.0 on the website. An older plugin only asks for the photo consent.
+
 ## 0.0.47 – 2026-12-31
 
 ### New

@@ -14,6 +14,7 @@ use OCA\LeiterrundeVeranstaltungen\AppInfo\Application;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
+use OCA\LeiterrundeVeranstaltungen\Service\ConsentService;
 use OCA\LeiterrundeVeranstaltungen\Service\KioskService;
 use OCA\LeiterrundeVeranstaltungen\Service\ManualRegistrationService;
 use OCA\LeiterrundeVeranstaltungen\Service\Reason;
@@ -85,7 +86,7 @@ class RegistrationsController extends ApiController {
 
 	#[NoAdminRequired]
 	public function manualCreate(int $id): JSONResponse {
-		return $this->wrap(fn () => $this->manual->register($this->manualEvent($id), $this->request->getParams(), $this->perm->has('presale.verify')));
+		return $this->wrap(fn () => $this->manual->register($this->manualEvent($id), ['by' => $this->perm->requireLoggedIn()->getUID()] + $this->request->getParams(), $this->perm->has('presale.verify')));
 	}
 
 	private function manualEvent(int $id): Event {
@@ -98,12 +99,13 @@ class RegistrationsController extends ApiController {
 	/**
 	 * @param ?string $reason for the family, when the registration is cancelled or rejected
 	 * @param bool $presale_override give someone a place who is not a verified member, although the pre-sale is on
+	 * @param ?string $photo_consent what the family said later, see PhotoConsent
 	 * @param bool $declined with status "cancelled": the team rejects a registration it never confirmed
 	 */
 	#[NoAdminRequired]
 	public function update(int $id, ?string $status = null, ?string $payment_state = null, ?string $ticket_id = null,
-		?string $reason = null, bool $presale_override = false, bool $declined = false): JSONResponse {
-		return $this->wrap(function () use ($id, $status, $payment_state, $ticket_id, $reason, $presale_override, $declined) {
+		?string $reason = null, bool $presale_override = false, bool $declined = false, ?string $photo_consent = null): JSONResponse {
+		return $this->wrap(function () use ($id, $status, $payment_state, $ticket_id, $reason, $presale_override, $declined, $photo_consent) {
 			$this->perm->require('registrations.read');
 			$this->perm->require('events.write');
 			$r = $this->mapper->find($id);
@@ -161,6 +163,9 @@ class RegistrationsController extends ApiController {
 					throw new ApiException('Invalid payment status', 422);
 				}
 				$r->setPaymentState($payment_state);
+			}
+			if ($photo_consent !== null) {
+				ConsentService::change($r, $photo_consent, $this->perm->requireLoggedIn()->getUID(), time());
 			}
 			$r->setUpdatedAt(time());
 			$r = $this->mapper->update($r);

@@ -155,6 +155,7 @@ function registrationDetails(r, e, siblings = [], family = false) {
 			...(g ? g.emergency_contacts : []).map(c => [_t('Emergency contact'), lineBreaks(c.name, telLink(c.phone))]),
 		]],
 		[_t('Answers'), registrationAnswers(r, e)],
+		[_t('Consent'), window.LeiterrundeConsents.facts(r)],
 		[_t('Registration'), [
 			[_t('Received on'), r.created_at ? formatDateTime(r.created_at) : null],
 			[_t('Ticket'), ticketName(r)],
@@ -197,7 +198,7 @@ function registrationRow(r, e, { info = [], badges = [], actions = [], siblings 
 	draw();
 	return h('li', { class: 'lr-reg' + (r.status === 'cancelled' ? ' is-cancelled' : '') },
 		h('div', { class: 'lr-reg-head' }, btn,
-			h('div', { class: 'lr-reg-side' }, memberRankBadge(r), doubleBadge(r), ageBadge(r, e), ...badges,
+			h('div', { class: 'lr-reg-side' }, memberRankBadge(r), doubleBadge(r), ageBadge(r, e), window.LeiterrundeConsents.photoBadge(r), ...badges,
 				amount !== null ? h('span', { class: 'lr-reg-amount' }, formatMoney(amount)) : null,
 				amount !== null && (r.status !== 'pending' || r.payment_state !== 'open') ? h('span', { class: 'lr-badge ' + r.payment_state }, r.payment_state === 'open' ? _t('Unpaid') : BADGE_LABELS[r.payment_state]) : null,
 				...actions)),
@@ -868,6 +869,7 @@ function registrationForm(ctx, exceptions) {
 
 	const fields = window.LeiterrundeFields.editor(e.reg_fields);
 	ctx.api('/template-presets').then(p => fields.addSets(p.reg_field_sets || [])).catch(() => {});
+	const consents = window.LeiterrundeConsents.eventFields(ctx);
 	const group = settingsGroup;
 	return h('div', { class: 'lr-settings' },
 		group(_t('Registration on the website'), checkField(_t('Families can register on the website'), enabled),
@@ -884,6 +886,7 @@ function registrationForm(ctx, exceptions) {
 			presaleFields),
 		group(_t('Registration fields'), h('p', { class: 'lr-small lr-muted' }, _t('The form asks for these in addition to name, date of birth, contact details and emergency contacts. If you change or remove a field, the answers already given are kept.')),
 			fields.el),
+		group(_t('Consent'), ...consents.els),
 		saveButton(ctx, () => ({
 			reg_enabled: enabled.checked,
 			reg_start_at: fromLocalInput(start.value), reg_deadline: deadline.value || null,
@@ -891,7 +894,7 @@ function registrationForm(ctx, exceptions) {
 			age_min: ageMin.value === '' ? null : +ageMin.value, age_max: ageMax.value === '' ? null : +ageMax.value,
 			confirmation: confirmation.querySelector('input:checked').value,
 			presale_enabled: presaleOn.checked, presale_until: presaleUntil.value || null,
-			reg_fields: JSON.stringify(fields.collect()),
+			reg_fields: JSON.stringify(fields.collect()), terms_url: consents.value(),
 		})));
 }
 
@@ -1074,6 +1077,9 @@ async function regsTab(c, ctx) {
 				onclick: () => (r.status === 'cancelled' ? giveAnyway(r, 0) : cancelOne(r)) } : null,
 			canVerifyPresale && r.membership && r.membership.status === 'pending' ? { label: _t('Verify membership'), onclick: () => decide(async () => { await api('/memberships/' + r.membership.id + '/verify', { method: 'POST', json: {} }); return true; }) } : null,
 			canVerifyPresale && r.membership && r.membership.status === 'pending' ? { label: _t('Reject membership'), onclick: () => decide(() => rejectMembership(api, r.membership, r.name)) } : null,
+			...(r.status === 'cancelled' ? [] : window.LeiterrundeConsents.PHOTO_ANSWERS.filter(a => a.id !== r.photo_consent).map(a => ({
+				label: _t('Photo consent: {answer}', { answer: a.label }), onclick: () => patch(r, { photo_consent: a.id }),
+			}))),
 			ME.caps['families.write'] && r.membership ? { label: _t('Change member number'), onclick: () => decide(() => changeMemberNumber(api, r.membership, r.name)) } : null,
 			{ label: _t('Delete'), danger: true, onclick: async () => {
 				if (!confirm(_t('Delete registration for {name}?', { name: r.name }))) return;
@@ -1098,6 +1104,8 @@ async function regsTab(c, ctx) {
 		{ key: 'unpaid', label: _t('Unpaid'), test: r => isUnpaid(r, e) },
 		{ key: 'waitlisted', label: _t('Waiting list'), test: r => r.status === 'waitlisted' },
 		{ key: 'age', label: _t('Outside the age range'), test: r => !!r.age_warning && r.status !== 'cancelled' },
+		{ key: 'photos_no', label: _t('No photos'), test: r => r.status !== 'cancelled' && window.LeiterrundeConsents.noPhotos(r) },
+		{ key: 'photos_internal', label: _t('Photos only internal'), test: r => r.status !== 'cancelled' && r.photo_consent === 'internal' },
 		{ key: 'double', label: _t('Registered twice?'), test: r => (r.double_of || []).length > 0 },
 	].map(f => ({ ...f, count: rows.filter(f.test).length })).filter(f => !f.key || f.count);
 	if (!filters.some(f => f.key === regsView.filter)) regsView.filter = '';
@@ -2604,6 +2612,7 @@ async function viewSettings(v, ME) {
 	const may = (...caps) => caps.every(c => ME.caps[c]);
 	const items = [
 		may('events.write') ? [_t('Event templates'), _t('Defaults for new events, with questions for the form and timelines.'), '#/einstellungen/vorlagen'] : null,
+		may('settings.manage', 'events.write') ? [_t('Consent'), _t('Conditions of participation, privacy notice and photos, for every registration.'), '#/einstellungen/einverstaendnis'] : null,
 		may('messages.send') ? [_t('Email templates'), _t('Texts for messages and confirmations.'), '#/einstellungen/e-mail-vorlagen'] : null,
 		may('messages.send', 'events.write') ? [_t('Sender'), _t('Name and reply address of the emails.'), '#/einstellungen/absender'] : null,
 		may('messages.send', 'events.write') ? [_t('Insurance'), _t('Text for the emails, the same for all events.'), '#/einstellungen/versicherung'] : null,
@@ -2669,6 +2678,7 @@ mountApp({
 		'#/einstellungen/vorlagen': viewTemplates,
 		'#/einstellungen/vorlagen-abgleich': window.LeiterrundeTemplateChanges.view,
 		'#/einstellungen/e-mail-vorlagen': viewMailTemplates,
+		'#/einstellungen/einverstaendnis': window.LeiterrundeConsents.view,
 		'#/einstellungen/absender': viewMailSender,
 		'#/einstellungen/versicherung': viewInsurance,
 		'#/einstellungen/partnerverbaende': viewPartners,

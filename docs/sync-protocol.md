@@ -138,6 +138,13 @@ müssen gemeinsam kommen.
 }
 ```
 
+- `consents` (ab App 0.0.48, `features` enthält `consents`): Antworten auf den Abschnitt
+  „Einverständnis“, den der Event-Push im gleichnamigen Feld beschreibt (`version`, `terms`,
+  `privacy`, `health` mit den Schlüsseln der Gesundheitsfragen, `photos`). Beispiel:
+  `{"version": "<aus dem Push>", "at": 1798740000, "terms": true, "privacy": true, "privacy_url": "https://…", "health": true, "photos": "public|internal|no"}`.
+  Nicht gefragte Punkte fehlen. Unvollständige Angaben führen nie zur Ablehnung, sie gelten als
+  nicht erteilt. Für ältere Plugins steht die Fotoerlaubnis zusätzlich als Feld `photo_consent`
+  in `reg_fields`; wer `consents` kennt, lässt dieses Feld weg.
 - `consent: true` = Einwilligung „Daten für künftige Anmeldungen speichern"
   → Familie wird für `family_lookup` auffindbar und rollierend aufbewahrt
   (`family_retention_months`, Standard 24, ab letzter Nutzung).
@@ -477,6 +484,15 @@ Meldet Nextcloud `"registration_changes"` in `features`, holt die Website alle
   Hinweis an die Event-Adresse: `{"registrations_changed": true}`. Er enthält
   nichts Vertrauliches, und die Website fragt daraufhin selbst nach. Ältere
   Plugins antworten mit `422`, das ist folgenlos.
+
+### Seite mit den Teilnahmebedingungen (ab App 0.0.48, Plugin 3.18.0)
+
+Ändert das Team den Text, schickt Nextcloud ihn signiert an die Event-Adresse:
+`{"terms_page": {"text": "…", "changed_at": 1798740000}}`. `text` ist einfacher Text,
+`## ` am Zeilenanfang macht eine Überschrift, `- ` eine Liste. Leer heißt: nichts anzeigen.
+Antwort: `{"ok": true, "terms_url": "https://…"}`, die Adresse der öffentlichen Seite mit
+dem Shortcode `[leiterrunde_teilnahmebedingungen]` oder `""`. Ältere Plugins antworten mit
+`422`; Nextcloud versucht es dann alle 15 Minuten wieder.
 
 ### Vom Team eingetragene Anmeldungen
 

@@ -27,6 +27,7 @@ use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Service\AuditService;
 use OCA\Leiterrunde\Service\PermissionService;
 use OCA\Leiterrunde\Service\SettingsService;
+use OCA\LeiterrundeVeranstaltungen\Service\ConsentService;
 use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
 use OCA\LeiterrundeVeranstaltungen\Service\AgeRange;
 use OCA\LeiterrundeVeranstaltungen\Service\EventArchiveService;
@@ -207,13 +208,14 @@ class EventsController extends ApiController {
 		?bool $reg_enabled = null,
 		?string $web_visibility = null,
 		?string $web_tags = null,
+		?string $terms_url = null,
 	): JSONResponse {
-		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation, $bank_account_id, $contact_email, $reg_enabled, $web_visibility, $web_tags) {
+		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation, $bank_account_id, $contact_email, $reg_enabled, $web_visibility, $web_tags, $terms_url) {
 			$this->perm->require('events.write');
 			$e = $this->mapper->find($id);
 			$before = $e->jsonSerialize();
 			$params = $this->request->getParams();
-			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max', 'confirmation', 'bank_account_id', 'contact_email', 'reg_enabled', 'web_visibility', 'web_tags');
+			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max', 'confirmation', 'bank_account_id', 'contact_email', 'reg_enabled', 'web_visibility', 'web_tags', 'terms_url');
 			foreach (array_keys($data) as $k) {
 				if (!array_key_exists($k, $params)) {
 					unset($data[$k]);
@@ -810,6 +812,9 @@ class EventsController extends ApiController {
 				throw new ApiException('Unknown bank account', 422);
 			}
 			$e->setBankAccountId($account);
+		}
+		if (array_key_exists('terms_url', $data)) {
+			$e->setTermsUrl(ConsentService::url($data['terms_url']) ?: null);
 		}
 		if (array_key_exists('contact_email', $data)) {
 			$e->setContactEmail(MailText::email($data['contact_email']));

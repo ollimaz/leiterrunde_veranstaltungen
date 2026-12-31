@@ -14,6 +14,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Service\SettingsService;
+use OCA\LeiterrundeVeranstaltungen\Service\ConsentService;
 use OCA\LeiterrundeVeranstaltungen\Service\MailContext;
 use OCA\LeiterrundeVeranstaltungen\Service\MailText;
 use OCA\LeiterrundeVeranstaltungen\Service\MemberListService;
@@ -30,7 +31,7 @@ class EventSyncService {
 	private const DELETIONS = 'pending_deletions';
 	private const DELETION_MAX_AGE = 7 * 86400;
 	/** What the website may use beyond the original contract; older plugins ignore it. */
-	public const FEATURES = ['emergency_contacts', 'registration_changes', 'family_profile', 'sibling_price'];
+	public const FEATURES = ['emergency_contacts', 'registration_changes', 'family_profile', 'sibling_price', 'consents'];
 
 	public function __construct(
 		private EventMapper $eventMapper,
@@ -42,6 +43,7 @@ class EventSyncService {
 		private MemberListService $memberList,
 		private MailContext $mailContext,
 		private RegistrationMapper $registrations,
+		private ConsentService $consents,
 	) {
 	}
 
@@ -70,7 +72,8 @@ class EventSyncService {
 			'capacity' => $event->getCapacity(),
 			'age' => ['min' => $event->getAgeMin(), 'max' => $event->getAgeMax()],
 			'reg_deadline' => $event->getRegDeadline(),
-			'reg_fields' => json_decode((string)($event->getRegFields() ?? '[]'), true) ?: [],
+			'reg_fields' => ConsentService::withPhotoField(json_decode((string)($event->getRegFields() ?? '[]'), true) ?: []),
+			'consents' => $this->consents->forEvent($event),
 			'event_type' => $event->getEventType(),
 			'audience' => $event->getAudience(),
 			'presale' => [
@@ -193,6 +196,40 @@ class EventSyncService {
 		}
 	}
 
+	/**
+	 * Send the conditions of participation for their page on the website. Never throws;
+	 * SyncRetryJob repeats it, for example until the plugin is new enough.
+	 * @return string 'ok', 'old' (plugin before 3.18.0), 'error' or 'off' (no website)
+	 */
+	public function pushTerms(): string {
+		$remoteUrl = rtrim($this->moduleConfig->get('remote_url'), '/');
+		$secret = $this->settings->get('shared_secret');
+		if ($remoteUrl === '' || $secret === '') {
+			return 'off';
+		}
+		$terms = $this->consents->termsPage();
+		try {
+			$res = (new SyncClient($this->clientService, new Signer($secret)))->post(
+				$remoteUrl . '/wp-json/leiterrunde-anmeldung/v1/event',
+				(string)json_encode(['terms_page' => $terms], JSON_UNESCAPED_SLASHES),
+				10
+			);
+			$data = json_decode($res['body'], true);
+			if ($res['code'] !== 200 || !is_array($data) || !is_string($data['terms_url'] ?? null)) {
+				return $res['code'] === 422 ? 'old' : 'error';
+			}
+			$url = $data['terms_url'];
+			$this->moduleConfig->set('consent_terms_page', mb_strlen($url) <= 500 && preg_match('#^https?://[^\s<>"{}]+$#iD', $url) ? $url : '');
+			if ($this->consents->termsPage() === $terms) {
+				$this->moduleConfig->set('consent_terms_push', '');
+			}
+			return 'ok';
+		} catch (\Throwable $e) {
+			$this->logger->warning('Leiterrunde Sync (terms): ' . $e->getMessage());
+			return (int)$e->getCode() === 422 ? 'old' : 'error'; // the HTTP client throws on 4xx and 5xx
+		}
+	}
+
 	/** Send all open deletions; what fails stays queued for SyncRetryJob. */
 	private function sendDeletions(): void {
 		$pending = $this->pendingDeletions();
@@ -249,6 +286,9 @@ class EventSyncService {
 			$this->sendDeletions();
 		} catch (\Throwable $e) {
 			$this->logger->warning('Leiterrunde SyncRetry (deletion): ' . $e->getMessage());
+		}
+		if ($this->moduleConfig->get('consent_terms_push') !== '') {
+			$this->pushTerms();
 		}
 		foreach ($this->eventMapper->findSyncPending() as $event) {
 			try {

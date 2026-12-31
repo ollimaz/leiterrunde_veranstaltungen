@@ -126,12 +126,13 @@ async function register(c, { e, api, rows, ticketName, done, cancel }) {
 		const number = text({ maxlength: 50 });
 		const group = h('select', {}, options.own_list ? h('option', { value: '' }, _t('Own association')) : null, ...options.groups.map(g => h('option', { value: g }, g)));
 		const answers = questionFields(questions);
+		const photos = h('select', {}, h('option', { value: '' }, _t('Not asked yet')), ...window.LeiterrundeConsents.PHOTO_ANSWERS.map(a => h('option', { value: a.id }, a.label)));
 		const member = options.own_list || options.groups.length ? h('details', { class: 'lr-f col-12 lr-manual-member' }, h('summary', {}, _t('Add a membership')),
 			h('div', { class: 'lr-formgrid' }, labelled(_t('Association'), group, 6), labelled(_t('Member number'), number, 6,
 				_t('The own association is checked at once. The team confirms memberships of other associations under Families.')))) : null;
 		return {
-			els: [tickets.length ? labelled(_t('Ticket'), ticket, 6) : null, member, ...answers.els],
-			value: () => ({ ticket: ticket.value, data: answers.value(), ...(member && member.open ? { member_number: number.value.trim(), membership_group: group.value } : {}) }),
+			els: [tickets.length ? labelled(_t('Ticket'), ticket, 6) : null, member, ...answers.els, labelled(_t('Photo consent'), photos, 6)],
+			value: () => ({ ticket: ticket.value, data: answers.value(), photo_consent: photos.value, ...(member && member.open ? { member_number: number.value.trim(), membership_group: group.value } : {}) }),
 		};
 	};
 	const addNew = (lastName = '') => {

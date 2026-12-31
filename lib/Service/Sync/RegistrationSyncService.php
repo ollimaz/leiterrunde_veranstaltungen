@@ -16,6 +16,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\Registration;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
+use OCA\LeiterrundeVeranstaltungen\Service\ConsentService;
 use OCA\LeiterrundeVeranstaltungen\Service\ActivityGuardService;
 use OCA\LeiterrundeVeranstaltungen\Service\FamilyProfileService;
 use OCA\LeiterrundeVeranstaltungen\Service\FamilyService;
@@ -48,6 +49,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		private EventSyncService $events,
 		private ActivityGuardService $activity,
 		private EventNotifyService $notify,
+		private ConsentService $consents,
 	) {
 	}
 
@@ -262,6 +264,7 @@ class RegistrationSyncService implements ISyncHandlerV2 {
 		if (array_key_exists('email', $reg)) $r->setEmail(self::nullableBoundedString($reg['email'], 'registration.email', 320));
 		if (array_key_exists('phone', $reg)) $r->setPhone(self::nullableBoundedString($reg['phone'], 'registration.phone', 100));
 		if (array_key_exists('data', $reg)) $r->setData(self::encodeRegistrationData($reg['data']));
+		$this->consents->receive($r, $reg, $event);
 		if (isset($reg['payment_state'])) $r->setPaymentState((string)$reg['payment_state']);
 		if (isset($reg['payment_ref'])) $r->setPaymentRef(self::boundedString($reg['payment_ref'], 'registration.payment_ref', 200));
 		if (isset($reg['updated_at'])) $r->setRemoteUpdatedAt(self::parseTimestamp($reg['updated_at']));

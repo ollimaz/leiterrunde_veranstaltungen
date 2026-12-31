@@ -54,6 +54,10 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setMemberRejectedAt(?int $v)
  * @method ?string getMemberRejectReason()
  * @method void setMemberRejectReason(?string $v)
+ * @method ?string getPhotoConsent()
+ * @method void setPhotoConsent(?string $v)
+ * @method ?string getConsents()
+ * @method void setConsents(?string $v)
  * @method int getCreatedAt()
  * @method void setCreatedAt(int $v)
  * @method int getUpdatedAt()
@@ -81,6 +85,10 @@ class Registration extends BaseEntity {
 	protected int $declined = 0;
 	protected ?int $memberRejectedAt = null;
 	protected ?string $memberRejectReason = null;
+	/** One of PhotoConsent::ALL; null: the family has not been asked. */
+	protected ?string $photoConsent = null;
+	/** JSON, see ConsentService: what the family agreed to, when, and in which wording. */
+	protected ?string $consents = null;
 	protected int $createdAt = 0;
 	protected int $updatedAt = 0;
 

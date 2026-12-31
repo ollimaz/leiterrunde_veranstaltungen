@@ -92,6 +92,8 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setGapsIgnored(?string $v)
  * @method ?int getArchivedAt()
  * @method void setArchivedAt(?int $v)
+ * @method ?string getTermsUrl()
+ * @method void setTermsUrl(?string $v)
  * @method int getCreatedAt()
  * @method void setCreatedAt(int $v)
  * @method int getUpdatedAt()
@@ -161,6 +163,8 @@ class Event extends BaseEntity {
 	protected ?string $photoViewShareId = null;
 	/** Information the team does not need for this event, see EventGapsService: "flyer,age". */
 	protected ?string $gapsIgnored = null;
+	/** Own conditions of participation; null: those from the settings. */
+	protected ?string $termsUrl = null;
 	protected ?int $archivedAt = null;
 	protected int $createdAt = 0;
 	protected int $updatedAt = 0;

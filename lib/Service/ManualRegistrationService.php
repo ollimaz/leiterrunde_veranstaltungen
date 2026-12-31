@@ -85,7 +85,7 @@ class ManualRegistrationService {
 		return ['children' => array_map(static fn (array $row) => ['id' => null] + $row, $rollback->result['children'])] + $rollback->result;
 	}
 
-	/** @param array $in like for preview(), plus request_id, confirmed and expected */
+	/** @param array $in like for preview(), plus request_id, confirmed, expected and by (the account) */
 	public function register(Event $event, array $in, bool $mayOverride, ?int $now = null): array {
 		$requestId = (string)($in['request_id'] ?? '');
 		if (!preg_match('/^[0-9a-f]{32}$/D', $requestId)) {
@@ -159,7 +159,7 @@ class ManualRegistrationService {
 		foreach ($rows as $row) {
 			$child = $this->child($guardian, $row, $end, $now);
 			$doubles += isset($row['id']) ? [] : $this->familiesWithChild($child);
-			$out[] = $this->registerChild($event, $guardian, $child, $row, $bookingId, $linked, $confirmPending, $overbook, $now);
+			$out[] = $this->registerChild($event, $guardian, $child, $row, $bookingId, $linked, $confirmPending, $overbook, (string)($in['by'] ?? ''), $now);
 		}
 		return [
 			'children' => $out,
@@ -179,7 +179,7 @@ class ManualRegistrationService {
 	}
 
 	private function registerChild(Event $event, Guardian $guardian, Child $child, array $row, string $bookingId, bool $linked,
-		bool $confirmPending, bool $overbook, int $now): array {
+		bool $confirmPending, bool $overbook, string $by, int $now): array {
 		$name = trim($child->getFirstName() . ' ' . $child->getLastName());
 		$this->refuseSecond($event, $child, $name);
 		$this->membership($child, $row, $name);
@@ -199,6 +199,10 @@ class ManualRegistrationService {
 		$r->setEmail($guardian->getEmail());
 		$r->setPhone($guardian->getMobile() ?? $guardian->getPhone());
 		$r->setData((string)json_encode((object)$data, JSON_UNESCAPED_UNICODE));
+		$photos = self::text($row['photo_consent'] ?? '');
+		if ($photos !== '') {
+			ConsentService::change($r, $photos, $by, $now);
+		}
 		$r->setCreatedAt($now);
 		$r->setUpdatedAt($now);
 		$this->approval->applyTicket($r, $ticket);

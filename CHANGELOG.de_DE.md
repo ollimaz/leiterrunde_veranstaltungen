@@ -2,6 +2,26 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.48 – 2026-12-31
+
+### Neu
+
+- **Einverständnis bei jeder Anmeldung:** Das Formular fragt jetzt bei allen Veranstaltungen nach der Fotoerlaubnis für jedes Kind, den Datenschutzhinweisen und den Teilnahmebedingungen. Beantwortet eine Familie eine Frage zur Gesundheit, etwa zu Allergien, fragt es auch dafür nach einer Einwilligung.
+- **Texte an einem Ort:** Unter „Einstellungen → Einverständnis“ tragt ihr Teilnahmebedingungen, Datenschutzhinweise und die Erklärung zu Fotos ein. Eine Veranstaltung kann eigene Teilnahmebedingungen haben.
+- **Teilnahmebedingungen auf der Website:** Den Text pflegt ihr in der App. Der Shortcode `[leiterrunde_teilnahmebedingungen]` zeigt ihn auf einer Seite eurer Website, und das Formular zeigt denselben Text.
+- **Familien über Änderungen informieren:** Ändert ihr die Teilnahmebedingungen, bietet die App eine E-Mail an. Sie geht an Familien mit einer Anmeldung zu einer kommenden Veranstaltung, eine E-Mail je Familie, und erst, wenn ihr sie bestätigt. Wer sich schon mit dem neuen Text angemeldet hat, bekommt keine.
+- **Fotos auf einen Blick:** Die Liste der Anmeldungen zeigt, von wem ihr keine Fotos machen oder sie nur intern zeigen dürft, und lässt sich danach filtern. Ändert eine Familie ihre Meinung, tragt ihr das im Menü der Anmeldung ein.
+- **Nachweis:** Jede Anmeldung zeigt, wann die Familie zugestimmt hat und welchen Text sie dabei gesehen hat.
+
+### Geändert
+
+- **Die bisherige Fotoerlaubnis zieht um:** Das Feld verschwindet aus Vorlagen, Feld-Sets und bestehenden Veranstaltungen, die Antworten bleiben erhalten. Gab es dort nur „ja“ und „nein“, gilt ein „ja“ als „Nur intern“, weil es nichts über eine Veröffentlichung sagt. Die alte Antwort steht weiter in der Anmeldung.
+
+### Nach dem Update
+
+- Tragt die Teilnahmebedingungen ein. Solange sie fehlen, fragt das Formular nicht danach.
+- Für die neuen Fragen braucht die Website das Plugin 3.18.0. Ein älteres Plugin fragt nur nach der Fotoerlaubnis.
+
 ## 0.0.47 – 2026-12-31
 
 ### Neu

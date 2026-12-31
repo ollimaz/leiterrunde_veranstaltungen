@@ -126,7 +126,7 @@ class TicketRegistrationTest extends TestCase {
 			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\FamilyProfileService::class),
 			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService::class),
 			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\ActivityGuardService::class),
-			$notify);
+			$notify, $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\ConsentService::class));
 	}
 
 	private function register(array $extra = [], string $first = 'Mia'): array {

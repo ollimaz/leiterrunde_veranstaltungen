@@ -52,6 +52,7 @@ class SyncActionsTest extends TestCase {
 			$deps['events'] ?? $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService::class),
 			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Service\ActivityGuardService::class),
 			$deps['notify'] ?? $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventNotifyService::class),
+			$deps['consents'] ?? $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\ConsentService::class),
 		);
 	}
 
@@ -487,7 +488,7 @@ class SyncActionsTest extends TestCase {
 		$flyers->expects($this->once())->method('approvedFlyer')->with(3, $known)->willReturn($flyer);
 		$svc = $this->service(['eventMapper' => $em, 'flyers' => $flyers]);
 
-		$this->assertSame(['flyer' => $flyer, 'features' => ['emergency_contacts', 'registration_changes', 'family_profile', 'sibling_price'],
+		$this->assertSame(['flyer' => $flyer, 'features' => ['emergency_contacts', 'registration_changes', 'family_profile', 'sibling_price', 'consents'],
 			'places' => ['free' => null, 'waitlist' => false]], $svc->handleV2([
 			'action' => 'event_flyer',
 			'flyer' => ['event_id' => 'evt3', 'known_sha256' => $known],

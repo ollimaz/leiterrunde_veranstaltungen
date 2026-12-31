@@ -40,8 +40,6 @@ class EventTemplateService {
 				'options' => ['keins', 'Seepferdchen', 'Bronze', 'Silber', 'Gold']],
 			['key' => 'dietary', 'label' => 'Essen', 'type' => 'select', 'required' => true,
 				'options' => ['alles', 'vegetarisch', 'vegan', 'kein Schweinefleisch']],
-			['key' => 'photo_consent', 'label' => 'Fotoerlaubnis', 'type' => 'select', 'required' => true,
-				'options' => ['ja', 'nein', 'nur intern']],
 			['key' => 'pickup_person', 'label' => 'Abholberechtigte Person(en)', 'type' => 'text', 'required' => true],
 			['key' => 'comments', 'label' => 'Bemerkungen', 'type' => 'text', 'required' => false],
 		];
@@ -52,8 +50,6 @@ class EventTemplateService {
 		return [
 			['key' => 'dietary', 'label' => 'Essen', 'type' => 'select', 'required' => true,
 				'options' => ['alles', 'vegetarisch', 'vegan', 'kein Schweinefleisch']],
-			['key' => 'photo_consent', 'label' => 'Fotoerlaubnis', 'type' => 'select', 'required' => true,
-				'options' => ['ja', 'nein', 'nur intern']],
 			['key' => 'comments', 'label' => 'Bemerkungen', 'type' => 'text', 'required' => false],
 		];
 	}

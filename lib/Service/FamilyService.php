@@ -1013,6 +1013,8 @@ class FamilyService {
 		$reg->setEmail(null);
 		$reg->setPhone(null);
 		$reg->setData('{}');
+		$reg->setPhotoConsent(null);
+		$reg->setConsents(null);
 		$reg->setCancelReason(null);
 		$reg->setMemberRejectReason(null);
 		$reg->setChildId(null);

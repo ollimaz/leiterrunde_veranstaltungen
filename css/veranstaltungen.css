@@ -1332,3 +1332,15 @@
 	margin-bottom: 12px;
 	cursor: pointer;
 }
+
+.lr-consent-notice {
+	margin: 0 0 1rem;
+	padding: 1rem;
+	border: 2px solid var(--color-warning, #b4480a);
+	border-radius: var(--border-radius-large, 10px);
+}
+:is(.lr-consent-text, .lr-consent-notice) .lr-consent-long {
+	max-height: 40vh;
+	overflow: auto;
+	white-space: pre-wrap;
+}
