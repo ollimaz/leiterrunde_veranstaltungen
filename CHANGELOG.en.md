@@ -7,6 +7,8 @@ What is new for the people using this app. Older versions: https://github.com/ol
 ### New
 
 - **Confidentiality note:** every email to families now says who it is meant for and what to do if it reached the wrong person. You can change the text under "Settings → Sender".
+- **Reminder for the photos of the day:** while an event is running, its team gets a notification in Nextcloud every evening at 8 pm to upload the photos of the day. It opens the photo folder of the event.
+- The reminder only comes if the event has a photo folder, and only to people in the team whose person is linked to a Nextcloud account and who can add files to that folder. You switch it off together with the other notifications: in the settings of Leiterrunde, "Send Nextcloud notification".
 
 ### After the update
 

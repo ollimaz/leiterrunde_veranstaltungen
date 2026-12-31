@@ -52,6 +52,9 @@ class Notifier implements INotifier {
 		if ($notification->getApp() === Application::APP_ID && $notification->getSubject() === EventNotifyService::TIMELINE) {
 			return $this->timeline($notification, $languageCode);
 		}
+		if ($notification->getApp() === Application::APP_ID && $notification->getSubject() === EventNotifyService::PHOTOS) {
+			return $this->photos($notification, $languageCode);
+		}
 		if ($notification->getApp() !== Application::APP_ID || $notification->getSubject() !== EventNotifyService::SUBJECT) {
 			throw new UnknownNotificationException();
 		}
@@ -78,14 +81,7 @@ class Notifier implements INotifier {
 
 	/** Who changed what. Disappears with the event, or once the person leaves the team. */
 	private function timeline(INotification $notification, string $languageCode): INotification {
-		try {
-			$event = $this->events->find((int)$notification->getObjectId());
-		} catch (DoesNotExistException) {
-			throw new AlreadyProcessedException();
-		}
-		if (!$this->access->userSeesTimeline($notification->getUser(), $event->getId())) {
-			throw new AlreadyProcessedException();
-		}
+		$event = $this->eventOfTeam($notification);
 		$l = $this->l10nFactory->get(Application::APP_ID, $languageCode);
 		$p = $notification->getSubjectParameters();
 		$user = $this->users->getDisplayName($p['user']) ?? $p['user'];
@@ -99,6 +95,32 @@ class Notifier implements INotifier {
 		return $this->withLink($notification, $event)
 			->setParsedSubject($l->t('Timeline of %s changed', [$event->getTitle()]))
 			->setParsedMessage($message);
+	}
+
+	/** Opens the photo folder. Disappears if the event, the folder or the place in the team is gone. */
+	private function photos(INotification $notification, string $languageCode): INotification {
+		$event = $this->eventOfTeam($notification);
+		if ($event->getPhotoFolderId() === null) {
+			throw new AlreadyProcessedException();
+		}
+		$l = $this->l10nFactory->get(Application::APP_ID, $languageCode);
+		return $this->withLink($notification, $event)
+			->setParsedSubject($l->t('%s: upload the photos of the day', [$event->getTitle()]))
+			->setParsedMessage($l->t('Did you take photos today? Upload them to the photo folder now, so that nothing gets lost.'))
+			->setLink($this->urlGenerator->getAbsoluteURL('/index.php/f/' . $event->getPhotoFolderId()));
+	}
+
+	/** @throws AlreadyProcessedException */
+	private function eventOfTeam(INotification $notification): Event {
+		try {
+			$event = $this->events->find((int)$notification->getObjectId());
+		} catch (DoesNotExistException) {
+			throw new AlreadyProcessedException();
+		}
+		if (!$this->access->userSeesTimeline($notification->getUser(), $event->getId())) {
+			throw new AlreadyProcessedException();
+		}
+		return $event;
 	}
 
 	private function withLink(INotification $notification, Event $event): INotification {

@@ -20,12 +20,14 @@ use OCP\Notification\IManager;
 use OCP\Notification\INotification;
 use Psr\Log\LoggerInterface;
 
-/** Tells the team of an event about new registrations from the website and changes of the timeline. */
+/** Tells the team of an event about new registrations, changes of the timeline and photos to upload. */
 class EventNotifyService {
 	public const SUBJECT = 'registration_new';
 	public const OBJECT = 'registration';
 	public const TIMELINE = 'timeline_changed';
 	public const TIMELINE_OBJECT = 'timeline';
+	public const PHOTOS = 'photos_reminder';
+	public const PHOTOS_OBJECT = 'photos';
 	/** Changes count from this many days before an entry is due. */
 	private const TIMELINE_DAYS = 3;
 
@@ -61,6 +63,15 @@ class EventNotifyService {
 			static fn (INotification $n) => $n->setObject(self::TIMELINE_OBJECT, (string)$eventId), self::TIMELINE,
 			// The entry may be gone when this is read, so its name and date are kept here.
 			['action' => $action, 'label' => $m->getLabel(), 'date' => $m->getDueDate(), 'user' => $actor], true);
+	}
+
+	/**
+	 * Never throws. The reminder of today replaces the one of yesterday.
+	 * @param \Closure(string): bool $canUpload
+	 */
+	public function photosOfTheDay(Event $event, \Closure $canUpload): void {
+		$this->send(fn () => $this->recipients($event->getId(), fn (string $uid, int $id): bool => $this->access->userSeesTimeline($uid, $id) && $canUpload($uid)),
+			static fn (INotification $n) => $n->setObject(self::PHOTOS_OBJECT, (string)$event->getId()), self::PHOTOS, [], true);
 	}
 
 	/**

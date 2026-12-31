@@ -51,6 +51,7 @@ Requires the Leiterrunde app for persons, roles and permissions.]]></description
 		<job>OCA\LeiterrundeVeranstaltungen\BackgroundJob\PurgeFamilyDataJob</job>
 		<job>OCA\LeiterrundeVeranstaltungen\BackgroundJob\EventMailJob</job>
 		<job>OCA\LeiterrundeVeranstaltungen\BackgroundJob\ArchiveEventsJob</job>
+		<job>OCA\LeiterrundeVeranstaltungen\BackgroundJob\PhotoReminderJob</job>
 	</background-jobs>
 	<repair-steps>
 		<post-migration>

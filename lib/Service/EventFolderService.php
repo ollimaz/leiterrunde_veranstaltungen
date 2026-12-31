@@ -152,6 +152,16 @@ class EventFolderService {
 		return $out;
 	}
 
+	/** Whether the person has the photo folder and may add files to it. */
+	public function canUploadPhotos(Event $event, string $uid): bool {
+		try {
+			$node = $this->root->getUserFolder($uid)->getFirstNodeById((int)$event->getPhotoFolderId());
+			return $node instanceof Folder && $node->isCreatable();
+		} catch (\Throwable) {
+			return false;
+		}
+	}
+
 	private function pathFor(string $uid, int $folderId): ?string {
 		try {
 			$home = $this->root->getUserFolder($uid);

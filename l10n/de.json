@@ -1,5 +1,7 @@
 {
   "translations": {
+    "%s: upload the photos of the day": "%s: Fotos vom Tag hochladen",
+    "Did you take photos today? Upload them to the photo folder now, so that nothing gets lost.": "Hast du heute Fotos gemacht? Lade sie gleich in den Fotoordner hoch, damit nichts verloren geht.",
     "Timeline of %s changed": "Zeitplan von %s geändert",
     "%1$s added \"%2$s\", due on %3$s.": "%1$s hat „%2$s“ hinzugefügt, fällig am %3$s.",
     "%1$s changed \"%2$s\", due on %3$s.": "%1$s hat „%2$s“ geändert, fällig am %3$s.",

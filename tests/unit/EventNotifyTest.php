@@ -226,23 +226,23 @@ class EventNotifyTest extends TestCase {
 		$this->assertSame(['kim'], $this->notified);
 	}
 
-	private function prepareTimeline(string $action, string $uid = 'alex', bool $exists = true): array {
+	private function prepareTimeline(string $action, string $uid = 'alex', bool $exists = true, string $subject = EventNotifyService::TIMELINE, ?Event $event = null): array {
 		$l = $this->createStub(\OCP\IL10N::class);
 		$l->method('t')->willReturnCallback(static fn (string $t, array $p = []) => vsprintf($t, $p));
 		$l->method('l')->willReturnCallback(static fn (string $type, \DateTime $d) => $d->format('d.m.Y'));
 		$factory = $this->createStub(\OCP\L10N\IFactory::class);
 		$factory->method('get')->willReturn($l);
-		$event = new Event();
-		$event->setId(3);
-		$event->setTitle('Zeltlager');
+		$event ??= $this->event();
 		$events = $this->createStub(EventMapper::class);
 		$exists ? $events->method('find')->willReturn($event) : $events->method('find')->willThrowException(new DoesNotExistException('gone'));
 		$users = $this->createStub(\OCP\IUserManager::class);
 		$users->method('getDisplayName')->willReturn('Kim');
+		$urls = $this->createStub(\OCP\IURLGenerator::class);
+		$urls->method('getAbsoluteURL')->willReturnArgument(0);
 		$out = [];
 		$n = $this->createStub(INotification::class);
 		$n->method('getApp')->willReturn('leiterrunde_veranstaltungen');
-		$n->method('getSubject')->willReturn(EventNotifyService::TIMELINE);
+		$n->method('getSubject')->willReturn($subject);
 		$n->method('getSubjectParameters')->willReturn(['action' => $action, 'label' => '100 % Zuschuss', 'date' => '2027-01-12', 'user' => 'kim']);
 		$n->method('getObjectId')->willReturn('3');
 		$n->method('getUser')->willReturn($uid);
@@ -252,7 +252,7 @@ class EventNotifyTest extends TestCase {
 				return $n;
 			});
 		}
-		(new Notifier($factory, $this->createStub(\OCP\IURLGenerator::class), $this->createStub(RegistrationMapper::class), $events, $this->access(), $users))->prepare($n, 'de');
+		(new Notifier($factory, $urls, $this->createStub(RegistrationMapper::class), $events, $this->access(), $users))->prepare($n, 'de');
 		return $out;
 	}
 
@@ -273,5 +273,21 @@ class EventNotifyTest extends TestCase {
 	public function testTimelineDisappears(string $uid, bool $exists): void {
 		$this->expectException(AlreadyProcessedException::class);
 		$this->prepareTimeline('changed', $uid, $exists);
+	}
+
+	public function testPhotoReminderReachesWhoCanUpload(): void {
+		$this->service()->photosOfTheDay($this->event(), static fn (string $uid) => $uid === 'alex');
+		$this->assertSame(['alex'], $this->notified);
+		$this->assertSame(1, $this->replaced, 'today replaces yesterday');
+	}
+
+	public function testPhotoReminderOpensTheFolderWhileThereIsOne(): void {
+		$event = $this->event();
+		$event->setPhotoFolderId(77);
+		$out = $this->prepareTimeline('', 'alex', true, EventNotifyService::PHOTOS, $event);
+		$this->assertSame('Zeltlager: upload the photos of the day', $out['setParsedSubject']);
+		$this->assertSame('/index.php/f/77', $out['setLink']);
+		$this->expectException(AlreadyProcessedException::class);
+		$this->prepareTimeline('', 'alex', true, EventNotifyService::PHOTOS, $this->event());
 	}
 }

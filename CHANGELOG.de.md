@@ -7,6 +7,8 @@ Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiter
 ### Neu
 
 - **Vertraulichkeitshinweis:** Unter jeder E-Mail an Familien steht jetzt, für wen sie bestimmt ist und was bei einem Irrläufer zu tun ist. Den Text könnt ihr unter „Einstellungen → Absender“ ändern.
+- **Erinnerung an die Fotos vom Tag:** Während einer Veranstaltung bekommt das Team jeden Abend um 20 Uhr eine Benachrichtigung in Nextcloud, die Fotos vom Tag hochzuladen. Sie öffnet den Fotoordner der Veranstaltung.
+- Die Erinnerung kommt nur, wenn die Veranstaltung einen Fotoordner hat, und nur an Personen im Team, die mit einem Nextcloud-Konto verknüpft sind und in diesen Ordner Dateien legen dürfen. Ausschalten könnt ihr sie zusammen mit den anderen Benachrichtigungen: in den Einstellungen der Leiterrunde unter „Nextcloud-Benachrichtigung senden“.
 
 ### Nach dem Update
 
