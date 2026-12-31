@@ -1297,3 +1297,38 @@
 .lr .lr-folderlinks a {
 	text-decoration: underline;
 }
+
+.lr .lr-gaps-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+}
+
+.lr .lr-gaps-head h2 {
+	flex: 1 1 200px;
+	margin: 0;
+	font-size: 17px;
+	font-weight: 600;
+}
+
+.lr .lr-gaps-ignored {
+	margin: 8px 0 0;
+}
+
+.lr .lr-gaps-undo {
+	min-height: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+.lr .lr-gaps-complete > summary {
+	margin-bottom: 12px;
+	cursor: pointer;
+}

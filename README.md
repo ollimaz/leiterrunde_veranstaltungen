@@ -98,9 +98,9 @@ core app (session + `requesttoken`, or HTTP Basic + `OCS-APIRequest: true`).
 
 | Verb | Paths |
 |---|---|
-| GET | `/events`, `/events/team-roles`, `/events/templates`, `/template-presets`, `/events/{id}`, `/events/{id}/calculation`, `/events/{id}/team-check`, `/events/{id}/team`, `/events/{id}/costs`, `/events/{id}/milestones`, `/events/{id}/schedule`, `/events/{id}/duties`, `/events/{id}/archive`, `/archive`, `/archive/{id}`, `/events/{id}/presale-access`, `/events/{id}/presale-candidates`, `/registrations`, `/families`, `/families/{id}`, `/settings` |
+| GET | `/events`, `/events/team-roles`, `/events/templates`, `/template-presets`, `/events/{id}`, `/events/{id}/calculation`, `/events/{id}/team-check`, `/events/{id}/team`, `/events/{id}/costs`, `/events/{id}/milestones`, `/gaps`, `/events/{id}/gaps`, `/events/{id}/schedule`, `/events/{id}/duties`, `/events/{id}/archive`, `/archive`, `/archive/{id}`, `/events/{id}/presale-access`, `/events/{id}/presale-candidates`, `/registrations`, `/families`, `/families/{id}`, `/settings` |
 | POST | `/events`, `/templates`, `/template-presets/reg-fields`, `/template-presets/milestones`, `/events/{id}/publish`, `/events/{id}/archive`, `/events/{id}/presale-access`, `/events/{id}/team`, `/events/{id}/costs`, `/events/{id}/milestones`, `/events/{id}/schedule`, `/events/{id}/schedule/from-template`, `/backfill-obligations`, `/settings/secret/regenerate` |
-| PUT | `/events/{id}`, `/templates/{id}`, `/template-presets/reg-fields/{id}`, `/template-presets/milestones/{id}`, `/events/{id}/milestones/{milestone_id}`, `/events/{id}/schedule/{entry_id}`, `/events/{id}/duties`, `/registrations/{id}`, `/settings` |
+| PUT | `/events/{id}`, `/events/{id}/gaps`, `/templates/{id}`, `/template-presets/reg-fields/{id}`, `/template-presets/milestones/{id}`, `/events/{id}/milestones/{milestone_id}`, `/events/{id}/schedule/{entry_id}`, `/events/{id}/duties`, `/registrations/{id}`, `/settings` |
 | DELETE | `/events/{id}`, `/events/{id}/presale-access/{access_id}`, `/templates/{id}`, `/template-presets/reg-fields/{id}`, `/template-presets/milestones/{id}`, `/events/{id}/costs/{cost_id}`, `/events/{id}/team/{member_id}`, `/events/{id}/milestones/{milestone_id}`, `/events/{id}/schedule/{entry_id}`, `/families/{id}`, `/registrations/{id}` |
 
 The inbound sync endpoint itself lives in the core app:

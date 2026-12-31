@@ -88,6 +88,8 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setPhotoShareId(?string $v)
  * @method ?string getPhotoViewShareId()
  * @method void setPhotoViewShareId(?string $v)
+ * @method ?string getGapsIgnored()
+ * @method void setGapsIgnored(?string $v)
  * @method ?int getArchivedAt()
  * @method void setArchivedAt(?int $v)
  * @method int getCreatedAt()
@@ -157,6 +159,8 @@ class Event extends BaseEntity {
 	protected ?string $photoShareId = null;
 	/** Link that shows parents the photos the team chose; null: there is none. */
 	protected ?string $photoViewShareId = null;
+	/** Information the team does not need for this event, see EventGapsService: "flyer,age". */
+	protected ?string $gapsIgnored = null;
 	protected ?int $archivedAt = null;
 	protected int $createdAt = 0;
 	protected int $updatedAt = 0;

@@ -222,7 +222,8 @@ function registrationState(e, taken, waiting = 0) {
 }
 
 async function viewListe(v, ME, { api }) {
-	const events = await api('/events');
+	const [events, open] = await Promise.all([api('/events'),
+		api('/gaps').then(rows => rows.reduce((sum, row) => sum + window.LeiterrundeGaps.openCount(row), 0)).catch(() => 0)]);
 	const canWrite = ME.caps['events.write'];
 	const lv = listView({
 		scope: 'events',
@@ -246,7 +247,8 @@ async function viewListe(v, ME, { api }) {
 	});
 	lv.setRows(events);
 	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: _t('Events'),
-			actions: [h('a', { class: 'lr-btn quiet', href: '#/archiv' }, _t('Archive')),
+			actions: [h('a', { class: 'lr-btn quiet', href: '#/offen' }, open ? _t('Open items ({n})', { n: open }) : _t('Open items')),
+				h('a', { class: 'lr-btn quiet', href: '#/archiv' }, _t('Archive')),
 				canWrite ? h('button', { class: 'lr-btn secondary', onclick: () => location.hash = '#/neu' }, _t('New event')) : null].filter(Boolean) }),
 		lv.el);
 }
@@ -460,12 +462,13 @@ async function openTasks({ e, ME, api, canWrite, canVerifyPresale, go }) {
 
 /** First tab: what has to be done, by when, and who takes part. */
 async function overviewTab(c, ctx) {
-	const tasks = h('div', {}), timeline = h('div', {}), team = h('div', {}), folders = h('div', {});
-	put(c, card(_t('To do'), tasks), h('div', { class: 'lr-eventcards' }, card(_t('Timeline'), timeline), card(_t('Team'), team)), folders);
+	const tasks = h('div', {}), gaps = h('div', {}), timeline = h('div', {}), team = h('div', {}), folders = h('div', {});
+	put(c, card(_t('To do'), tasks), gaps, h('div', { class: 'lr-eventcards' }, card(_t('Timeline'), timeline), card(_t('Team'), team)), folders);
 	await Promise.all([
 		openTasks(ctx).then(list => put(tasks, list.length ? h('ul', { class: 'lr-tasks' }, ...list.map(([text, label, act]) => h('li', {}, h('span', {}, text),
 			act ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: act }, label) : null)))
 			: h('p', { class: 'lr-muted' }, _t('Nothing to do right now.')))),
+		window.LeiterrundeGaps.card(ctx).then(el => el && put(gaps, el)).catch(() => {}),
 		timelineTab(timeline, ctx),
 		teamTab(team, ctx),
 		window.LeiterrundeFolders.links(ctx.e, ctx.api).then(list => list && put(folders, card(_t('Folders'), list))).catch(() => {}),
@@ -2656,6 +2659,10 @@ mountApp({
 		'#/neu': eventForm,
 		'#/detail': viewDetail,
 		'#/einstellungen': viewSettings,
+		'#/offen': (v, ME, x) => window.LeiterrundeGaps.view(v, ME, { ...x, openEvent: (id, tab, section) => {
+			Object.assign(detailView, { event: +id, tab, section });
+			location.hash = '#/detail/' + id;
+		} }),
 		'#/einstellungen/vorlagen': viewTemplates,
 		'#/einstellungen/vorlagen-abgleich': window.LeiterrundeTemplateChanges.view,
 		'#/einstellungen/e-mail-vorlagen': viewMailTemplates,

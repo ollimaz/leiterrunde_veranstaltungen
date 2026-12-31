@@ -2,6 +2,16 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.46 – 2026-12-31
+
+### New
+
+- **Open items:** above the list of events, "Open items" opens an overview of all coming events, the next one first. It shows for each event which information is still missing and which timeline entries are overdue. "Fill in" leads straight to the right place.
+- It checks the location, description, someone in charge in the team, the day plan if there are several days, price, places, registration deadline, age range, flyer and empty placeholders in the event's own confirmation email. Without registration on the website, the app does not ask for the price, places, deadline, age range and flyer.
+- If an event does not need something, click "Not needed". You can take that back at any time.
+- The missing information is also in the overview of the event.
+- If the template has information that an event lacks, the list leads straight to "Take over from template".
+
 ## 0.0.45 – 2026-12-31
 
 ### New

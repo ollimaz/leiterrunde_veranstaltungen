@@ -18,6 +18,7 @@ Event planning and registration management:
 • Day plan with times, places and who is responsible
 • Budget calculation and cost tracking per event
 • Registrations for participants
+• Open items: what is still missing for the coming events
 • Folders for each event in Files, and photos from and for parents
 • Kiosk with pocket money, daily limits and a till for the laptop
 • Configurable verified pre-sale access with pending registrations
@@ -26,7 +27,7 @@ Event planning and registration management:
 • Backfill of payment obligations to the Finances module
 
 Requires the Leiterrunde app for persons, roles and permissions.]]></description>
-	<version>0.0.45</version>
+	<version>0.0.46</version>
 	<licence>agpl</licence>
 	<author>Leiterrunde</author>
 	<namespace>LeiterrundeVeranstaltungen</namespace>

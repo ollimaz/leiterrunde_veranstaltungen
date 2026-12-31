@@ -2,6 +2,16 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.46 – 2026-12-31
+
+### Neu
+
+- **Offene Punkte:** Über der Liste der Veranstaltungen öffnet „Offene Punkte“ eine Übersicht aller kommenden Veranstaltungen, die nächste zuerst. Sie zeigt je Veranstaltung, welche Angaben noch fehlen und welche Einträge im Zeitplan überfällig sind. „Eintragen“ führt direkt an die richtige Stelle.
+- Geprüft werden Ort, Beschreibung, Leitung im Team, Tagesplan bei mehreren Tagen, Preis, Plätze, Anmeldeschluss, Alter, Flyer und leere Platzhalter in der eigenen Bestätigungsmail. Ohne Anmeldung auf der Website fragt die App nicht nach Preis, Plätzen, Anmeldeschluss, Alter und Flyer.
+- Braucht eine Veranstaltung etwas nicht, klickt auf „Nicht nötig“. Das könnt ihr jederzeit zurücknehmen.
+- Die fehlenden Angaben stehen auch in der Übersicht der Veranstaltung.
+- Hat die Vorlage einer Veranstaltung Angaben, die ihr fehlen, führt die Liste direkt zu „Aus Vorlage übernehmen“.
+
 ## 0.0.45 – 2026-12-31
 
 ### Neu

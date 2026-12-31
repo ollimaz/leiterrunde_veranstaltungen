@@ -1421,7 +1421,37 @@
     "_%n entry_::_%n entries_": [
       "%n Eintrag",
       "%n Einträge"
-    ]
+    ],
+    "Someone in the team with the role \"Leitung\"": "Jemand im Team mit der Rolle „Leitung“",
+    "Price (enter 0 if it is free)": "Preis (0 eintragen, wenn es nichts kostet)",
+    "Number of places": "Anzahl der Plätze",
+    "Confirmation email: nothing entered for {names}. Until then, families get the usual text.": "Bestätigungsmail: Für {names} ist nichts eingetragen. Bis dahin bekommen Familien den üblichen Text.",
+    "running": "läuft gerade",
+    "starts today": "beginnt heute",
+    "Not needed": "Nicht nötig",
+    "Not needed: {name}": "Nicht nötig: {name}",
+    "Not needed:": "Nicht nötig:",
+    "Fill in: {name}": "Ergänzen: {name}",
+    "undo": "doch nötig",
+    "Needed after all: {name}": "Doch nötig: {name}",
+    "Everything is filled in.": "Alles ist ausgefüllt.",
+    "Missing information": "Fehlende Angaben",
+    "{n} open": "{n} offen",
+    "Complete": "Vollständig",
+    "No coming events.": "Keine kommenden Veranstaltungen.",
+    "Open items": "Offene Punkte",
+    "Open items ({n})": "Offene Punkte ({n})",
+    "What is still missing for the coming events, the next one first.": "Was bei den kommenden Veranstaltungen noch fehlt, die nächste zuerst.",
+    "Unknown information": "Unbekannte Angabe",
+    "_in %n day_::_in %n days_": [
+      "in %n Tag",
+      "in %n Tagen"
+    ],
+    "_%n complete event_::_%n complete events_": [
+      "%n vollständige Veranstaltung",
+      "%n vollständige Veranstaltungen"
+    ],
+    "The template has information that is missing in this event.": "In der Vorlage stehen Angaben, die dieser Veranstaltung fehlen."
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }
