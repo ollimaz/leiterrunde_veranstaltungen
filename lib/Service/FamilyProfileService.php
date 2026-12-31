@@ -388,6 +388,7 @@ class FamilyProfileService {
 				. 'Er gilt ' . intdiv(self::CODE_TTL, 60) . " Minuten und nur in dem Browser, in dem du ihn angefordert hast.\n\n"
 				. "Gib den Code nicht weiter, auch nicht an uns. Wir fragen nie danach.\n"
 				. "Du hast keinen Code angefordert? Dann ignoriere diese E-Mail. Ohne den Code sieht niemand eure Daten.\n"
+				. $this->families->mailFooter()
 			);
 			if ($this->mailer->send($msg) !== []) {
 				throw new \RuntimeException('recipient rejected');

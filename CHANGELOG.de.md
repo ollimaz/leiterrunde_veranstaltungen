@@ -2,6 +2,16 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.50 – 2026-12-31
+
+### Neu
+
+- **Vertraulichkeitshinweis:** Unter jeder E-Mail an Familien steht jetzt, für wen sie bestimmt ist und was bei einem Irrläufer zu tun ist. Den Text könnt ihr unter „Einstellungen → Absender“ ändern.
+
+### Nach dem Update
+
+- Mit dem Plugin 3.19.0 steht der Hinweis auch unter den E-Mails der Website. Die erste E-Mail nach der Anmeldung bringt dann außerdem die Teilnahmebedingungen als PDF und den Link zu den Datenschutzhinweisen mit.
+
 ## 0.0.49 – 2026-12-31
 
 ### Geändert

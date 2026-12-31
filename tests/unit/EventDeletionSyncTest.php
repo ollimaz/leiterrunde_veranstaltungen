@@ -32,6 +32,7 @@ class EventDeletionSyncTest extends TestCase {
 	private array $sent = [];
 	/** HTTP status of the website; 0 = unreachable. The Nextcloud client throws from 400 on. */
 	private int $code = 200;
+	private string $body = '{"ok":true}';
 
 	private function service(): EventSyncService {
 		$config = $this->createStub(ModuleConfigService::class);
@@ -49,7 +50,7 @@ class EventDeletionSyncTest extends TestCase {
 			}
 			$response = $this->createStub(IResponse::class);
 			$response->method('getStatusCode')->willReturn($this->code);
-			$response->method('getBody')->willReturn('{"ok":true}');
+			$response->method('getBody')->willReturnCallback(fn () => $this->body);
 			return $response;
 		});
 		$clients = $this->createStub(IClientService::class);
@@ -70,6 +71,17 @@ class EventDeletionSyncTest extends TestCase {
 
 	private function queued(): array {
 		return array_keys(json_decode($this->config['pending_deletions'] ?? '{}', true));
+	}
+
+	public function testOwnEmailFooterIsSentUntilThePluginKnowsIt(): void {
+		$this->config += ['mail_footer' => 'Eigener Hinweis', 'consent_terms_push' => '1'];
+		$this->body = '{"ok":true,"terms_url":""}';
+		$this->assertSame('ok', $this->service()->pushTerms());
+		$this->assertSame('1', $this->config['consent_terms_push'], 'an older plugin ignores the footer');
+		$this->body = '{"ok":true,"terms_url":"","mail_footer":true}';
+		$this->service()->retryPending();
+		$this->assertSame('', $this->config['consent_terms_push']);
+		$this->assertSame('Eigener Hinweis', json_decode($this->sent[1]['options']['body'], true)['mail_footer']);
 	}
 
 	public function testDeletionIsSignedAndSentAtOnce(): void {

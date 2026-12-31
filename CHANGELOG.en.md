@@ -2,6 +2,16 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.50 – 2026-12-31
+
+### New
+
+- **Confidentiality note:** every email to families now says who it is meant for and what to do if it reached the wrong person. You can change the text under "Settings → Sender".
+
+### After the update
+
+- With plugin 3.19.0, the note is also in the emails from the website. The first email after a registration then also brings the conditions of participation as a PDF and the link to the privacy notice.
+
 ## 0.0.49 – 2026-12-31
 
 ### Changed

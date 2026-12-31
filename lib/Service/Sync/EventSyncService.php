@@ -197,7 +197,8 @@ class EventSyncService {
 	}
 
 	/**
-	 * Send the conditions of participation for their page on the website. Never throws;
+	 * Send the conditions of participation for their page on the website, and the
+	 * text for the end of all emails. Never throws;
 	 * SyncRetryJob repeats it, for example until the plugin is new enough.
 	 * @return string 'ok', 'old' (plugin before 3.18.0), 'error' or 'off' (no website)
 	 */
@@ -208,10 +209,11 @@ class EventSyncService {
 			return 'off';
 		}
 		$terms = $this->consents->termsPage();
+		$footer = $this->moduleConfig->get('mail_footer');
 		try {
 			$res = (new SyncClient($this->clientService, new Signer($secret)))->post(
 				$remoteUrl . '/wp-json/leiterrunde-anmeldung/v1/event',
-				(string)json_encode(['terms_page' => $terms], JSON_UNESCAPED_SLASHES),
+				(string)json_encode(['terms_page' => $terms, 'mail_footer' => $footer], JSON_UNESCAPED_SLASHES),
 				10
 			);
 			$data = json_decode($res['body'], true);
@@ -220,7 +222,9 @@ class EventSyncService {
 			}
 			$url = $data['terms_url'];
 			$this->moduleConfig->set('consent_terms_page', mb_strlen($url) <= 500 && preg_match('#^https?://[^\s<>"{}]+$#iD', $url) ? $url : '');
-			if ($this->consents->termsPage() === $terms) {
+			// Plugins before 3.19.0 do not know the text for the emails: keep trying until they do.
+			$known = $footer === '' || ($data['mail_footer'] ?? null) === true;
+			if ($known && $this->consents->termsPage() === $terms && $this->moduleConfig->get('mail_footer') === $footer) {
 				$this->moduleConfig->set('consent_terms_push', '');
 			}
 			return 'ok';

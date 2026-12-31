@@ -304,7 +304,7 @@ class EventMailService {
 		] + MailText::eventValues($event, $this->context->values($event));
 		return [
 			'subject' => MailText::line(MailText::fill($subject, $values)),
-			'body' => MailText::fill(MailText::sections($body, $values), $values) . "\n\n--\nDu bekommst diese E-Mail wegen der Anmeldung von " . $names . ' für „' . MailText::line($event->getTitle()) . "“.\n",
+			'body' => MailText::fill(MailText::sections($body, $values), $values) . "\n\n--\nDu bekommst diese E-Mail wegen der Anmeldung von " . $names . ' für „' . MailText::line($event->getTitle()) . "“.\n\n" . ($this->config->get('mail_footer') ?: MailText::FOOTER) . "\n",
 		];
 	}
 

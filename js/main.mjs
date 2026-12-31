@@ -2614,7 +2614,7 @@ async function viewSettings(v, ME) {
 		may('events.write') ? [_t('Event templates'), _t('Defaults for new events, with questions for the form and timelines.'), '#/einstellungen/vorlagen'] : null,
 		may('settings.manage', 'events.write') ? [_t('Consent'), _t('Conditions of participation, privacy notice and photos, for every registration.'), '#/einstellungen/einverstaendnis'] : null,
 		may('messages.send') ? [_t('Email templates'), _t('Texts for messages and confirmations.'), '#/einstellungen/e-mail-vorlagen'] : null,
-		may('messages.send', 'events.write') ? [_t('Sender'), _t('Name and reply address of the emails.'), '#/einstellungen/absender'] : null,
+		may('messages.send', 'events.write') ? [_t('Sender'), _t('Name, reply address and closing note of the emails.'), '#/einstellungen/absender'] : null,
 		may('messages.send', 'events.write') ? [_t('Insurance'), _t('Text for the emails, the same for all events.'), '#/einstellungen/versicherung'] : null,
 		may('settings.manage') ? [_t('Folders and photos'), _t('Folders in Files for each event, and photos from parents.'), '#/einstellungen/ordner'] : null,
 		may('settings.manage', 'presale.verify') ? [_t('Partner associations'), _t('Associations whose members count as members, and when to check again.'), '#/einstellungen/partnerverbaende'] : null,
@@ -2629,10 +2629,13 @@ async function viewMailSender(v, ME, { api }) {
 	const reload = () => viewMailSender(v, ME, { api });
 	const sender = h('input', { type: 'text', maxlength: 100, value: data.sender_name, placeholder: data.default_sender_name });
 	const replyTo = h('input', { type: 'email', value: data.reply_to, placeholder: _t('Whoever sends the message') });
+	const footer = h('textarea', { rows: 4, maxlength: 2000, placeholder: data.default_footer });
+	footer.value = data.footer;
 	put(v, lrPageHeader({ kicker: settingsBack(), title: _t('Sender') }), h('div', { class: 'lr-form' }, h('div', { class: 'lr-formgrid' },
-		field(_t('Name of the sender'), sender, 6, _t('Also used for {name}.', { name: '{absender}' })), field(_t('Replies go to'), replyTo, 6)),
+		field(_t('Name of the sender'), sender, 6, _t('Also used for {name}.', { name: '{absender}' })), field(_t('Replies go to'), replyTo, 6),
+		field(_t('Note at the end of every email'), footer, 12, _t('For all emails to families, also those from the website. Leave empty to use the suggested text.'))),
 	formActions(h('button', { class: 'lr-btn', type: 'button', onclick: async () => {
-		try { await api('/mail-sender', { method: 'PUT', json: { sender_name: sender.value, reply_to: replyTo.value } }); toast(_t('Saved'), false); reload(); } catch (er) { toast(er.message); }
+		try { await api('/mail-sender', { method: 'PUT', json: { sender_name: sender.value, reply_to: replyTo.value, footer: footer.value } }); toast(_t('Saved'), false); reload(); } catch (er) { toast(er.message); }
 	} }, _t('Save')))));
 }
 

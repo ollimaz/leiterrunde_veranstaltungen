@@ -306,6 +306,8 @@ class MailsController extends ApiController {
 				'default_sender_name' => $this->context->senderName(),
 				'reply_to' => $this->config->get('mail_reply_to'),
 				'insurance' => $this->config->get('mail_insurance'),
+				'footer' => $this->config->get('mail_footer'),
+				'default_footer' => MailText::FOOTER,
 			];
 		});
 	}
@@ -357,8 +359,8 @@ class MailsController extends ApiController {
 	}
 
 	#[NoAdminRequired]
-	public function sender(string $sender_name = '', string $reply_to = ''): JSONResponse {
-		return $this->wrap(function () use ($sender_name, $reply_to) {
+	public function sender(string $sender_name = '', string $reply_to = '', ?string $footer = null): JSONResponse {
+		return $this->wrap(function () use ($sender_name, $reply_to, $footer) {
 			$this->perm->require('messages.send');
 			$this->perm->require('events.write');
 			$name = MailText::line(str_replace(['<', '>', '"'], ' ', $sender_name));
@@ -366,11 +368,17 @@ class MailsController extends ApiController {
 			if (mb_strlen($name) > 100 || ($replyTo !== '' && !$this->mailer->validateMailAddress($replyTo))) {
 				throw new ApiException('Please check the name and the email address', 422);
 			}
+			$footer = $footer === null ? $this->config->get('mail_footer') : MailText::setting($footer);
 			if ($name !== $this->config->get('mail_sender_name')) {
 				$this->config->set('mail_sender_name', $name);
 				$this->events->markPublishedForSync(); // {absender} is part of the confirmations
 			}
 			$this->config->set('mail_reply_to', $replyTo);
+			if ($footer !== $this->config->get('mail_footer')) {
+				$this->config->set('mail_footer', $footer);
+				$this->config->set('consent_terms_push', '1');
+				$this->sync->pushTerms();
+			}
 			return ['ok' => true];
 		});
 	}

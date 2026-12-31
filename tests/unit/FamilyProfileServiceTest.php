@@ -175,6 +175,7 @@ class FamilyProfileServiceTest extends TestCase {
 		$known = $this->svc->requestCode('max@example.org', self::NOW);
 		$this->assertCount(1, $this->mails);
 		$this->assertSame(['Max@Example.org' => 'Max Mustermann'], $this->mails[0]['to'], 'the stored address, not the typed one');
+		$this->assertStringEndsWith("\n--\n" . \OCA\LeiterrundeVeranstaltungen\Service\MailText::FOOTER . "\n", $this->mails[0]['body']);
 		$unknown = $this->svc->requestCode('nobody@example.org', self::NOW);
 		$this->assertCount(1, $this->mails);
 		$this->mailFails = true;

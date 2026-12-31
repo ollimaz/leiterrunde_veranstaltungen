@@ -367,6 +367,11 @@ class FamilyService {
 		];
 	}
 
+	/** For the end of an email to a family. */
+	public function mailFooter(): string {
+		return "\n--\n" . ($this->moduleConfig->get('mail_footer') ?: MailText::FOOTER) . "\n";
+	}
+
 	private function sendLookupChallenge(Guardian $guardian, Child $child, string $code): void {
 		$email = $guardian->getEmail();
 		if ($email === null || $email === '') {
@@ -381,6 +386,7 @@ class FamilyService {
 				. "für die Anmeldung von " . $child->getFirstName() . " wurde ein Bestätigungscode angefordert.\n\n"
 				. "Code: " . $code . "\n\n"
 				. "Der Code ist 30 Minuten gültig. Falls Sie diese Anmeldung nicht angefordert haben, können Sie diese E-Mail ignorieren.\n"
+				. $this->mailFooter()
 			);
 			$failed = $this->mailer->send($msg);
 			if ($failed !== []) {

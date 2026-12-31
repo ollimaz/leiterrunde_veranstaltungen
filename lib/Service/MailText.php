@@ -26,6 +26,8 @@ final class MailText {
 	public const MAX_SUBJECT = 200;
 	public const MAX_BODY = 8000;
 	private const MAX_VALUE = 2000;
+	/** At the end of every email to a family, also of those from the website, unless the team wrote its own. */
+	public const FOOTER = 'Diese E-Mail ist nur für die angeschriebene Familie bestimmt und enthält persönliche Daten. Falls du sie irrtümlich bekommen hast, sag uns bitte kurz Bescheid und lösche sie.';
 	private const PATTERN = '/\{([\p{L}\p{N}][\p{L}\p{N} _-]{0,39})\}/u';
 	/** Known from the bank account that the team picked for the event. */
 	public const BANK = ['konto', 'kontoinhaber', 'iban', 'bic', 'bank'];
