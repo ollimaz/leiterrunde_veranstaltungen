@@ -2,6 +2,14 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.45 – 2026-12-31
+
+### Neu
+
+- **Bestehende Veranstaltungen übernehmen Neues aus der Vorlage:** Ergänzt ihr eine Vorlage, zum Beispiel um Schlagwörter, eine Frage oder eine Frist, können bestehende Veranstaltungen das jetzt auch übernehmen. Öffnet dazu in der Veranstaltung „Einstellungen → Aus Vorlage übernehmen“. Was in der Veranstaltung fehlt, ist schon ausgewählt. Was sie selbst eingetragen hat, bleibt, außer ihr wählt es aus. Fragen, die nur die Veranstaltung hat, werden nie entfernt.
+- **Alle Veranstaltungen auf einmal:** Unter „Einstellungen → Veranstaltungsvorlagen“ seht ihr, wenn bestehenden Veranstaltungen etwas aus ihrer Vorlage fehlt, und findet sie auf einer Seite.
+- Eine Veranstaltung ohne Vorlage kann so nachträglich eine bekommen. Ohne Vorlage kann sie die Standard-Anmeldefelder übernehmen.
+
 ## 0.0.44 – 2026-12-29
 
 ### Neu

@@ -86,12 +86,16 @@ class EventMilestoneService {
 		$milestone->setNotes($data['notes']);
 	}
 
-	/** Instantiate the milestone definitions of a template relative to the event start. */
-	public function materialize(Event $event, array $definitions, EventMilestoneMapper $mapper): void {
+	/**
+	 * Instantiate the milestone definitions of a template relative to the event start.
+	 * @return EventMilestone[]
+	 */
+	public function materialize(Event $event, array $definitions, EventMilestoneMapper $mapper): array {
 		$start = \DateTimeImmutable::createFromFormat('!Y-m-d', $event->getStartDate());
 		if ($start === false) {
-			return;
+			return [];
 		}
+		$out = [];
 		foreach ($definitions as $definition) {
 			if (!is_array($definition) || !isset($definition['label'], $definition['offset_days'])) {
 				continue;
@@ -107,7 +111,8 @@ class EventMilestoneService {
 			$milestone->setNotes(isset($definition['notes']) && trim((string)$definition['notes']) !== '' ? trim((string)$definition['notes']) : null);
 			$milestone->setCreatedAt(time());
 			$milestone->setUpdatedAt(time());
-			$mapper->insert($milestone);
+			$out[] = $mapper->insert($milestone);
 		}
+		return $out;
 	}
 }

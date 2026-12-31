@@ -124,12 +124,17 @@ class ScheduleService {
 		}, $plan);
 	}
 
+	public function hasEntries(Event $event): bool {
+		return $this->mapper->findForEvent((int)$event->getId()) !== [];
+	}
+
 	/**
 	 * Fill days with the normal day. What is already there stays and does not come twice.
 	 * @param list<mixed>|null $dates all days of the event if empty
+	 * @param bool $countOnly only tell how many there would be
 	 * @return int number of new entries
 	 */
-	public function applyPlan(Event $event, array $plan, ?array $dates = null): int {
+	public function applyPlan(Event $event, array $plan, ?array $dates = null, bool $countOnly = false): int {
 		$first = $event->getStartDate();
 		$last = $event->getEndDate() ?: $first;
 		$days = $dates === null ? self::eventDays($event) : array_unique(array_map(static fn ($d) => self::day($event, $d), $dates));
@@ -148,13 +153,16 @@ class ScheduleService {
 					|| isset($known[$day][$item['title'] . "\n" . $item['start_time']])) {
 					continue;
 				}
+				$count++;
+				if ($countOnly) {
+					continue;
+				}
 				$entry = new ScheduleEntry();
 				$entry->setEventId((int)$event->getId());
 				$entry->setDay($day);
 				$this->fill($entry, $item + ['person_ids' => null]);
 				$entry->setCreatedAt(time());
 				$this->mapper->insert($entry);
-				$count++;
 			}
 		}
 		return $count;

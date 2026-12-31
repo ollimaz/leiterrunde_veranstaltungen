@@ -369,6 +369,12 @@
 .lr .lr-webtags {
 	margin-top: 20px;
 }
+.lr .lr-changes h4 {
+	font-size: 1rem;
+}
+.lr .lr-changes .lr-choices {
+	gap: 6px;
+}
 .lr .lr-reg-sectionhead {
 	display: flex;
 	flex-wrap: wrap;

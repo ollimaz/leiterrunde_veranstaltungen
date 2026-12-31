@@ -2,6 +2,14 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.45 – 2026-12-31
+
+### New
+
+- **Existing events take over new template values:** if you add something to a template, for example tags, a question or a deadline, existing events can now take it over too. In an event, open "Settings → Take over from template". What is missing in the event is already selected. What the event has on its own stays unless you choose it, and questions that only the event has are never removed.
+- **All events at once:** "Settings → Event templates" tells you when existing events lack something from their template, and lists them on one page.
+- An event without a template can get one this way later. Without a template, it can take over the standard registration fields.
+
 ## 0.0.44 – 2026-12-29
 
 ### New

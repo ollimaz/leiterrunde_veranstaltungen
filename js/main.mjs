@@ -573,6 +573,7 @@ async function settingsTab(c, ctx) {
 		canWrite ? ['prices', _t('Prices and bank account'), async (box, x) => put(box, priceForm(x))] : null,
 		ME.caps['messages.send'] && ME.caps['registrations.read'] ? ['confirmation', _t('Confirmation email'), confirmationSection] : null,
 		['website', _t('Website and flyer'), websiteSection],
+		canWrite ? ['template', _t('Take over from template'), window.LeiterrundeTemplateChanges.section] : null,
 		canWrite ? ['folders', _t('Folders and photos'), window.LeiterrundeFolders.section] : null,
 		canWrite ? ['kiosk', _t('Kiosk'), window.LeiterrundeKiosk.settings] : null,
 		canWrite ? ['archive', _t('Archive event'), window.LeiterrundeArchive.settings] : null,
@@ -1453,6 +1454,8 @@ async function viewTemplates(v, ME, { api }) {
 		api('/template-presets').catch(() => ({ reg_field_sets: [], milestone_sets: [] })),
 	]);
 	const reload = () => viewTemplates(v, ME, { api });
+	const existing = h('div', {});
+	window.LeiterrundeTemplateChanges.notice(api).then(el => put(existing, el)).catch(() => {});
 	const remove = async (tpl) => {
 		const reset = tpl.builtin && tpl.customized;
 		const msg = reset
@@ -1498,6 +1501,7 @@ async function viewTemplates(v, ME, { api }) {
 				{ label: _t('New field set'), onclick: () => location.hash = '#/fieldset-new' },
 				{ label: _t('New timeline preset'), onclick: () => location.hash = '#/milestoneset-new' },
 			])] }),
+		existing,
 		h('div', { class: 'lr-cardsgrid' }, ...templates.map(tpl => itemCard({
 			title: tpl.label,
 			href: '#/template/' + tpl.id,
@@ -2653,6 +2657,7 @@ mountApp({
 		'#/detail': viewDetail,
 		'#/einstellungen': viewSettings,
 		'#/einstellungen/vorlagen': viewTemplates,
+		'#/einstellungen/vorlagen-abgleich': window.LeiterrundeTemplateChanges.view,
 		'#/einstellungen/e-mail-vorlagen': viewMailTemplates,
 		'#/einstellungen/absender': viewMailSender,
 		'#/einstellungen/versicherung': viewInsurance,
