@@ -6,7 +6,7 @@
 const { h, put, toast, field, formActions, formatDate, lrPageHeader } = window.LeiterrundeUI;
 const { t: _t } = window.LeiterrundeUI.l10n('leiterrunde_veranstaltungen');
 
-/** The ids come from PhotoConsent. */
+/** The ids come from PhotoConsent. Families choose between the first two, the team can also note a "no". */
 const PHOTO_ANSWERS = [
 	{ id: 'public', label: _t('Yes, also public') },
 	{ id: 'internal', label: _t('Only internal') },
@@ -176,7 +176,7 @@ async function view(v, ME, { api }) {
 		group(_t('Privacy notice'), h('div', { class: 'lr-formgrid' },
 			field(_t('Link'), privacyUrl, 12, _t('Leave empty to use the privacy page that is set in WordPress.')))),
 		group(_t('Photos'), h('div', { class: 'lr-formgrid' },
-			field(_t('Explanation below the question'), hint, 12, _t('Families choose for each child between "Yes, also public", "Only internal" and "No". Leave empty to use the suggested text.')))),
+			field(_t('Explanation below the question'), hint, 12, _t('Families choose for each child between "Yes, also public" and "Only internal". If a family wants no photos at all, note that in the menu of the registration. Leave empty to use the suggested text.')))),
 		formActions(h('button', { class: 'lr-btn', type: 'button', onclick: save }, _t('Save')))));
 }
 

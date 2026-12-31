@@ -28,8 +28,8 @@ class ConsentService {
 	private const TERMS = 'Ich akzeptiere die [Teilnahmebedingungen] und melde auch im Namen weiterer Sorgeberechtigter an.';
 	private const PRIVACY = 'Ich habe die [Datenschutzhinweise] gelesen.';
 	private const HEALTH = 'Ich willige ein, dass ihr die Gesundheitsangaben aus dieser Anmeldung für die Betreuung bei der Veranstaltung speichert und verwendet. Die Einwilligung kann ich jederzeit widerrufen.';
-	private const PHOTOS = 'Dürfen wir von %s Fotos machen und zeigen?';
-	private const PHOTO_HINT = 'Öffentlich heißt: zum Beispiel Website, soziale Medien und Presse. Intern heißt: nur für angemeldete Familien und das Team. Die Antwort ist freiwillig, hat keinen Einfluss auf die Teilnahme und lässt sich jederzeit für die Zukunft ändern.';
+	private const PHOTOS = 'Dürfen wir Fotos von %s auch öffentlich zeigen?';
+	private const PHOTO_HINT = 'Bei unseren Veranstaltungen machen wir Fotos für die angemeldeten Familien und das Team. Das ist mit „Nur intern“ gemeint. Öffentlich heißt: zum Beispiel Website, soziale Medien und Presse. Die Antwort ist freiwillig, hat keinen Einfluss auf die Teilnahme und lässt sich jederzeit für die Zukunft ändern. Ihr möchtet gar keine Fotos von eurem Kind? Dann sagt uns bitte Bescheid.';
 
 	private const HEALTH_KEYS = ['allergies', 'medication', 'health_notes'];
 	private const HEALTH_WORDS = '/allerg|unverträglich|medika|gesundheit|krank|impf|diabet|asthma|behinder|medizin/iu';
@@ -77,6 +77,11 @@ class ConsentService {
 			}
 		}
 		return $changed;
+	}
+
+	/** Changes when an update changes what the form asks. */
+	public static function wording(): string {
+		return hash('sha256', (string)json_encode([self::TERMS, self::PRIVACY, self::HEALTH, self::PHOTOS, self::PHOTO_HINT, PhotoConsent::LABELS]));
 	}
 
 	public static function url(mixed $v): string {

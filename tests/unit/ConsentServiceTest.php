@@ -17,6 +17,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Registration;
 use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\LeiterrundeVeranstaltungen\Migration\MovePhotoConsent;
+use OCA\LeiterrundeVeranstaltungen\Migration\ResendConsents;
 use OCA\LeiterrundeVeranstaltungen\Service\ConsentService;
 use OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService;
 use OCA\LeiterrundeVeranstaltungen\Service\PhotoConsent;
@@ -97,7 +98,7 @@ class ConsentServiceTest extends TestCase {
 		$c = $this->service()->forEvent(self::event([self::ALLERGIES, ['key' => 'dietary', 'label' => 'Essen', 'type' => 'text']]));
 		$this->assertNull($c['terms']);
 		$this->assertSame(['allergies'], $c['health']['fields']);
-		$this->assertSame(['public', 'internal', 'no'], array_column($c['photos']['options'], 'id'));
+		$this->assertSame(['public', 'internal'], array_column($c['photos']['options'], 'id'));
 		$this->assertArrayHasKey($c['version'], $this->texts);
 	}
 
@@ -154,7 +155,7 @@ class ConsentServiceTest extends TestCase {
 	public function testOldPluginsStillAskForThePhotosOnce(): void {
 		$fields = ConsentService::withPhotoField([self::ALLERGIES, self::PHOTO]);
 		$this->assertSame(['allergies', 'photo_consent'], array_column($fields, 'key'));
-		$this->assertSame(['Ja, auch öffentlich', 'Nur intern', 'Nein'], $fields[1]['options']);
+		$this->assertSame(['Ja, auch öffentlich', 'Nur intern'], $fields[1]['options']);
 	}
 
 	public function testReceivesTheAnswersOfTheWebsite(): void {
@@ -209,6 +210,14 @@ class ConsentServiceTest extends TestCase {
 		});
 		(new MovePhotoConsent($this->appConfig(), $em, $rm))->run($this->createStub(\OCP\Migration\IOutput::class));
 		return $saved;
+	}
+
+	public function testAChangedWordingIsSentToTheWebsiteOnce(): void {
+		$em = $this->createMock(EventMapper::class);
+		$em->expects($this->once())->method('markPublishedForSync');
+		$step = new ResendConsents(new ModuleConfigService($this->appConfig(), $this->createStub(IConfig::class)), $em);
+		$step->run($this->createStub(\OCP\Migration\IOutput::class));
+		$step->run($this->createStub(\OCP\Migration\IOutput::class));
 	}
 
 	public function testMovesFieldsAndAnswersOnce(): void {

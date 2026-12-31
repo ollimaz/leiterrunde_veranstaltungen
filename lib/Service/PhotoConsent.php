@@ -12,17 +12,20 @@ namespace OCA\LeiterrundeVeranstaltungen\Service;
 /**
  * May photos of a child be taken and shown? Until 0.0.48 this was an ordinary
  * question of the form. Now every registration has it, with these answers.
+ *
+ * Families choose whether photos may be public. That the team takes photos for
+ * the families of the event is not a question, the form says so. NO is for families
+ * who object: the team notes it, and it stays from earlier answers.
  */
 final class PhotoConsent {
 	public const PUBLIC = 'public';
 	public const INTERNAL = 'internal';
 	public const NO = 'no';
 	public const ALL = [self::PUBLIC, self::INTERNAL, self::NO];
-	/** Shown to families, so always German like the rest of the website. */
+	/** What families can choose. Shown to them, so always German like the rest of the website. */
 	public const LABELS = [
 		self::PUBLIC => 'Ja, auch öffentlich',
 		self::INTERNAL => 'Nur intern',
-		self::NO => 'Nein',
 	];
 	/** The question in the built-in field sets, and for plugins that do not know the consents yet. */
 	public const KEY = 'photo_consent';

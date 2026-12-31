@@ -27,7 +27,7 @@ Event planning and registration management:
 • Backfill of payment obligations to the Finances module
 
 Requires the Leiterrunde app for persons, roles and permissions.]]></description>
-	<version>0.0.48</version>
+	<version>0.0.49</version>
 	<licence>agpl</licence>
 	<author>Leiterrunde</author>
 	<namespace>LeiterrundeVeranstaltungen</namespace>
@@ -60,6 +60,7 @@ Requires the Leiterrunde app for persons, roles and permissions.]]></description
 			<step>OCA\LeiterrundeVeranstaltungen\Migration\MergeDoubleMemberships</step>
 			<step>OCA\LeiterrundeVeranstaltungen\Migration\PlanArchiving</step>
 			<step>OCA\LeiterrundeVeranstaltungen\Migration\MovePhotoConsent</step>
+			<step>OCA\LeiterrundeVeranstaltungen\Migration\ResendConsents</step>
 		</post-migration>
 		<install>
 			<step>OCA\LeiterrundeVeranstaltungen\Migration\MigrateConfig</step>

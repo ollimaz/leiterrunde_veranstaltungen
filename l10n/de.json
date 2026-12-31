@@ -1488,7 +1488,7 @@
     "Families can open it in the form. If there is a link, only the link counts.": "Familien können ihn im Formular aufklappen. Gibt es einen Link, zählt nur der Link.",
     "Leave empty to use the privacy page that is set in WordPress.": "Leer lassen, um die in WordPress eingestellte Datenschutzseite zu nutzen.",
     "Explanation below the question": "Erklärung unter der Frage",
-    "Families choose for each child between \"Yes, also public\", \"Only internal\" and \"No\". Leave empty to use the suggested text.": "Familien wählen für jedes Kind zwischen „Ja, auch öffentlich“, „Nur intern“ und „Nein“. Leer lassen, um den vorgeschlagenen Text zu nutzen.",
+    "Families choose for each child between \"Yes, also public\" and \"Only internal\". If a family wants no photos at all, note that in the menu of the registration. Leave empty to use the suggested text.": "Familien wählen für jedes Kind zwischen „Ja, auch öffentlich“ und „Nur intern“. Möchte eine Familie gar keine Fotos, tragt das im Menü der Anmeldung ein. Leer lassen, um den vorgeschlagenen Text zu nutzen.",
     "Conditions of participation, privacy notice and photos, for every registration.": "Teilnahmebedingungen, Datenschutzhinweise und Fotos, für jede Anmeldung.",
     "Please enter a complete address that starts with https://": "Bitte gib eine vollständige Adresse ein, die mit https:// beginnt",
     "Invalid photo consent": "Ungültige Fotoerlaubnis",
