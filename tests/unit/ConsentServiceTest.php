@@ -115,6 +115,22 @@ class ConsentServiceTest extends TestCase {
 		$this->assertSame(['https://example.org/lager.pdf', ''], [$s->forEvent($own)['terms']['url'], $s->forEvent($own)['terms']['text']]);
 	}
 
+	public function testPrivacyNoticeAsTextIsSentApartAndALinkWins(): void {
+		$s = $this->service();
+		$this->assertArrayNotHasKey('privacy_text', $s->forEvent(self::event()));
+		$this->assertTrue($s->save(['privacy_text' => "## Wer\r\nWir"]));
+		$this->assertSame('1', $this->config['consent_terms_push']);
+		$this->assertSame('', $this->config['consent_terms_notice'] ?? '', 'no email to families');
+		$c = $s->forEvent(self::event());
+		$this->assertSame(["## Wer\nWir", ''], [$c['privacy_text'], $c['privacy']['url']]);
+		$this->assertArrayNotHasKey('text', $c['privacy'], 'older plugins would show it as conditions');
+		$this->assertSame("## Wer\nWir", json_decode($this->texts[$c['version']], true)['privacy_text']);
+		$this->assertSame("## Wer\nWir", $s->privacyPage()['text']);
+		$s->save(['privacy_text' => 'x', 'privacy_url' => 'https://example.org/d']);
+		$this->assertSame('', $s->privacyPage()['text']);
+		$this->assertArrayNotHasKey('privacy_text', $s->forEvent(self::event()));
+	}
+
 	public function testOnlyARealChangeOfTheTermsAsksToInformFamilies(): void {
 		$s = $this->service();
 		$s->save(['terms_text' => 'Alt']);

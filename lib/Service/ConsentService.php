@@ -43,12 +43,13 @@ class ConsentService {
 	) {
 	}
 
-	/** @return array{terms_url: string, terms_text: string, privacy_url: string, photo_hint: string, photo_hint_default: string} */
+	/** @return array{terms_url: string, terms_text: string, privacy_url: string, privacy_text: string, photo_hint: string, photo_hint_default: string} */
 	public function settings(): array {
 		return [
 			'terms_url' => $this->config->get('consent_terms_url'),
 			'terms_text' => $this->config->get('consent_terms_text'),
 			'privacy_url' => $this->config->get('consent_privacy_url'),
+			'privacy_text' => $this->config->get('consent_privacy_text'),
 			'photo_hint' => $this->config->get('consent_photo_hint'),
 			'photo_hint_default' => self::PHOTO_HINT,
 		];
@@ -60,6 +61,7 @@ class ConsentService {
 			'consent_terms_url' => self::url($in['terms_url'] ?? ''),
 			'consent_terms_text' => self::text($in['terms_text'] ?? '', self::MAX_TEXT),
 			'consent_privacy_url' => self::url($in['privacy_url'] ?? ''),
+			'consent_privacy_text' => self::text($in['privacy_text'] ?? '', self::MAX_TEXT),
 			'consent_photo_hint' => self::text($in['photo_hint'] ?? '', 1000),
 		];
 		$changed = false;
@@ -69,6 +71,10 @@ class ConsentService {
 			$this->config->set('consent_terms_push', '1');
 			// The first version is no change that anybody has to hear about.
 			$this->config->set('consent_terms_notice', $old === ['', ''] || ($new['consent_terms_url'] . $new['consent_terms_text']) === '' ? '' : 'open');
+		}
+		if ([$new['consent_privacy_url'], $new['consent_privacy_text']] !== [$this->config->get('consent_privacy_url'), $this->config->get('consent_privacy_text')]) {
+			$this->config->set('consent_privacy_changed_at', (string)time());
+			$this->config->set('consent_terms_push', '1');
 		}
 		foreach ($new as $key => $value) {
 			if ($this->config->get($key) !== $value) {
@@ -109,6 +115,14 @@ class ConsentService {
 		];
 	}
 
+	/** What the page with the privacy notice on the website shows. @return array{text: string, changed_at: int} */
+	public function privacyPage(): array {
+		return [
+			'text' => $this->config->get('consent_privacy_url') !== '' ? '' : $this->config->get('consent_privacy_text'),
+			'changed_at' => (int)$this->config->get('consent_privacy_changed_at', '0'),
+		];
+	}
+
 	/** Whether the family agreed to the conditions as they are now. */
 	public function sawCurrentTerms(Registration $r): bool {
 		$c = json_decode((string)$r->getConsents(), true);
@@ -137,6 +151,11 @@ class ConsentService {
 				'options' => PhotoConsent::LABELS,
 			],
 		];
+		// Not part of 'privacy': plugins before 3.20.0 would show the text under the name of the conditions.
+		$privacyText = $this->privacyPage()['text'];
+		if ($privacyText !== '') {
+			$content['privacy_text'] = $privacyText;
+		}
 		$json = (string)json_encode($content, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 		$version = substr(hash('sha256', $json), 0, 32);
 		$this->texts->remember($version, $json, time());

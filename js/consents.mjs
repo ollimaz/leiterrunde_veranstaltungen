@@ -48,7 +48,9 @@ async function showText(version, consents) {
 	const box = h('dialog', { class: 'lr lr-ask lr-consent-text' }, h('form', { method: 'dialog' },
 		h('h3', {}, _t('Wording from {date}', { date: day(data.created_at) })),
 		consents.terms && c.terms ? part(_t('Conditions of participation'), h('p', {}, plain(c.terms.label)), link(c.terms.url), c.terms.text ? h('p', { class: 'lr-consent-long' }, String(c.terms.text).replace(/^#{1,6}\s+/gm, '')) : null) : null,
-		consents.privacy && c.privacy ? part(_t('Privacy notice'), h('p', {}, plain(consents.privacy_url || c.privacy.url ? c.privacy.label : withoutLink(c.privacy.label))), link(consents.privacy_url || c.privacy.url)) : null,
+		// A plugin before 3.20.0 shows its own page instead of the text, and says so with an address.
+		consents.privacy && c.privacy ? part(_t('Privacy notice'), h('p', {}, plain(consents.privacy_url || c.privacy.url || c.privacy_text ? c.privacy.label : withoutLink(c.privacy.label))), link(consents.privacy_url || c.privacy.url),
+			c.privacy_text && !consents.privacy_url ? h('p', { class: 'lr-consent-long' }, String(c.privacy_text).replace(/^#{1,6}\s+/gm, '')) : null) : null,
 		consents.health && c.health ? part(_t('Health data'), h('p', {}, plain(c.health.label))) : null,
 		consents.photos && c.photos ? part(_t('Photos'), h('p', {}, plain(c.photos.label).replace('%s', '…')), h('p', {}, c.photos.hint)) : null,
 		formActions(h('button', { class: 'lr-btn', type: 'submit' }, _t('Close')))));
@@ -88,12 +90,12 @@ function eventFields({ e }) {
 	};
 }
 
-/** Where the text is on the website, or how it gets there. */
-function websiteInfo(s) {
-	if (s.terms_url || !s.terms_text) return null;
-	return s.terms_page
-		? h('p', { class: 'lr-small' }, _t('On the website:'), ' ', link(s.terms_page))
-		: h('p', { class: 'lr-small lr-muted' }, _t('To show the text on a page of the website, put this shortcode there and then save here again:'), ' ', h('code', {}, '[leiterrunde_teilnahmebedingungen]'));
+/** Where a text is on the website, or how it gets there. */
+export function websiteInfo(text, url, page, shortcode) {
+	if (url || !text) return null;
+	return page
+		? h('p', { class: 'lr-small' }, _t('On the website:'), ' ', link(page))
+		: h('p', { class: 'lr-small lr-muted' }, _t('To show the text on a page of the website, put this shortcode there and then save here again:'), ' ', h('code', {}, '[' + shortcode + ']'));
 }
 
 /** After a change: write to the families, or decide that it is not needed. */
@@ -140,34 +142,41 @@ async function view(v, ME, { api }) {
 	const termsText = h('textarea', { rows: 18, maxlength: 30000 });
 	termsText.value = s.terms_text;
 	const privacyUrl = h('input', { type: 'url', maxlength: 500, value: s.privacy_url, placeholder: 'https://…' });
+	const privacyText = h('textarea', { rows: 18, maxlength: 30000 });
+	privacyText.value = s.privacy_text;
 	const hint = h('textarea', { rows: 4, maxlength: 1000, placeholder: s.photo_hint_default });
 	hint.value = s.photo_hint;
 	const website = h('div');
+	const privacyWebsite = h('div');
 	const notice = h('div');
 	const show = (state) => {
-		put(website, websiteInfo(state));
+		put(website, websiteInfo(state.terms_text, state.terms_url, state.terms_page, 'leiterrunde_teilnahmebedingungen'));
+		put(privacyWebsite, websiteInfo(state.privacy_text, state.privacy_url, state.privacy_page, 'leiterrunde_datenschutz'));
 		put(notice, state.notice ? noticeBox(state.notice, async (path, json) => { const next = await api(path, { method: 'POST', json }); show(next); return next; }) : null);
 	};
 	show(s);
 	const none = h('p', { class: 'lr-consent-missing' }, h('span', { class: 'lr-badge warn' }, _t('Missing')), ' ', _t('Without a link or text, the form does not ask for the conditions of participation.'));
-	const noPrivacy = h('p', { class: 'lr-consent-missing' }, h('span', { class: 'lr-badge warn' }, _t('Please check')), ' ', _t('Without a link here, the form links the privacy page from WordPress. If none is set there either, families agree without being able to read the privacy notice.'));
+	const noPrivacy = h('p', { class: 'lr-consent-missing' }, h('span', { class: 'lr-badge warn' }, _t('Please check')), ' ', _t('Without a text or link here, the form links the privacy page from WordPress. If none is set there either, families agree without being able to read the privacy notice.'));
 	const draw = () => {
-		noPrivacy.hidden = privacyUrl.value.trim() !== '';
+		noPrivacy.hidden = privacyUrl.value.trim() !== '' || privacyText.value.trim() !== '';
+		privacyText.disabled = privacyUrl.value.trim() !== '';
 		termsText.disabled = termsUrl.value.trim() !== '';
 		none.hidden = termsUrl.value.trim() !== '' || termsText.value.trim() !== '';
 	};
 	termsUrl.addEventListener('input', draw);
 	termsText.addEventListener('input', draw);
 	privacyUrl.addEventListener('input', draw);
+	privacyText.addEventListener('input', draw);
 	draw();
 	const group = (title, ...els) => h('section', { class: 'lr-settings-group' }, h('h4', {}, title), ...els);
 	const save = async (ev) => {
 		const btn = ev.currentTarget;
 		btn.disabled = true;
 		try {
-			const next = await api('/consents', { method: 'PUT', json: { terms_url: termsUrl.value, terms_text: termsText.value, privacy_url: privacyUrl.value, photo_hint: hint.value } });
+			const next = await api('/consents', { method: 'PUT', json: { terms_url: termsUrl.value, terms_text: termsText.value, privacy_url: privacyUrl.value, privacy_text: privacyText.value, photo_hint: hint.value } });
 			show(next);
 			if (next.website === 'old') toast(_t('Saved. The page on the website needs plugin 3.18.0.'));
+			else if (next.website === 'old_privacy') toast(_t('Saved. The privacy notice on the website needs plugin 3.20.0.'));
 			else if (next.website === 'error') toast(_t('Saved. The website could not be reached, the app tries again by itself.'));
 			else toast(_t('Saved'), false);
 		} catch (er) { toast(er.message); }
@@ -180,7 +189,8 @@ async function view(v, ME, { api }) {
 			field(_t('Text'), termsText, 12, _t('For the form and the page on the website. "## " at the start of a line makes a heading, "- " a list.')),
 			field(_t('Or a link instead'), termsUrl, 12, _t('Page or PDF. If there is a link, only the link counts, and the text above is not shown anywhere.'))), website),
 		group(_t('Privacy notice'), noPrivacy, h('div', { class: 'lr-formgrid' },
-			field(_t('Link'), privacyUrl, 12, _t('Leave empty to use the privacy page that is set in WordPress.')))),
+			field(_t('Text'), privacyText, 12, _t('For the form and the page on the website. "## " at the start of a line makes a heading, "- " a list.')),
+			field(_t('Or a link instead'), privacyUrl, 12, _t('If there is a link, only the link counts, and the text above is not shown anywhere. Without text and link, the form uses the privacy page that is set in WordPress.'))), privacyWebsite),
 		group(_t('Photos'), h('div', { class: 'lr-formgrid' },
 			field(_t('Explanation below the question'), hint, 12, _t('Families choose for each child between "Yes, also public" and "Only internal". If a family wants no photos at all, note that in the menu of the registration. Leave empty to use the suggested text.')))),
 		formActions(h('button', { class: 'lr-btn', type: 'button', onclick: save }, _t('Save')))));

@@ -2,6 +2,17 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.51 – 2027-01-01
+
+### Neu
+
+- **Datenschutzerklärung in der App pflegen:** Den Text schreibt ihr unter „Einstellungen → Einverständnis“, genau wie die Teilnahmebedingungen. Die Website zeigt ihn auf einer eigenen Seite, und im Anmeldeformular öffnet er sich am Häkchen „Datenschutz“ als Fenster.
+- Zu jeder Anmeldung ist gespeichert, welche Fassung die Familie gesehen hat.
+
+### Nach dem Update
+
+- Das braucht das Plugin 3.20.0 und eine Seite mit dem Shortcode `[leiterrunde_datenschutz]`. Steht unter „Einstellungen → Einverständnis“ noch ein Link zum Datenschutz, leert ihn: Mit Link zählt nur der Link.
+
 ## 0.0.50 – 2026-12-31
 
 ### Neu

@@ -197,10 +197,10 @@ class EventSyncService {
 	}
 
 	/**
-	 * Send the conditions of participation for their page on the website, and the
-	 * text for the end of all emails. Never throws;
+	 * Send the conditions of participation and the privacy notice for their pages on
+	 * the website, and the text for the end of all emails. Never throws;
 	 * SyncRetryJob repeats it, for example until the plugin is new enough.
-	 * @return string 'ok', 'old' (plugin before 3.18.0), 'error' or 'off' (no website)
+	 * @return string 'ok', 'old' (plugin before 3.18.0), 'old_privacy' (before 3.20.0), 'error' or 'off' (no website)
 	 */
 	public function pushTerms(): string {
 		$remoteUrl = rtrim($this->moduleConfig->get('remote_url'), '/');
@@ -209,29 +209,42 @@ class EventSyncService {
 			return 'off';
 		}
 		$terms = $this->consents->termsPage();
+		$privacy = $this->consents->privacyPage();
 		$footer = $this->moduleConfig->get('mail_footer');
 		try {
 			$res = (new SyncClient($this->clientService, new Signer($secret)))->post(
 				$remoteUrl . '/wp-json/leiterrunde-anmeldung/v1/event',
-				(string)json_encode(['terms_page' => $terms, 'mail_footer' => $footer], JSON_UNESCAPED_SLASHES),
+				(string)json_encode(['terms_page' => $terms, 'privacy_page' => $privacy, 'mail_footer' => $footer], JSON_UNESCAPED_SLASHES),
 				10
 			);
 			$data = json_decode($res['body'], true);
 			if ($res['code'] !== 200 || !is_array($data) || !is_string($data['terms_url'] ?? null)) {
 				return $res['code'] === 422 ? 'old' : 'error';
 			}
-			$url = $data['terms_url'];
-			$this->moduleConfig->set('consent_terms_page', mb_strlen($url) <= 500 && preg_match('#^https?://[^\s<>"{}]+$#iD', $url) ? $url : '');
+			$this->moduleConfig->set('consent_terms_page', self::pageUrl($data['terms_url']));
+			$this->moduleConfig->set('consent_privacy_page', self::pageUrl($data['privacy_url'] ?? ''));
+			// Plugins before 3.20.0 do not know the privacy notice and dropped it from the events, too.
+			$hasPrivacy = is_string($data['privacy_url'] ?? null);
+			if ($hasPrivacy && $this->moduleConfig->get('consent_privacy_old') !== '') {
+				$this->eventMapper->markPublishedForSync();
+				$this->moduleConfig->set('consent_privacy_old', '');
+			} elseif (!$hasPrivacy && $privacy['text'] !== '') {
+				$this->moduleConfig->set('consent_privacy_old', '1');
+			}
 			// Plugins before 3.19.0 do not know the text for the emails: keep trying until they do.
-			$known = $footer === '' || ($data['mail_footer'] ?? null) === true;
-			if ($known && $this->consents->termsPage() === $terms && $this->moduleConfig->get('mail_footer') === $footer) {
+			$known = ($footer === '' || ($data['mail_footer'] ?? null) === true) && ($hasPrivacy || $privacy['text'] === '');
+			if ($known && $this->consents->termsPage() === $terms && $this->consents->privacyPage() === $privacy && $this->moduleConfig->get('mail_footer') === $footer) {
 				$this->moduleConfig->set('consent_terms_push', '');
 			}
-			return 'ok';
+			return $hasPrivacy || $privacy['text'] === '' ? 'ok' : 'old_privacy';
 		} catch (\Throwable $e) {
 			$this->logger->warning('Leiterrunde Sync (terms): ' . $e->getMessage());
 			return (int)$e->getCode() === 422 ? 'old' : 'error'; // the HTTP client throws on 4xx and 5xx
 		}
+	}
+
+	private static function pageUrl(mixed $url): string {
+		return is_string($url) && mb_strlen($url) <= 500 && preg_match('#^https?://[^\s<>"{}]+$#iD', $url) ? $url : '';
 	}
 
 	/** Send all open deletions; what fails stays queued for SyncRetryJob. */

@@ -26,6 +26,8 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 class EventDeletionSyncTest extends TestCase {
+	private string $privacy = '';
+	private int $marked = 0;
 	/** @var array<string, string> */
 	private array $config = ['remote_url' => 'https://web.example/'];
 	/** @var array<int, array{url: string, options: array}> */
@@ -57,8 +59,13 @@ class EventDeletionSyncTest extends TestCase {
 		$clients->method('newClient')->willReturn($client);
 		$events = $this->createStub(EventMapper::class);
 		$events->method('findSyncPending')->willReturn([]);
+		$events->method('markPublishedForSync')->willReturnCallback(function (): void {
+			$this->marked++;
+		});
+		$consents = $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\ConsentService::class);
+		$consents->method('privacyPage')->willReturn(['text' => $this->privacy, 'changed_at' => 1]);
 		return new EventSyncService($events, $clients, $settings, $config, $this->createStub(LoggerInterface::class), $this->createStub(MembershipService::class), $this->createStub(MemberListService::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\MailContext::class),
-			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\ConsentService::class));
+			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class), $consents);
 	}
 
 	private function event(int $id, string $status = 'published', ?string $remoteId = 'evt-1'): Event {
@@ -82,6 +89,19 @@ class EventDeletionSyncTest extends TestCase {
 		$this->service()->retryPending();
 		$this->assertSame('', $this->config['consent_terms_push']);
 		$this->assertSame('Eigener Hinweis', json_decode($this->sent[1]['options']['body'], true)['mail_footer']);
+	}
+
+	public function testEventsGoOutAgainOnceThePluginKnowsThePrivacyNotice(): void {
+		$this->config += ['consent_terms_push' => '1'];
+		$this->privacy = 'Text';
+		$this->body = '{"ok":true,"terms_url":"","mail_footer":true}';
+		$this->assertSame('old_privacy', $this->service()->pushTerms());
+		$this->assertSame(['1', 0], [$this->config['consent_terms_push'], $this->marked]);
+		$this->body = '{"ok":true,"terms_url":"","mail_footer":true,"privacy_url":"https://web.example/datenschutz/"}';
+		$this->assertSame('ok', $this->service()->pushTerms());
+		$this->assertSame(['', 1, 'https://web.example/datenschutz/'], [$this->config['consent_terms_push'], $this->marked, $this->config['consent_privacy_page']]);
+		$this->service()->pushTerms();
+		$this->assertSame(1, $this->marked, 'only once');
 	}
 
 	public function testDeletionIsSignedAndSentAtOnce(): void {

@@ -60,6 +60,7 @@ class ConsentsController extends ApiController {
 	private function all(): array {
 		return $this->consents->settings() + [
 			'terms_page' => $this->config->get('consent_terms_page'),
+			'privacy_page' => $this->config->get('consent_privacy_page'),
 			'notice' => $this->mayInform() ? $this->notice->state() : null,
 		];
 	}
@@ -89,7 +90,7 @@ class ConsentsController extends ApiController {
 			$this->perm->require('messages.send');
 			// Whoever clicks the link in the email has to find the new text.
 			$website = $this->sync->pushTerms();
-			if ($website !== 'ok' && $this->consents->settings()['terms_url'] === '') {
+			if (!in_array($website, ['ok', 'old_privacy'], true) && $this->consents->settings()['terms_url'] === '') {
 				throw new ApiException('The website does not have the new text yet. Please try again later.', 503);
 			}
 			$user = $this->perm->requireLoggedIn();

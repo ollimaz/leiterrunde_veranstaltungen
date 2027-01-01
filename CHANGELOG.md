@@ -2,6 +2,17 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.51 – 2027-01-01
+
+### New
+
+- **Privacy notice in the app:** write the text under "Settings → Consent", just like the conditions of participation. The website shows it on its own page, and in the registration form it opens in a window at the privacy checkbox.
+- Each registration remembers which version the family saw.
+
+### After the update
+
+- This needs plugin 3.20.0 and a page with the shortcode `[leiterrunde_datenschutz]`. If there is still a link for the privacy notice under "Settings → Consent", clear it: with a link, only the link counts.
+
 ## 0.0.50 – 2026-12-31
 
 ### New
