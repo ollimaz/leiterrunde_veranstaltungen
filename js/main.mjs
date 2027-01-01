@@ -2618,6 +2618,7 @@ async function viewSettings(v, ME) {
 		may('messages.send', 'events.write') ? [_t('Insurance'), _t('Text for the emails, the same for all events.'), '#/einstellungen/versicherung'] : null,
 		may('settings.manage') ? [_t('Folders and photos'), _t('Folders in Files for each event, and photos from parents.'), '#/einstellungen/ordner'] : null,
 		may('settings.manage', 'presale.verify') ? [_t('Partner associations'), _t('Associations whose members count as members, and when to check again.'), '#/einstellungen/partnerverbaende'] : null,
+		may('settings.manage') ? [_t('Website diagnostics'), _t('What is waiting for the website, and whether it confirmed the last messages.'), '#/einstellungen/website-diagnose'] : null,
 		window.OC?.isUserAdmin?.() ? [_t('Connection to the website'), _t('Address and secret for the website. Opens the Nextcloud administration.'), OC.generateUrl('/settings/admin/leiterrunde')] : null,
 	].filter(Boolean);
 	put(v, lrPageHeader({ kicker: _t('Leiterrunde · Events'), title: _t('Settings'), lede: _t('Applies to all events. The settings of a single event are in the event itself.') }),
@@ -2686,6 +2687,7 @@ mountApp({
 		'#/einstellungen/versicherung': viewInsurance,
 		'#/einstellungen/partnerverbaende': viewPartners,
 		'#/einstellungen/ordner': window.LeiterrundeFolders.view,
+		'#/einstellungen/website-diagnose': window.LeiterrundeWebsiteQueue.view,
 		// Addresses from before 0.0.24, for bookmarks and links in other apps.
 		'#/templates': viewTemplates,
 		'#/mail-templates': viewMailTemplates,

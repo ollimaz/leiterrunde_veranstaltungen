@@ -26,6 +26,15 @@ class WebNoticeMapper extends QBMapper {
 		return $this->findEntities($qb);
 	}
 
+	public function countOpen(): int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select($qb->func()->count('*'))->from($this->getTableName());
+		$res = $qb->executeQuery();
+		$n = (int)$res->fetchOne();
+		$res->closeCursor();
+		return $n;
+	}
+
 	/** @param int[] $ids */
 	public function deleteIds(array $ids): void {
 		if ($ids === []) {

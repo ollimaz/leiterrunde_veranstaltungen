@@ -2,7 +2,7 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
-## 0.0.53 – 2027-01-01
+## 0.0.54 – 2027-01-01
 
 ### New
 
@@ -12,10 +12,12 @@ What is new for the people using this app. Older versions: https://github.com/ol
 ### Changed
 
 - **Nextcloud tells the website about changes:** a changed or deleted registration or a new flyer is reported right away. Each message stays in a queue until the website confirms it, for up to a week. In return the website asks much less often.
+- **Website diagnostics:** "Settings → Website diagnostics" shows what is waiting for the website, whether it confirmed the last messages, and what to do if it did not. "Send now" delivers everything right away.
+- **Only from fixed addresses, if you want:** on the same page you can limit which IP addresses the website may call from, on top of the signature. This is off at first. The plugin has the same setting for calls from Nextcloud.
 
 ### After the update
 
-- The names need the app Leiterrunde 0.0.18 with a task list.
+- The names need the app Leiterrunde 0.0.18 with a task list. The limit to fixed addresses needs 0.0.18, too.
 - Fewer requests need plugin 3.21.0. With an older plugin everything keeps working as before.
 
 ## 0.0.51 – 2027-01-01

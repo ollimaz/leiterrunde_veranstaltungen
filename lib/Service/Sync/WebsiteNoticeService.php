@@ -33,6 +33,9 @@ class WebsiteNoticeService {
 	private const SIGN_OF_LIFE = 20 * 3600;
 	/** When the website last confirmed a notice. */
 	private const CONFIRMED = 'website_notice_at';
+	/** The last calls for the diagnostic page: JSON [{at, ok, code, changes, times}], newest first, without personal data. */
+	private const LOG = 'website_notice_log';
+	private const LOG_MAX = 20;
 
 	public function __construct(
 		private WebNoticeMapper $queue,
@@ -78,6 +81,47 @@ class WebsiteNoticeService {
 		}
 	}
 
+	/** Deliver now, also without open changes: the website's answer shows whether the connection works. */
+	public function test(?int $now = null): void {
+		if ($this->target() !== null) {
+			$this->deliver($now ?? time());
+		}
+	}
+
+	/** What the diagnostic page shows about the queue. */
+	public function state(int $limit = 100): array {
+		return [
+			'confirmed_at' => (int)$this->config->get(self::CONFIRMED, '0'),
+			'total' => $this->queue->countOpen(),
+			'open' => array_map(static fn (WebNotice $n) => [
+				'id' => $n->getId(),
+				'event_id' => $n->getEventId(),
+				'deleted' => $n->getDeletedReg() !== null,
+				'created_at' => $n->getCreatedAt(),
+				'until' => $n->getCreatedAt() + self::MAX_AGE,
+			], $this->queue->findOpen($limit)),
+			'log' => $this->log(),
+		];
+	}
+
+	/** @return list<array{at: int, ok: bool, code: int, changes: int, times: int}> */
+	private function log(): array {
+		$log = json_decode($this->config->get(self::LOG, '[]'), true);
+		return is_array($log) ? array_values(array_filter($log, 'is_array')) : [];
+	}
+
+	/** @param int $code HTTP status; 0 if the website did not answer */
+	private function record(int $now, bool $ok, int $code, int $changes): void {
+		$log = $this->log();
+		$times = 1;
+		if (!$ok && $log !== [] && !$log[0]['ok'] && $log[0]['code'] === $code) {
+			$times = $log[0]['times'] + 1; // one line for a longer outage
+			array_shift($log);
+		}
+		array_unshift($log, ['at' => $now, 'ok' => $ok, 'code' => $code, 'changes' => $changes, 'times' => $times]);
+		$this->config->set(self::LOG, (string)json_encode(array_slice($log, 0, self::LOG_MAX)));
+	}
+
 	/** @return ?array{string, string} address and secret */
 	private function target(): ?array {
 		$url = rtrim($this->config->get('remote_url'), '/');
@@ -100,11 +144,14 @@ class WebsiteNoticeService {
 				], JSON_UNESCAPED_SLASHES), 5);
 				$data = json_decode($res['body'], true);
 				// Something in between may answer with a page of its own, so only the answer of the plugin counts.
-				$confirmed = $res['code'] === 200 && is_array($data) && ($data['ok'] ?? null) === true;
+				$code = $res['code'];
+				$confirmed = $code === 200 && is_array($data) && ($data['ok'] ?? null) === true;
 			} catch (\Throwable $e) {
 				$this->logger->info('Leiterrunde website notice: ' . $e->getMessage());
+				$code = (int)$e->getCode(); // the HTTP client throws on 4xx and 5xx
 				$confirmed = false;
 			}
+			$this->record($now, $confirmed, $code >= 100 && $code < 600 ? $code : 0, count($open));
 			if (!$confirmed) {
 				// After a week, the website has found it by asking.
 				$this->queue->deleteIds(array_map(static fn (WebNotice $n) => $n->getId(), array_filter($open, static fn (WebNotice $n) => $n->getCreatedAt() < $now - self::MAX_AGE)));

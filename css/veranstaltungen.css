@@ -1344,3 +1344,6 @@
 	overflow: auto;
 	white-space: pre-wrap;
 }
+
+/* Long answers of the website wrap instead of being cut off. */
+.lr .lr-noticelog td { white-space: normal; }

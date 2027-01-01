@@ -23,6 +23,8 @@ use OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService;
 use OCA\LeiterrundeVeranstaltungen\Service\TicketService;
 use OCA\LeiterrundeVeranstaltungen\Service\WebTags;
 use OCA\Leiterrunde\Service\Sync\Signer;
+use OCA\Leiterrunde\Service\Sync\SourceAddress;
+use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\Http\Client\IClientService;
 use Psr\Log\LoggerInterface;
 
@@ -283,6 +285,61 @@ class EventSyncService {
 		$event->setUpdatedAt(time());
 		$this->eventMapper->update($event);
 		return ['ok' => false, 'error' => $message];
+	}
+
+	/** Everything that still waits for the website, for the diagnostic page. Without personal data. */
+	public function diagnostics(): array {
+		$url = rtrim($this->moduleConfig->get('remote_url'), '/');
+		$title = function (?int $id): ?string {
+			try {
+				return $id === null ? null : $this->eventMapper->findAnywhere($id)->getTitle();
+			} catch (DoesNotExistException) {
+				return null; // deleted in the meantime
+			}
+		};
+		$notices = $this->notices->state();
+		$notices['open'] = array_map(static fn (array $n) => $n + ['title' => $title($n['event_id'])], $notices['open']);
+		$deletions = $this->pendingDeletions();
+		return [
+			'website' => $url,
+			'encrypted' => str_starts_with($url, 'https://'),
+			'secret' => $this->settings->get('shared_secret') !== '',
+			'addresses' => $this->addresses(),
+			'cron_at' => $this->moduleConfig->lastCron(),
+			'notices' => $notices,
+			'events' => array_map(static fn (Event $e) => [
+				'id' => $e->getId(),
+				'title' => $e->getTitle(),
+				'failed' => str_starts_with((string)$e->getLastSyncStatus(), 'error'),
+				'since' => $e->getUpdatedAt(),
+			], $url === '' ? [] : $this->eventMapper->findSyncPending()),
+			'deletions' => array_map(static fn (int $id, int $at) => ['event_id' => $id, 'since' => $at], array_keys($deletions), $deletions),
+			'texts' => $url !== '' && $this->moduleConfig->get('consent_terms_push') !== '',
+		];
+	}
+
+	/** @return ?array{allowed: string, seen: array} null with a core app before 0.0.18 */
+	private function addresses(): ?array {
+		if (!class_exists(SourceAddress::class)) {
+			return null;
+		}
+		$seen = json_decode($this->settings->get('sync_source', '{}'), true);
+		return ['allowed' => $this->settings->get('sync_allowed_ips'), 'seen' => is_array($seen) ? $seen : []];
+	}
+
+	/** Addresses the website may call from, on top of the signature; empty for no limit. */
+	public function allowAddresses(string $list): void {
+		$entries = class_exists(SourceAddress::class) ? SourceAddress::parse($list) : null;
+		if ($entries === null || count($entries) > 50) {
+			throw new ApiException('Please enter only IP addresses or networks, one per line', 422);
+		}
+		$this->settings->set('sync_allowed_ips', implode("\n", $entries));
+	}
+
+	/** Work through everything now instead of waiting for the background job. */
+	public function sendNow(): void {
+		$this->retryPending();
+		$this->notices->test();
 	}
 
 	/** Retry open deletions, notices and all sync_pending events (called by SyncRetryJob). Without open changes, the website is not called. */

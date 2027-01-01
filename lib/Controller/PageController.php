@@ -44,6 +44,7 @@ class PageController extends Controller {
 		Util::addScript(Application::APP_ID, 'consents', Application::CORE_APP_ID);
 		Util::addScript(Application::APP_ID, 'fields', Application::CORE_APP_ID);
 		Util::addScript(Application::APP_ID, 'folders', Application::CORE_APP_ID);
+		Util::addScript(Application::APP_ID, 'website-queue', Application::CORE_APP_ID);
 		Util::addScript(Application::APP_ID, 'gaps', Application::CORE_APP_ID);
 		Util::addScript(Application::APP_ID, 'kiosk', Application::CORE_APP_ID);
 		Util::addScript(Application::APP_ID, 'manual', Application::CORE_APP_ID);

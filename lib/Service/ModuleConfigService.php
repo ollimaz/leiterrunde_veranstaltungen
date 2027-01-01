@@ -11,6 +11,7 @@ namespace OCA\LeiterrundeVeranstaltungen\Service;
 
 use OCA\LeiterrundeVeranstaltungen\AppInfo\Application;
 use OCA\Leiterrunde\Exception\ApiException;
+use OCP\Exceptions\AppConfigTypeConflictException;
 use OCP\IAppConfig;
 use OCP\IConfig;
 
@@ -25,6 +26,15 @@ class ModuleConfigService {
 
 	public function set(string $key, string $value): void {
 		$this->appConfig->setValueString(Application::APP_ID, $key, $value);
+	}
+
+	/** When Nextcloud last ran its background jobs; 0 if unknown. */
+	public function lastCron(): int {
+		try {
+			return $this->appConfig->getValueInt('core', 'lastcron');
+		} catch (AppConfigTypeConflictException) {
+			return (int)$this->appConfig->getValueString('core', 'lastcron');
+		}
 	}
 
 	public function setRemoteUrl(string $value): void {

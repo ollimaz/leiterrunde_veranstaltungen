@@ -39,6 +39,7 @@ class WebsiteNoticeServiceTest extends TestCase {
 			return $this->queue[$n->getId()] = $n;
 		});
 		$queue->method('findOpen')->willReturnCallback(fn (int $limit) => array_slice(array_values($this->queue), 0, $limit));
+		$queue->method('countOpen')->willReturnCallback(fn () => count($this->queue));
 		$queue->method('deleteIds')->willReturnCallback(function (array $ids): void {
 			$this->queue = array_diff_key($this->queue, array_flip($ids));
 		});
@@ -106,5 +107,22 @@ class WebsiteNoticeServiceTest extends TestCase {
 		$s->announce(5, null, self::NOW);
 		$s->run(self::NOW);
 		$this->assertSame([$n, []], [count($this->sent), $this->queue]);
+	}
+
+	public function testTheDiagnosticPageShowsQueueAndAnswers(): void {
+		$s = $this->service();
+		$this->answer = null;
+		$s->announce(5, 'reg-1', self::NOW);
+		$s->run(self::NOW + 900);
+		$state = $s->state();
+		$this->assertSame([['at' => self::NOW + 900, 'ok' => false, 'code' => 0, 'changes' => 1, 'times' => 2]], $state['log'], 'one line for an outage');
+		$this->assertSame(['id' => 1, 'event_id' => 5, 'deleted' => true, 'created_at' => self::NOW, 'until' => self::NOW + 7 * 86400], $state['open'][0]);
+		$this->assertStringNotContainsString('reg-1', (string)json_encode($state));
+		$this->answer = ['ok' => true];
+		for ($i = 1; $i <= 30; $i++) {
+			$s->test(self::NOW + 900 + $i);
+		}
+		$state = $s->state();
+		$this->assertSame([20, true, [], self::NOW + 930], [count($state['log']), $state['log'][0]['ok'], $state['open'], $state['confirmed_at']]);
 	}
 }
