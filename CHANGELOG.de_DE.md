@@ -2,6 +2,16 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.52 – 2027-01-01
+
+### Neu
+
+- **Namen in der Datenschutzerklärung füllen sich von selbst:** Schreibt `{vorstand}` oder `{datenschutz}` in den Text, und die Website zeigt die Personen, die diese Aufgabe in der aktuellen Aufgabenliste haben. Wechselt die Aufgabe, zieht die Website nach etwa 15 Minuten nach. Die Einstellungen zeigen, welche Namen erscheinen, und warnen bei unbekannten Platzhaltern.
+
+### Nach dem Update
+
+- Das braucht die App Leiterrunde 0.0.18 mit einer Aufgabenliste.
+
 ## 0.0.51 – 2027-01-01
 
 ### Neu

@@ -98,6 +98,41 @@ export function websiteInfo(text, url, page, shortcode) {
 		: h('p', { class: 'lr-small lr-muted' }, _t('To show the text on a page of the website, put this shortcode there and then save here again:'), ' ', h('code', {}, '[' + shortcode + ']'));
 }
 
+/**
+ * Names from the task list for a text: which there are, and which are missing.
+ * @param {Record<string, {title: string, names: string[]}>} all
+ * @return {{available: {key: string, title: string, names: string[]}[], problems: string[]}}
+ */
+export function namesInText(text, all) {
+	const used = [...new Set([...String(text).matchAll(/\{([a-z][a-z0-9_-]{1,39})\}/gi)].map(m => m[1].toLowerCase()))];
+	return {
+		available: Object.entries(all || {}).map(([key, v]) => ({ key, ...v })),
+		problems: used.filter(key => !all?.[key]?.names.length),
+	};
+}
+
+/** Below the privacy notice: insert names from the task list. */
+function namesBox(textarea, all) {
+	const box = h('div');
+	const draw = () => {
+		const { available, problems } = namesInText(textarea.value, all);
+		put(box,
+			h('p', { class: 'lr-small lr-muted' }, available.length
+				? _t('Names from the current task list. Click to put them into the text. They are then public on the website and change there by themselves when the task list changes.')
+				: _t('The text can show names from the task list, for example the board. For this, open a task in the app Leiterrunde under "Tasks" and give it a placeholder.')),
+			available.length ? h('div', { class: 'lr-chips' }, ...available.map(a => h('button', { type: 'button', class: 'lr-chip', onclick: () => {
+				textarea.setRangeText('{' + a.key + '}', textarea.selectionStart, textarea.selectionEnd, 'end');
+				textarea.focus();
+				draw();
+			} }, h('code', {}, '{' + a.key + '}'), ' ' + a.title + ': ' + (a.names.join(', ') || _t('nobody yet'))))) : null,
+			...problems.map(key => h('p', { class: 'lr-small' }, h('span', { class: 'lr-badge warn' }, _t('Please check')), ' ', h('code', {}, '{' + key + '}'), ' ',
+				_t('has no names in the current task list. The website shows "zurzeit nicht besetzt" there.'))));
+	};
+	textarea.addEventListener('input', draw);
+	draw();
+	return box;
+}
+
 /** After a change: write to the families, or decide that it is not needed. */
 export function noticeBox(n, post) {
 	if (!n.open) return n.last ? h('p', { class: 'lr-small lr-muted' }, _t('Families last informed on {date}: {n}', { date: day(n.last.at), n: n.last.families })) : null;
@@ -148,6 +183,7 @@ async function view(v, ME, { api }) {
 	hint.value = s.photo_hint;
 	const website = h('div');
 	const privacyWebsite = h('div');
+	const privacyNames = namesBox(privacyText, s.privacy_names);
 	const notice = h('div');
 	const show = (state) => {
 		put(website, websiteInfo(state.terms_text, state.terms_url, state.terms_page, 'leiterrunde_teilnahmebedingungen'));
@@ -190,7 +226,7 @@ async function view(v, ME, { api }) {
 			field(_t('Or a link instead'), termsUrl, 12, _t('Page or PDF. If there is a link, only the link counts, and the text above is not shown anywhere.'))), website),
 		group(_t('Privacy notice'), noPrivacy, h('div', { class: 'lr-formgrid' },
 			field(_t('Text'), privacyText, 12, _t('For the form and the page on the website. "## " at the start of a line makes a heading, "- " a list.')),
-			field(_t('Or a link instead'), privacyUrl, 12, _t('If there is a link, only the link counts, and the text above is not shown anywhere. Without text and link, the form uses the privacy page that is set in WordPress.'))), privacyWebsite),
+			field(_t('Or a link instead'), privacyUrl, 12, _t('If there is a link, only the link counts, and the text above is not shown anywhere. Without text and link, the form uses the privacy page that is set in WordPress.'))), privacyNames, privacyWebsite),
 		group(_t('Photos'), h('div', { class: 'lr-formgrid' },
 			field(_t('Explanation below the question'), hint, 12, _t('Families choose for each child between "Yes, also public" and "Only internal". If a family wants no photos at all, note that in the menu of the registration. Leave empty to use the suggested text.')))),
 		formActions(h('button', { class: 'lr-btn', type: 'button', onclick: save }, _t('Save')))));

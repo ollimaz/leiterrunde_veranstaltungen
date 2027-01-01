@@ -21,6 +21,7 @@ use OCA\LeiterrundeVeranstaltungen\Migration\ResendConsents;
 use OCA\LeiterrundeVeranstaltungen\Service\ConsentService;
 use OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService;
 use OCA\LeiterrundeVeranstaltungen\Service\PhotoConsent;
+use OCA\LeiterrundeVeranstaltungen\Service\TaskNames;
 use OCP\IAppConfig;
 use OCP\IConfig;
 use PHPUnit\Framework\TestCase;
@@ -33,6 +34,8 @@ class ConsentServiceTest extends TestCase {
 	private array $config = [];
 	/** @var array<string, string> */
 	private array $texts = [];
+	/** @var array<string, array> names from the task list of the core app */
+	private array $names = [];
 
 	private function appConfig(): IAppConfig {
 		$c = $this->createStub(IAppConfig::class);
@@ -54,7 +57,9 @@ class ConsentServiceTest extends TestCase {
 			$t->setContent($this->texts[$version] ?? '');
 			return isset($this->texts[$version]) ? $t : null;
 		});
-		return new ConsentService(new ModuleConfigService($this->appConfig(), $this->createStub(IConfig::class)), $texts);
+		$names = $this->getMockBuilder(TaskNames::class)->onlyMethods(['all'])->getMock();
+		$names->method('all')->willReturnCallback(fn () => $this->names);
+		return new ConsentService(new ModuleConfigService($this->appConfig(), $this->createStub(IConfig::class)), $texts, $names);
 	}
 
 	private static function event(array $fields = [], int $id = 1): Event {
@@ -71,6 +76,38 @@ class ConsentServiceTest extends TestCase {
 		$r->setUpdatedAt(2000);
 		$r->setData((string)json_encode((object)$data));
 		return $r;
+	}
+
+	public function testNamesInThePrivacyNoticeComeFromTheTaskList(): void {
+		$this->names = ['vorstand' => ['title' => 'Vorstand', 'names' => ['Anna A', 'Ben B', 'Cleo C']]];
+		$s = $this->service();
+		$this->assertTrue($s->save(['privacy_text' => 'Vorstand: {vorstand}. Datenschutz: {datenschutz}. {Vorstand}']));
+		$this->assertSame('Vorstand: Anna A, Ben B und Cleo C. Datenschutz: zurzeit nicht besetzt. Anna A, Ben B und Cleo C', $s->privacyPage()['text']);
+		$this->assertSame('Vorstand: {vorstand}. Datenschutz: {datenschutz}. {Vorstand}', $s->settings()['privacy_text']);
+		$before = $s->forEvent(self::event())['version'];
+
+		$this->config['consent_terms_push'] = '';
+		$this->assertFalse($s->refreshNames());
+		$this->assertSame('', $this->config['consent_terms_push']);
+
+		$this->names['vorstand']['names'] = ['Dana D'];
+		$this->assertTrue($s->refreshNames());
+		$this->assertSame('1', $this->config['consent_terms_push']);
+		$this->assertFalse($s->refreshNames());
+		$this->assertStringContainsString('Vorstand: Dana D.', $s->forEvent(self::event())['privacy_text']);
+		$this->assertNotSame($before, $s->forEvent(self::event())['version']);
+
+		// Saving the same text again also has to notice new names.
+		$this->names['vorstand']['names'] = ['Emil E'];
+		$this->assertTrue($s->save(['privacy_text' => $s->settings()['privacy_text']]));
+	}
+
+	public function testTextsWithoutPlaceholdersNeverChangeByThemselves(): void {
+		$s = $this->service();
+		$s->save(['privacy_text' => 'Text { a } {}', 'terms_text' => '{vorstand}']);
+		$this->assertSame('Text { a } {}', $s->privacyPage()['text']);
+		$this->assertSame('{vorstand}', $s->termsPage()['text']);
+		$this->assertFalse($s->refreshNames());
 	}
 
 	public function testOnlyClearQuestionsForPhotosAreRecognized(): void {

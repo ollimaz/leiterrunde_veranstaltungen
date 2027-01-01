@@ -1521,7 +1521,10 @@
     "Preview of the email": "Vorschau der E-Mail",
     "The conditions of participation have changed or the families already know. Please reload the page.": "Die Teilnahmebedingungen haben sich noch einmal geändert oder die Familien wissen schon Bescheid. Bitte lade die Seite neu.",
     "Families need a page where they can read the conditions of participation": "Die Familien brauchen eine Seite, auf der sie die Teilnahmebedingungen lesen können",
-    "The website does not have the new text yet. Please try again later.": "Die Website hat den neuen Text noch nicht. Bitte versuche es später noch einmal."
+    "The website does not have the new text yet. Please try again later.": "Die Website hat den neuen Text noch nicht. Bitte versuche es später noch einmal.",
+    "Names from the current task list. Click to put them into the text. They are then public on the website and change there by themselves when the task list changes.": "Namen aus der aktuellen Aufgabenliste. Ein Klick setzt sie in den Text. Sie stehen dann öffentlich auf der Website und ändern sich dort von selbst mit der Aufgabenliste.",
+    "The text can show names from the task list, for example the board. For this, open a task in the app Leiterrunde under \"Tasks\" and give it a placeholder.": "Der Text kann Namen aus der Aufgabenliste zeigen, zum Beispiel den Vorstand. Gebt der Aufgabe dafür in der App Leiterrunde unter „Aufgaben“ einen Platzhalter.",
+    "has no names in the current task list. The website shows \"zurzeit nicht besetzt\" there.": "hat in der aktuellen Aufgabenliste keine Namen. Auf der Website steht dort „zurzeit nicht besetzt“."
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

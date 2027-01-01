@@ -23,6 +23,8 @@ class ConsentService {
 	public const MAX_TEXT = 30000;
 	/** JSON {field key: whether "only internal" was a choice} of the questions that MovePhotoConsent removed. */
 	public const MOVED_KEYS = 'photo_consent_keys';
+	/** Hash of the privacy notice with the names as the website last got it. */
+	private const PRIVACY_SHOWN = 'consent_privacy_shown';
 
 	/** [ ] marks the words the website links. */
 	private const TERMS = 'Ich akzeptiere die [Teilnahmebedingungen] und melde auch im Namen weiterer Sorgeberechtigter an.';
@@ -40,16 +42,18 @@ class ConsentService {
 	public function __construct(
 		private ModuleConfigService $config,
 		private ConsentTextMapper $texts,
+		private TaskNames $names,
 	) {
 	}
 
-	/** @return array{terms_url: string, terms_text: string, privacy_url: string, privacy_text: string, photo_hint: string, photo_hint_default: string} */
+	/** @return array{terms_url: string, terms_text: string, privacy_url: string, privacy_text: string, privacy_names: object, photo_hint: string, photo_hint_default: string} */
 	public function settings(): array {
 		return [
 			'terms_url' => $this->config->get('consent_terms_url'),
 			'terms_text' => $this->config->get('consent_terms_text'),
 			'privacy_url' => $this->config->get('consent_privacy_url'),
 			'privacy_text' => $this->config->get('consent_privacy_text'),
+			'privacy_names' => (object)$this->names->all(),
 			'photo_hint' => $this->config->get('consent_photo_hint'),
 			'photo_hint_default' => self::PHOTO_HINT,
 		];
@@ -82,7 +86,31 @@ class ConsentService {
 				$changed = true;
 			}
 		}
-		return $changed;
+		// The names may have changed since the last run of the job.
+		return $this->refreshNames() || $changed;
+	}
+
+	/**
+	 * The names in the privacy notice come from the task list of the core app and
+	 * change there. Called regularly.
+	 * @return bool whether the website needs the text again
+	 */
+	public function refreshNames(): bool {
+		if ($this->config->get('consent_privacy_url') !== '' || !TaskNames::used($this->config->get('consent_privacy_text'))) {
+			return false;
+		}
+		$hash = $this->shownHash();
+		if ($this->config->get(self::PRIVACY_SHOWN) === $hash) {
+			return false;
+		}
+		$this->config->set('consent_privacy_changed_at', (string)time());
+		$this->config->set('consent_terms_push', '1');
+		$this->config->set(self::PRIVACY_SHOWN, $hash);
+		return true;
+	}
+
+	private function shownHash(): string {
+		return hash('sha256', $this->privacyPage()['text']);
 	}
 
 	/** Changes when an update changes what the form asks. */
@@ -118,7 +146,7 @@ class ConsentService {
 	/** What the page with the privacy notice on the website shows. @return array{text: string, changed_at: int} */
 	public function privacyPage(): array {
 		return [
-			'text' => $this->config->get('consent_privacy_url') !== '' ? '' : $this->config->get('consent_privacy_text'),
+			'text' => $this->config->get('consent_privacy_url') !== '' ? '' : $this->names->fill($this->config->get('consent_privacy_text')),
 			'changed_at' => (int)$this->config->get('consent_privacy_changed_at', '0'),
 		];
 	}

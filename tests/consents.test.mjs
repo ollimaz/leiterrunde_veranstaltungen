@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 globalThis.window = { LeiterrundeUI: { formatDate: (d) => d, l10n: () => ({ t: (s, p = {}) => s.replace(/\{(\w+)\}/g, (m, k) => p[k] ?? m), n: (s) => s }) } };
-const { noPhotos, photoState, consentRows } = await import('../js/consents.mjs');
+const { noPhotos, photoState, consentRows, namesInText } = await import('../js/consents.mjs');
 
 test('the answers are those of the server', () => {
 	const php = readFileSync(new URL('../lib/Service/PhotoConsent.php', import.meta.url), 'utf8');
@@ -25,4 +25,11 @@ test('details name old answers and survive unreadable data', () => {
 	assert.match(photos({ photo_consent: 'internal', consents: '{"at":1,"photo_text":"ja"}' }), /Only internal.*ja/);
 	assert.equal(photos({ photo_consent: null, consents: 'x' }), 'No answer');
 	assert.equal(consentRows({ consents: '{"at":1}' }).rows[1][1], null);
+});
+
+test('placeholders without names are reported', () => {
+	const all = { vorstand: { title: 'Vorstand', names: ['Anna A'] }, kasse: { title: 'Kasse', names: [] } };
+	assert.deepEqual(namesInText('{Vorstand} {kasse} {xy} { nein }', all).problems, ['kasse', 'xy']);
+	assert.deepEqual(namesInText('', all).available.map(a => a.key), ['vorstand', 'kasse']);
+	assert.deepEqual(namesInText('{vorstand}', undefined), { available: [], problems: ['vorstand'] });
 });

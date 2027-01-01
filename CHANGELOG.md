@@ -2,6 +2,16 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.52 – 2027-01-01
+
+### New
+
+- **Names in the privacy notice fill themselves in:** write `{vorstand}` or `{datenschutz}` in the text, and the website shows the people who have that task in the current task list. When the task changes hands, the website follows within about 15 minutes. The settings show which names appear and warn about placeholders nobody knows.
+
+### After the update
+
+- This needs the app Leiterrunde 0.0.18 with a task list.
+
 ## 0.0.51 – 2027-01-01
 
 ### New
