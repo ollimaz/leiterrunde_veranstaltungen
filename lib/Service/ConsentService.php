@@ -12,6 +12,7 @@ namespace OCA\LeiterrundeVeranstaltungen\Service;
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\LeiterrundeVeranstaltungen\Db\ConsentTextMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
+use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Registration;
 
 /**
@@ -43,6 +44,7 @@ class ConsentService {
 		private ModuleConfigService $config,
 		private ConsentTextMapper $texts,
 		private TaskNames $names,
+		private EventMapper $events,
 	) {
 	}
 
@@ -76,7 +78,15 @@ class ConsentService {
 			// The first version is no change that anybody has to hear about.
 			$this->config->set('consent_terms_notice', $old === ['', ''] || ($new['consent_terms_url'] . $new['consent_terms_text']) === '' ? '' : 'open');
 		}
-		if ([$new['consent_privacy_url'], $new['consent_privacy_text']] !== [$this->config->get('consent_privacy_url'), $this->config->get('consent_privacy_text')]) {
+		$old = [$this->config->get('consent_privacy_url'), $this->config->get('consent_privacy_text')];
+		if ([$new['consent_privacy_url'], $new['consent_privacy_text']] !== $old) {
+			$shown = fn (string $url, string $text): array => [$url, $url !== '' ? '' : $this->names->fill($text)];
+			if (($new['consent_privacy_url'] . $new['consent_privacy_text']) === '') {
+				$this->config->set('consent_privacy_notice', '');
+			} elseif ($old !== ['', ''] && $shown(...$old) !== $shown($new['consent_privacy_url'], $new['consent_privacy_text'])) {
+				// Not for a placeholder in place of the same name: families read the same as before.
+				$this->config->set('consent_privacy_notice', 'open');
+			}
 			$this->config->set('consent_privacy_changed_at', (string)time());
 			$this->config->set('consent_terms_push', '1');
 		}
@@ -86,13 +96,13 @@ class ConsentService {
 				$changed = true;
 			}
 		}
-		// The names may have changed since the last run of the job.
 		return $this->refreshNames() || $changed;
 	}
 
 	/**
 	 * The names in the privacy notice come from the task list of the core app and
-	 * change there. Called regularly.
+	 * change there. This is no change of the text itself: the date of the notice
+	 * stays, and families hear nothing.
 	 * @return bool whether the website needs the text again
 	 */
 	public function refreshNames(): bool {
@@ -103,7 +113,7 @@ class ConsentService {
 		if ($this->config->get(self::PRIVACY_SHOWN) === $hash) {
 			return false;
 		}
-		$this->config->set('consent_privacy_changed_at', (string)time());
+		$this->events->markPublishedForSync(); // the form shows the text, too
 		$this->config->set('consent_terms_push', '1');
 		$this->config->set(self::PRIVACY_SHOWN, $hash);
 		return true;
@@ -151,13 +161,37 @@ class ConsentService {
 		];
 	}
 
-	/** Whether the family agreed to the conditions as they are now. */
-	public function sawCurrentTerms(Registration $r): bool {
+	/** What a family agreed to. @return ?array null if it did not, or if nobody knows the wording */
+	private function seen(Registration $r, string $what): ?array {
 		$c = json_decode((string)$r->getConsents(), true);
-		if (!is_array($c) || ($c['terms'] ?? null) !== true || !is_string($c['version'] ?? null)) {
+		if (!is_array($c) || ($c[$what] ?? null) !== true || !is_string($c['version'] ?? null)) {
+			return null;
+		}
+		return $this->seen[$c['version']] ??= json_decode((string)$this->texts->findVersion($c['version'])?->getContent(), true) ?? [];
+	}
+
+	/** Whether the family agreed to the privacy notice as it is now, apart from the names in it. */
+	public function sawCurrentPrivacy(Registration $r): bool {
+		$seen = $this->seen($r, 'privacy');
+		if ($seen === null) {
 			return false;
 		}
-		$seen = $this->seen[$c['version']] ??= json_decode((string)$this->texts->findVersion($c['version'])?->getContent(), true)['terms'] ?? [];
+		$url = $this->config->get('consent_privacy_url');
+		// An address in the answer means that the website showed a page instead of the text.
+		$page = json_decode((string)$r->getConsents(), true)['privacy_url'] ?? '';
+		if ($url !== '' || $page !== '') {
+			return $url !== '' && ($page ?: $seen['privacy']['url'] ?? '') === $url;
+		}
+		$shown = $seen['privacy_text'] ?? '';
+		return $shown !== '' && (($seen['privacy_template'] ?? $shown) === $this->config->get('consent_privacy_text') || $shown === $this->privacyPage()['text']);
+	}
+
+	/** Whether the family agreed to the conditions as they are now. */
+	public function sawCurrentTerms(Registration $r): bool {
+		$seen = $this->seen($r, 'terms')['terms'] ?? null;
+		if ($seen === null) {
+			return false;
+		}
 		$url = $this->config->get('consent_terms_url');
 		return ($seen['url'] ?? null) === $url && ($seen['text'] ?? null) === $this->termsPage()['text'];
 	}
@@ -186,7 +220,10 @@ class ConsentService {
 		}
 		$json = (string)json_encode($content, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 		$version = substr(hash('sha256', $json), 0, 32);
-		$this->texts->remember($version, $json, time());
+		// The text before the names were filled in tells a new name from a new text.
+		$template = $this->config->get('consent_privacy_text');
+		$this->texts->remember($version, $privacyText === '' || $privacyText === $template ? $json
+			: (string)json_encode($content + ['privacy_template' => $template], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), time());
 		$content['photos']['options'] = array_map(static fn (string $id, string $label) => ['id' => $id, 'label' => $label],
 			array_keys(PhotoConsent::LABELS), array_values(PhotoConsent::LABELS));
 		$content['health']['fields'] = array_column(self::healthFields($event), 'key');

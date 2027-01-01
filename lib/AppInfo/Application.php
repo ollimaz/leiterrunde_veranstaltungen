@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\LeiterrundeVeranstaltungen\AppInfo;
 
 use OCA\LeiterrundeVeranstaltungen\Listener\RegisterVeranstaltungenModule;
+use OCA\LeiterrundeVeranstaltungen\Listener\TaskNamesListener;
 use OCP\App\IAppManager;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
@@ -30,6 +31,7 @@ class Application extends App implements IBootstrap {
 			'OCA\Leiterrunde\Module\RegisterModulesEvent',
 			RegisterVeranstaltungenModule::class
 		);
+		$context->registerEventListener('OCA\Leiterrunde\Event\TaskNamesEvent', TaskNamesListener::class);
 		// Widgets und Benachrichtigungen brauchen Core-Klassen — bei deaktivierter Core-App würden
 		// sie fremde Seiten (z.B. das Dashboard) zum Fehler machen.
 		if (Server::get(IAppManager::class)->isEnabledForAnyone(self::CORE_APP_ID)) {

@@ -304,13 +304,6 @@ class EventSyncService {
 		} catch (\Throwable $e) {
 			$this->logger->warning('Leiterrunde SyncRetry (deletion): ' . $e->getMessage());
 		}
-		try {
-			if ($this->consents->refreshNames()) {
-				$this->eventMapper->markPublishedForSync();
-			}
-		} catch (\Throwable $e) {
-			$this->logger->warning('Leiterrunde SyncRetry (names): ' . $e->getMessage());
-		}
 		if ($this->moduleConfig->get('consent_terms_push') !== '') {
 			$this->pushTerms();
 		}

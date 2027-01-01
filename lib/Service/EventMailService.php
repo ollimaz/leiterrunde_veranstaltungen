@@ -369,7 +369,8 @@ class EventMailService {
 				try {
 					if (!isset($cache[$id])) {
 						$mail = $this->mails->find($id);
-						$event = $this->events->find($mail->getEventId());
+						// The news about the privacy notice also goes to families of archived events.
+						$event = $this->events->findAnywhere($mail->getEventId());
 						$cache[$id] = ['mail' => $mail, 'event' => $event];
 					}
 					$this->deliverFamily($cache[$id]['mail'], $cache[$id]['event'], $claimed, $now);

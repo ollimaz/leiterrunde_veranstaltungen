@@ -37,6 +37,14 @@ class EventMapper extends QBMapper {
 		return $this->findEntity($qb);
 	}
 
+	/** Also in the archive. Only for what concerns the families, not the event. */
+	public function findAnywhere(int $id): Event {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
+		return $this->findEntity($qb);
+	}
+
 	/** @return Event[] */
 	public function findArchived(int $limit = 500): array {
 		$qb = $this->db->getQueryBuilder();

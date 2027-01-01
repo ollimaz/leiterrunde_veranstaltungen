@@ -118,7 +118,7 @@ function namesBox(textarea, all) {
 		const { available, problems } = namesInText(textarea.value, all);
 		put(box,
 			h('p', { class: 'lr-small lr-muted' }, available.length
-				? _t('Names from the current task list. Click to put them into the text. They are then public on the website and change there by themselves when the task list changes.')
+				? _t('Names from the current task list. Click to put them into the text. They are then public on the website and change there by themselves when the task list changes. Families get no email about that.')
 				: _t('The text can show names from the task list, for example the board. For this, open a task in the app Leiterrunde under "Tasks" and give it a placeholder.')),
 			available.length ? h('div', { class: 'lr-chips' }, ...available.map(a => h('button', { type: 'button', class: 'lr-chip', onclick: () => {
 				textarea.setRangeText('{' + a.key + '}', textarea.selectionStart, textarea.selectionEnd, 'end');
@@ -134,7 +134,8 @@ function namesBox(textarea, all) {
 }
 
 /** After a change: write to the families, or decide that it is not needed. */
-export function noticeBox(n, post) {
+export function noticeBox(n, post, kind = 'terms') {
+	const privacy = kind === 'privacy';
 	if (!n.open) return n.last ? h('p', { class: 'lr-small lr-muted' }, _t('Families last informed on {date}: {n}', { date: day(n.last.at), n: n.last.families })) : null;
 	const run = (fn) => async (ev) => {
 		const btn = ev.currentTarget;
@@ -142,11 +143,11 @@ export function noticeBox(n, post) {
 		try { await fn(); } catch (er) { toast(er.message); }
 		btn.disabled = false;
 	};
-	const skip = h('button', { class: 'lr-btn quiet', type: 'button', onclick: run(() => post('/consents/dismiss', {})) }, _t('Not needed'));
-	const head = h('h4', {}, _t('The conditions of participation have changed'));
+	const skip = h('button', { class: 'lr-btn quiet', type: 'button', onclick: run(() => post('/consents/dismiss', { kind })) }, _t('Not needed'));
+	const head = h('h4', {}, privacy ? _t('The privacy notice has changed') : _t('The conditions of participation have changed'));
 	if (!n.families) {
 		return h('section', { class: 'lr-consent-notice' }, head,
-			h('p', {}, _t('No family with a coming event has to hear about it.')),
+			h('p', {}, privacy ? _t('No family has to hear about it.') : _t('No family with a coming event has to hear about it.')),
 			n.no_email ? h('p', { class: 'lr-small' }, _t('Registrations without an email address: {n}', { n: n.no_email })) : null, formActions(skip));
 	}
 	const summary = h('textarea', { rows: 4, maxlength: 2000 });
@@ -157,11 +158,11 @@ export function noticeBox(n, post) {
 	const send = h('button', { class: 'lr-btn', type: 'button', onclick: run(async () => {
 		if (!summary.value.trim()) { summary.focus(); throw new Error(_t('Please describe in a few words what has changed')); }
 		if (!window.confirm(_t('Send the email to {n} families now?', { n: n.families }))) return;
-		const next = await post('/consents/inform', { summary: summary.value, expected: n.families, changed_at: n.changed_at });
+		const next = await post('/consents/inform', { summary: summary.value, expected: n.families, changed_at: n.changed_at, kind });
 		toast(_t('The email goes to {n} families', { n: next.sent_to }), false);
 	}) }, _t('Inform {n} families', { n: n.families }));
 	return h('section', { class: 'lr-consent-notice' }, head,
-		h('p', {}, _t('Should the families with a registration for a coming event get an email? Each family gets one. For a typo, choose "Not needed".')),
+		h('p', {}, privacy ? _t('Should the families get an email? It goes to everybody whose registration is still stored, also for past events. Each family gets one. For a typo, choose "Not needed".') : _t('Should the families with a registration for a coming event get an email? Each family gets one. For a typo, choose "Not needed".')),
 		h('ul', { class: 'lr-small' }, ...n.events.map(e => h('li', {}, e.title + ': ' + e.families))),
 		n.no_email ? h('p', { class: 'lr-small' }, _t('Registrations without an email address: {n}', { n: n.no_email })) : null,
 		n.url ? null : h('p', {}, h('span', { class: 'lr-badge warn' }, _t('Missing')), ' ', _t('First put the text on a page of the website, so that the email can link to it.')),
@@ -185,10 +186,13 @@ async function view(v, ME, { api }) {
 	const privacyWebsite = h('div');
 	const privacyNames = namesBox(privacyText, s.privacy_names);
 	const notice = h('div');
+	const privacyNotice = h('div');
 	const show = (state) => {
 		put(website, websiteInfo(state.terms_text, state.terms_url, state.terms_page, 'leiterrunde_teilnahmebedingungen'));
 		put(privacyWebsite, websiteInfo(state.privacy_text, state.privacy_url, state.privacy_page, 'leiterrunde_datenschutz'));
-		put(notice, state.notice ? noticeBox(state.notice, async (path, json) => { const next = await api(path, { method: 'POST', json }); show(next); return next; }) : null);
+		const post = async (path, json) => { const next = await api(path, { method: 'POST', json }); show(next); return next; };
+		put(notice, state.notice ? noticeBox(state.notice, post) : null);
+		put(privacyNotice, state.privacy_notice ? noticeBox(state.privacy_notice, post, 'privacy') : null);
 	};
 	show(s);
 	const none = h('p', { class: 'lr-consent-missing' }, h('span', { class: 'lr-badge warn' }, _t('Missing')), ' ', _t('Without a link or text, the form does not ask for the conditions of participation.'));
@@ -224,7 +228,7 @@ async function view(v, ME, { api }) {
 		group(_t('Conditions of participation'), none, notice, h('div', { class: 'lr-formgrid' },
 			field(_t('Text'), termsText, 12, _t('For the form and the page on the website. "## " at the start of a line makes a heading, "- " a list.')),
 			field(_t('Or a link instead'), termsUrl, 12, _t('Page or PDF. If there is a link, only the link counts, and the text above is not shown anywhere.'))), website),
-		group(_t('Privacy notice'), noPrivacy, h('div', { class: 'lr-formgrid' },
+		group(_t('Privacy notice'), noPrivacy, privacyNotice, h('div', { class: 'lr-formgrid' },
 			field(_t('Text'), privacyText, 12, _t('For the form and the page on the website. "## " at the start of a line makes a heading, "- " a list.')),
 			field(_t('Or a link instead'), privacyUrl, 12, _t('If there is a link, only the link counts, and the text above is not shown anywhere. Without text and link, the form uses the privacy page that is set in WordPress.'))), privacyNames, privacyWebsite),
 		group(_t('Photos'), h('div', { class: 'lr-formgrid' },

@@ -36,6 +36,7 @@ class ConsentServiceTest extends TestCase {
 	private array $texts = [];
 	/** @var array<string, array> names from the task list of the core app */
 	private array $names = [];
+	private int $resent = 0;
 
 	private function appConfig(): IAppConfig {
 		$c = $this->createStub(IAppConfig::class);
@@ -59,7 +60,9 @@ class ConsentServiceTest extends TestCase {
 		});
 		$names = $this->getMockBuilder(TaskNames::class)->onlyMethods(['all'])->getMock();
 		$names->method('all')->willReturnCallback(fn () => $this->names);
-		return new ConsentService(new ModuleConfigService($this->appConfig(), $this->createStub(IConfig::class)), $texts, $names);
+		$events = $this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class);
+		$events->method('markPublishedForSync')->willReturnCallback(function (): void { $this->resent++; });
+		return new ConsentService(new ModuleConfigService($this->appConfig(), $this->createStub(IConfig::class)), $texts, $names, $events);
 	}
 
 	private static function event(array $fields = [], int $id = 1): Event {
@@ -300,5 +303,38 @@ class ConsentServiceTest extends TestCase {
 
 		$later = self::event([self::PHOTO], 4);
 		$this->assertSame(['events' => [], 'regs' => []], $this->migrate([$later], []));
+	}
+
+	public function testANewNameIsNoNewPrivacyNotice(): void {
+		$this->names = ['vorstand' => ['title' => 'Vorstand', 'names' => ['Anna A']]];
+		$s = $this->service();
+		$s->save(['privacy_text' => 'Vorstand: Anna A']);
+		$this->assertSame('', $this->config['consent_privacy_notice'] ?? '', 'the first text is no change');
+		$r = self::reg();
+		$r->setConsents((string)json_encode(['privacy' => true, 'version' => $s->forEvent(self::event())['version']]));
+		$this->assertTrue($s->sawCurrentPrivacy($r));
+		$this->config['consent_privacy_changed_at'] = '5';
+
+		$s->save(['privacy_text' => 'Vorstand: {vorstand}']);
+		$this->assertSame('', $this->config['consent_privacy_notice'] ?? '', 'families read the same as before');
+		$later = self::reg();
+		$later->setConsents((string)json_encode(['privacy' => true, 'version' => $s->forEvent(self::event())['version']]));
+
+		$this->config['consent_privacy_changed_at'] = '5';
+		$this->names['vorstand']['names'] = ['Ben B', 'Cleo C'];
+		$this->resent = 0;
+		$this->assertTrue($s->refreshNames());
+		$this->assertSame(1, $this->resent);
+		$this->assertSame(['', '5'], [$this->config['consent_privacy_notice'] ?? '', $this->config['consent_privacy_changed_at']]);
+		$r->setConsents((string)json_encode(['privacy' => true, 'version' => $s->forEvent(self::event())['version']]));
+		$this->names['vorstand']['names'] = ['Dana D'];
+		$this->assertTrue($s->sawCurrentPrivacy($r), 'only the name is different');
+
+		$s->save(['privacy_text' => 'Vorstand: {vorstand}. Neu: Hosting']);
+		$this->assertSame('open', $this->config['consent_privacy_notice']);
+		$this->assertFalse($s->sawCurrentPrivacy($r));
+		$this->assertFalse($s->sawCurrentPrivacy(self::reg()), 'nothing is known about the wording');
+		$s->save([]);
+		$this->assertSame('', $this->config['consent_privacy_notice']);
 	}
 }

@@ -61,7 +61,8 @@ class ConsentsController extends ApiController {
 		return $this->consents->settings() + [
 			'terms_page' => $this->config->get('consent_terms_page'),
 			'privacy_page' => $this->config->get('consent_privacy_page'),
-			'notice' => $this->mayInform() ? $this->notice->state() : null,
+			'notice' => $this->mayInform() ? $this->notice->state(TermsNoticeService::TERMS) : null,
+			'privacy_notice' => $this->mayInform() ? $this->notice->state(TermsNoticeService::PRIVACY) : null,
 		];
 	}
 
@@ -82,21 +83,22 @@ class ConsentsController extends ApiController {
 		});
 	}
 
-	/** Tell the families that the conditions of participation have changed. */
+	/** Tell the families that the conditions of participation or the privacy notice have changed. */
 	#[NoAdminRequired]
-	public function inform(string $summary = '', int $expected = 0, int $changed_at = 0): JSONResponse {
-		return $this->wrap(function () use ($summary, $expected, $changed_at) {
+	public function inform(string $summary = '', int $expected = 0, int $changed_at = 0, string $kind = TermsNoticeService::TERMS): JSONResponse {
+		return $this->wrap(function () use ($summary, $expected, $changed_at, $kind) {
+			self::checkKind($kind);
 			$this->perm->require('settings.manage');
 			$this->perm->require('messages.send');
 			// Whoever clicks the link in the email has to find the new text.
 			$website = $this->sync->pushTerms();
-			if (!in_array($website, ['ok', 'old_privacy'], true) && $this->consents->settings()['terms_url'] === '') {
+			if (!in_array($website, $kind === TermsNoticeService::TERMS ? ['ok', 'old_privacy'] : ['ok'], true) && $this->consents->settings()[$kind . '_url'] === '') {
 				throw new ApiException('The website does not have the new text yet. Please try again later.', 503);
 			}
 			$user = $this->perm->requireLoggedIn();
-			$sent = $this->notice->send($summary, $expected, $changed_at, $user->getUID(), $user->getEMailAddress());
+			$sent = $this->notice->send($kind, $summary, $expected, $changed_at, $user->getUID(), $user->getEMailAddress());
 			foreach ($sent['mails'] as $id) {
-				$this->audit->diff('event_mail', $id, null, ['_action' => 'created', 'reason' => 'terms']);
+				$this->audit->diff('event_mail', $id, null, ['_action' => 'created', 'reason' => $kind]);
 			}
 			$until = time() + self::SEND_NOW;
 			foreach ($sent['mails'] as $id) {
@@ -109,13 +111,20 @@ class ConsentsController extends ApiController {
 	}
 
 	#[NoAdminRequired]
-	public function dismiss(): JSONResponse {
-		return $this->wrap(function () {
+	public function dismiss(string $kind = TermsNoticeService::TERMS): JSONResponse {
+		return $this->wrap(function () use ($kind) {
+			self::checkKind($kind);
 			$this->perm->require('settings.manage');
 			$this->perm->require('messages.send');
-			$this->notice->dismiss();
+			$this->notice->dismiss($kind);
 			return $this->all();
 		});
+	}
+
+	private static function checkKind(string $kind): void {
+		if (!in_array($kind, [TermsNoticeService::TERMS, TermsNoticeService::PRIVACY], true)) {
+			throw new ApiException('Invalid request', 422);
+		}
 	}
 
 	/** The wording a family saw. */
