@@ -15,37 +15,43 @@ use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\EventMailService;
 use OCA\LeiterrundeVeranstaltungen\Service\MailContext;
 use OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService;
+use OCA\LeiterrundeVeranstaltungen\Service\TeamService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 class EventMailJobTest extends TestCase {
-	public function testNewNameOfTheLeaderReachesTheWebsiteOnce(): void {
-		$event = static function (int $id, string $body): Event {
-			$e = new Event();
-			$e->setId($id);
-			$e->setMailConfirmation((string)json_encode(['subject' => 'x', 'body' => $body]));
-			return $e;
-		};
-		$events = $this->createMock(EventMapper::class);
-		$events->method('findPublishedWithConfirmation')->willReturn([$event(7, '{leitung}'), $event(8, '{leitung mail}')]);
+	public function testChangedNamesReachTheWebsiteOnceAndGoAfterTheEvent(): void {
+		$open = [7, 8];
+		$events = $this->createStub(EventMapper::class);
+		$events->method('findPublishedFrom')->willReturnCallback(static function () use (&$open): array {
+			return array_map(static function (int $id): Event {
+				$e = new Event();
+				$e->setId($id);
+				return $e;
+			}, $open);
+		});
 		$marked = [];
 		$events->method('markForSync')->willReturnCallback(static function (int $id) use (&$marked): void { $marked[] = $id; });
-		$name = 'Anna Muster';
-		$context = $this->createStub(MailContext::class);
-		$context->method('leaders')->willReturnCallback(static function () use (&$name): string { return $name; });
+		$state = [7 => 'a', 8 => 'b'];
+		$team = $this->createStub(TeamService::class);
+		$team->method('state')->willReturnCallback(static function (Event $e) use (&$state): string { return $state[$e->getId()]; });
 		$store = [];
 		$config = $this->createStub(ModuleConfigService::class);
 		$config->method('get')->willReturnCallback(static function (string $k, string $d = '') use (&$store): string { return $store[$k] ?? $d; });
 		$config->method('set')->willReturnCallback(static function (string $k, string $v) use (&$store): void { $store[$k] = $v; });
 
-		$job = new EventMailJob($this->createStub(ITimeFactory::class), $this->createStub(EventMailService::class), $context, $config, $events, $this->createStub(LoggerInterface::class));
+		$job = new EventMailJob($this->createStub(ITimeFactory::class), $this->createStub(EventMailService::class), $this->createStub(MailContext::class), $team, $config, $events, $this->createStub(LoggerInterface::class));
 		$run = new \ReflectionMethod($job, 'run');
 		$run->invoke($job, null);
 		$run->invoke($job, null);
-		$this->assertSame([7], $marked);
-		$name = 'Anna Beispiel';
+		$this->assertSame([7, 8], $marked);
+		$state[8] = 'c';
 		$run->invoke($job, null);
-		$this->assertSame([7, 7], $marked);
+		$this->assertSame([7, 8, 8], $marked);
+		$open = [8]; // 7 is over
+		$run->invoke($job, null);
+		$run->invoke($job, null);
+		$this->assertSame([7, 8, 8, 7], $marked);
 	}
 }

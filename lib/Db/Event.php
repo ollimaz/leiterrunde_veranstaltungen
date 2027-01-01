@@ -44,6 +44,8 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setWebVisibility(string $v)
  * @method ?string getWebTags()
  * @method void setWebTags(?string $v)
+ * @method string getWebTeam()
+ * @method void setWebTeam(string $v)
  * @method string getConfirmation()
  * @method void setConfirmation(string $v)
  * @method ?string getTickets()
@@ -110,6 +112,11 @@ class Event extends BaseEntity {
 	public const WEB_TAG = 'tag';
 	public const WEB_OFF = 'off';
 
+	/** Names on the website: of the people in charge, of the whole team, or none. */
+	public const TEAM_LEADERS = 'leaders';
+	public const TEAM_ALL = 'all';
+	public const TEAM_NONE = 'none';
+
 	/** Finished and without personal data; only the archive and Finances still know it. */
 	public const STATUS_ARCHIVED = 'archived';
 
@@ -131,6 +138,7 @@ class Event extends BaseEntity {
 	protected string $webVisibility = self::WEB_LIST;
 	/** Normalized by WebTags: "minis, zeltlager". */
 	protected ?string $webTags = null;
+	protected string $webTeam = self::TEAM_LEADERS;
 	protected string $confirmation = self::CONFIRM_AUTO;
 	protected ?string $tickets = null;
 	protected string $status = 'draft';

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\LeiterrundeVeranstaltungen\Tests\Unit;
 
+use OCA\Leiterrunde\Db\PersonMapper;
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCA\LeiterrundeVeranstaltungen\Db\EventFlyer;
@@ -20,6 +21,8 @@ use OCA\LeiterrundeVeranstaltungen\Db\ScheduleEntry;
 use OCA\LeiterrundeVeranstaltungen\Db\ScheduleEntryMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\EventGapsService;
 use OCA\LeiterrundeVeranstaltungen\Service\MailContext;
+use OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService;
+use OCA\LeiterrundeVeranstaltungen\Service\TeamService;
 use PHPUnit\Framework\TestCase;
 
 class EventGapsServiceTest extends TestCase {
@@ -57,7 +60,7 @@ class EventGapsServiceTest extends TestCase {
 		$context = $this->createStub(MailContext::class);
 		$context->method('values')->willReturn(['leitung' => 'Mia Muster', 'versicherung' => '']);
 		$context->method('account')->willReturnCallback(fn (?int $id) => $id === null ? null : $this->account);
-		return new EventGapsService($events, $team, $flyers, $schedule, $context, new \OCA\LeiterrundeVeranstaltungen\Service\EventAccountService($context));
+		return new EventGapsService($events, new TeamService($this->createStub(ModuleConfigService::class), $team, $this->createStub(PersonMapper::class)), $flyers, $schedule, $context, new \OCA\LeiterrundeVeranstaltungen\Service\EventAccountService($context));
 	}
 
 	private function missing(bool $emails = true): array {

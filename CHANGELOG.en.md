@@ -2,6 +2,19 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.56 – 2027-01-01
+
+### Added
+
+- **Several roles per person:** In the team of an event, one person can be in charge, do first aid and be the medical person at the same time. Every name has a "Roles" button: tick, save, done. No more removing and adding again.
+- **Your own roles:** Under "Settings → Team roles" you can add, rename, sort and remove roles, and decide which ones count as in charge. People keep a role that gets a new name.
+- **People in charge on the website:** The page of an event names the people in charge. The others in the team only appear if you choose that for the event under "Team", and you can switch the names off there completely. The website only gets the names, no roles, numbers or addresses, and they disappear after the event.
+
+### After the update
+
+- Update the plugin to 3.22.0 first, then the app. The names of the people in charge then appear for all coming events within about 20 minutes. If somebody should not be named, change that in the team of the event before or afterwards.
+- The roles you typed so far are already in the list. "Kitchen" becomes "Küche".
+
 ## 0.0.55 – 2027-01-01
 
 ### New

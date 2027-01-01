@@ -21,6 +21,7 @@ use OCA\LeiterrundeVeranstaltungen\Service\MailText;
 use OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService;
 use OCP\App\IAppManager;
 use OCP\Defaults;
+use OCA\LeiterrundeVeranstaltungen\Service\TeamService;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -136,7 +137,7 @@ class MailTextTest extends TestCase {
 		$event = $this->event();
 		$event->setId(5);
 		$event->setContactEmail($eventEmail);
-		return (new MailContext($config, new Defaults(), $this->createStub(IAppManager::class), $this->createStub(LoggerInterface::class), $team, $mapper, $this->createStub(EventFolderService::class)))->values($event);
+		return (new MailContext($config, new Defaults(), $this->createStub(IAppManager::class), $this->createStub(LoggerInterface::class), new TeamService($config, $team, $mapper), $this->createStub(EventFolderService::class)))->values($event);
 	}
 
 	public function testLeadersEmailAndInsuranceFillInByThemselves(): void {
@@ -169,15 +170,6 @@ class MailTextTest extends TestCase {
 		$this->assertSame('lager@example.org', MailText::email(' lager@example.org '));
 		$this->expectException(ApiException::class);
 		MailText::email("a@example.org\nBcc: b@example.org");
-	}
-
-	public function testOnlyTheLeaderRoleCounts(): void {
-		foreach (['Leitung', ' leitung ', 'Verantwortliche Leitung', 'Lagerleitung', 'Haupt-Leitung'] as $role) {
-			$this->assertTrue(MailContext::isLeader($role), $role);
-		}
-		foreach ([null, '', 'Leiter/in', 'Betreuer/in', 'Stellvertretende Leitung', 'Küchenleitung', 'Leitung Küche'] as $role) {
-			$this->assertFalse(MailContext::isLeader($role), (string)$role);
-		}
 	}
 
 	public function testSettingTextIsCleanedAndLimited(): void {

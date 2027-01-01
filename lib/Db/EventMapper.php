@@ -117,12 +117,15 @@ class EventMapper extends QBMapper {
 		$qb->executeStatement();
 	}
 
-	/** @return Event[] published events with their own confirmation email */
-	public function findPublishedWithConfirmation(): array {
+	/** @return Event[] published events that are not over */
+	public function findPublishedFrom(string $today): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')->from($this->getTableName())
 			->where($qb->expr()->eq('status', $qb->createNamedParameter('published')))
-			->andWhere($qb->expr()->isNotNull('mail_confirmation'));
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->gte('start_date', $qb->createNamedParameter($today)),
+				$qb->expr()->gte('end_date', $qb->createNamedParameter($today)),
+			));
 		return $this->findEntities($qb);
 	}
 
@@ -134,11 +137,13 @@ class EventMapper extends QBMapper {
 		return $this->findEntities($qb);
 	}
 
+	/** Push this event again with the next SyncRetryJob run, if the website has it. */
 	public function markForSync(int $id): void {
 		$qb = $this->db->getQueryBuilder();
 		$qb->update($this->getTableName())
 			->set('sync_pending', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL))
-			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('status', $qb->createNamedParameter('published')));
 		$qb->executeStatement();
 	}
 

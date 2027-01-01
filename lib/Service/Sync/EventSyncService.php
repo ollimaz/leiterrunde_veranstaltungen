@@ -21,6 +21,7 @@ use OCA\LeiterrundeVeranstaltungen\Service\MailText;
 use OCA\LeiterrundeVeranstaltungen\Service\MemberListService;
 use OCA\LeiterrundeVeranstaltungen\Service\MembershipService;
 use OCA\LeiterrundeVeranstaltungen\Service\ModuleConfigService;
+use OCA\LeiterrundeVeranstaltungen\Service\TeamService;
 use OCA\LeiterrundeVeranstaltungen\Service\TicketService;
 use OCA\LeiterrundeVeranstaltungen\Service\WebTags;
 use OCA\Leiterrunde\Service\Sync\Signer;
@@ -49,6 +50,7 @@ class EventSyncService {
 		private ConsentService $consents,
 		private WebsiteNoticeService $notices,
 		private EventAccountService $account,
+		private TeamService $team,
 	) {
 	}
 
@@ -109,6 +111,7 @@ class EventSyncService {
 			// Plugins before 3.13.0 do not know "website" and would show the event everywhere. This hides it there.
 			$payload['status'] = 'draft';
 		}
+		$payload['team'] = $this->team->forWebsite($event, date('Y-m-d'));
 		$confirmation = MailText::confirmation($event, $this->mailContext->values($event));
 		if ($confirmation !== null) {
 			$payload['confirmation_mail'] = $confirmation;

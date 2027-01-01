@@ -2,6 +2,19 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.56 – 2027-01-01
+
+### Neu
+
+- **Mehrere Rollen je Person:** Im Team einer Veranstaltung kann eine Person zum Beispiel Leitung, Erste Hilfe und medizinische Person zugleich sein. Hinter jedem Namen steht „Rollen“: ankreuzen, speichern, fertig. Entfernen und neu hinzufügen ist nicht mehr nötig.
+- **Rollen selbst festlegen:** Unter „Einstellungen → Rollen im Team“ könnt ihr Rollen hinzufügen, umbenennen, sortieren und entfernen und festlegen, welche als Leitung zählen. Wer eine umbenannte Rolle hat, behält sie.
+- **Leitung auf der Website:** Die Seite einer Veranstaltung nennt die Namen der Leitung. Die anderen aus dem Team erscheinen nur, wenn ihr das bei der Veranstaltung unter „Team“ auswählt, und ihr könnt die Namen dort ganz ausschalten. Die Website bekommt nur die Namen, keine Rollen, Nummern oder Adressen, und nach der Veranstaltung verschwinden sie.
+
+### Nach dem Update
+
+- Aktualisiert zuerst das Plugin auf 3.22.0, dann die App. Danach erscheinen die Namen der Leitung bei allen kommenden Veranstaltungen innerhalb von etwa 20 Minuten. Soll jemand nicht genannt werden, stellt ihr das vorher oder nachher im Team der Veranstaltung um.
+- Die Rollen, die ihr bisher eingetippt habt, stehen schon in der Liste. Aus „Kitchen“ wird „Küche“.
+
 ## 0.0.55 – 2027-01-01
 
 ### Neu

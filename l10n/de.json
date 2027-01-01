@@ -1597,7 +1597,40 @@
     "Bank account missing": "Bankkonto fehlt",
     "Choose bank account": "Bankkonto auswählen",
     "Families can still register. Once you choose one, confirming works again, including the automatic one.": "Familien können sich weiter anmelden. Sobald ihr eins auswählt, geht das Bestätigen wieder, auch das automatische.",
-    "Can only be confirmed once the event has a bank account.": "Lässt sich erst bestätigen, wenn die Veranstaltung ein Bankkonto hat."
+    "Can only be confirmed once the event has a bank account.": "Lässt sich erst bestätigen, wenn die Veranstaltung ein Bankkonto hat.",
+    "Roles": "Rollen",
+    "Roles of {name}": "Rollen von {name}",
+    "Remove from the team": "Aus dem Team entfernen",
+    "Change the list of roles": "Liste der Rollen ändern",
+    "Only the people in charge": "Nur die Leitung",
+    "The people in charge and the whole team": "Leitung und ganzes Team",
+    "No names": "Keine Namen",
+    "Names on the website": "Namen auf der Website",
+    "_The name of %n more person will be public on the website. Is that all right with them?_::_The names of %n more people will be public on the website. Is that all right with them?_": [
+      "Der Name von %n weiteren Person steht dann öffentlich auf der Website. Ist die Person einverstanden?",
+      "Die Namen von %n weiteren Personen stehen dann öffentlich auf der Website. Sind alle einverstanden?"
+    ],
+    "The event page shows: {names}. Nothing else about them, and nothing once the event is over.": "Die Veranstaltungsseite zeigt: {names}. Sonst nichts über sie, und nach der Veranstaltung auch die Namen nicht mehr.",
+    "The event page shows no names.": "Die Veranstaltungsseite zeigt keine Namen.",
+    "The plugin on the website is too old for this. Update it to 3.22.0, then send the event again under “Website and flyer”.": "Das Plugin auf der Website ist dafür zu alt. Aktualisiert es auf 3.22.0 und sendet die Veranstaltung danach unter „Website und Flyer“ erneut.",
+    "Name of the role": "Name der Rolle",
+    "In charge": "Zählt als Leitung",
+    "_%n time in use_::_%n times in use_": [
+      "%n-mal vergeben",
+      "%n-mal vergeben"
+    ],
+    "Further up": "Weiter nach oben",
+    "Team roles": "Rollen im Team",
+    "Roles to choose from in the team of an event. One person can have several.": "Diese Rollen stehen im Team einer Veranstaltung zur Auswahl. Eine Person kann mehrere haben.",
+    "Whoever has a role that is “in charge” is named to the families: in emails with {name} and on the page of the event, unless you switch that off there. The role itself is never shown.": "Wer eine Rolle hat, die als Leitung zählt, wird den Familien genannt: in E-Mails mit {name} und auf der Seite der Veranstaltung, wenn ihr das dort nicht ausschaltet. Die Rolle selbst erscheint nie.",
+    "People lose these roles in all events: {roles}. Continue?": "Diese Rollen werden in allen Veranstaltungen entfernt: {roles}. Weiter?",
+    "Add role": "Rolle hinzufügen",
+    "Roles to choose from, and who counts as in charge.": "Rollen zur Auswahl, und wer als Leitung zählt.",
+    "Every role needs a name with at most %s characters": "Jede Rolle braucht einen Namen mit höchstens %s Zeichen",
+    "The role \"%s\" is in the list twice": "Die Rolle „%s“ steht doppelt in der Liste",
+    "Too many roles": "Zu viele Rollen",
+    "At least one role has to be in charge": "Mindestens eine Rolle muss als Leitung zählen",
+    "Unknown role": "Unbekannte Rolle"
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

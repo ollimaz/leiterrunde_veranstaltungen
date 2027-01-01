@@ -20,8 +20,6 @@ use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\MailTemplateMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMilestone;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMilestoneMapper;
-use OCA\LeiterrundeVeranstaltungen\Db\EventTeam;
-use OCA\LeiterrundeVeranstaltungen\Db\EventTeamMapper;
 use OCA\Leiterrunde\Db\PersonMapper;
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Service\AuditService;
@@ -43,6 +41,7 @@ use OCA\LeiterrundeVeranstaltungen\Service\MailText;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationAccessService;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService;
 use OCA\LeiterrundeVeranstaltungen\Service\ScheduleService;
+use OCA\LeiterrundeVeranstaltungen\Service\TeamService;
 use OCA\LeiterrundeVeranstaltungen\Service\TicketService;
 use OCA\LeiterrundeVeranstaltungen\Service\WebTags;
 use OCA\Leiterrunde\Module\ITrainingCheckProvider;
@@ -60,7 +59,7 @@ class EventsController extends ApiController {
 		LoggerInterface $logger,
 		private PermissionService $perm,
 		private EventMapper $mapper,
-		private EventTeamMapper $teamMapper,
+		private TeamService $team,
 		private \OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper $regMapper,
 		private \OCA\LeiterrundeVeranstaltungen\Db\PresaleAccessMapper $presaleAccessMapper,
 		private EventFlyerMapper $flyerMapper,
@@ -110,11 +109,11 @@ class EventsController extends ApiController {
 	}
 
 	/**
-	 * Whether the plugin on the website knows where to show an event (null before the first push),
+	 * Whether the plugin on the website knows where to show an event and its team (null before the first push),
 	 * and whether confirming registrations waits for a bank account.
 	 */
 	private function website(Event $e): array {
-		return ['website_visibility' => $this->syncService->websiteHas('event_visibility'), 'needs_account' => $this->account->blocks($e)];
+		return ['website_visibility' => $this->syncService->websiteHas('event_visibility'), 'website_team' => $this->syncService->websiteHas('event_team'), 'needs_account' => $this->account->blocks($e)];
 	}
 
 	#[NoAdminRequired]
@@ -215,15 +214,16 @@ class EventsController extends ApiController {
 		?bool $reg_enabled = null,
 		?string $web_visibility = null,
 		?string $web_tags = null,
+		?string $web_team = null,
 		?string $terms_url = null,
 	): JSONResponse {
-		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation, $bank_account_id, $contact_email, $reg_enabled, $web_visibility, $web_tags, $terms_url) {
+		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation, $bank_account_id, $contact_email, $reg_enabled, $web_visibility, $web_tags, $web_team, $terms_url) {
 			$this->perm->require('events.write');
 			$e = $this->mapper->find($id);
 			$before = $e->jsonSerialize();
 			$blocked = $this->account->blocks($e);
 			$params = $this->request->getParams();
-			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max', 'confirmation', 'bank_account_id', 'contact_email', 'reg_enabled', 'web_visibility', 'web_tags', 'terms_url');
+			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max', 'confirmation', 'bank_account_id', 'contact_email', 'reg_enabled', 'web_visibility', 'web_tags', 'web_team', 'terms_url');
 			foreach (array_keys($data) as $k) {
 				if (!array_key_exists($k, $params)) {
 					unset($data[$k]);
@@ -301,17 +301,17 @@ class EventsController extends ApiController {
 			$at = \DateTimeImmutable::createFromFormat('!Y-m-d', $event->getStartDate()) ?: new \DateTimeImmutable('today');
 			$canFz = $this->perm->has('fz.read');
 			$out = [];
-			$team = $this->teamMapper->findForEvent($id);
-			$visits = $this->attendance->findForPersons(array_map(static fn (EventTeam $t) => $t->getPersonId(), $team));
-			foreach ($team as $t) {
-				$row = $t->jsonSerialize() + ['visits' => count($visits[$t->getPersonId()] ?? [])];
+			$team = $this->team->members($id);
+			$visits = $this->attendance->findForPersons(array_column($team, 'person_id'));
+			foreach ($team as $row) {
+				$row['visits'] = count($visits[$row['person_id']] ?? []);
 				try {
-					$p = $this->personMapper->find($t->getPersonId());
+					$p = $this->personMapper->find($row['person_id']);
 					$row['has_account'] = (string)$p->getNcUserId() !== '';
 					$row['person_name'] = trim($p->getFirstName() . ' ' . $p->getLastName());
 					$checkProvider = $this->modules->provider(ITrainingCheckProvider::class);
 					if ($checkProvider !== null) {
-						$check = $checkProvider->betreuerCheck($t->getPersonId(), $at, $canFz);
+						$check = $checkProvider->betreuerCheck($row['person_id'], $at, $canFz);
 						$row['check'] = ['overall' => $check['overall'], 'fz' => $check['fz']];
 					}
 				} catch (\Throwable) {
@@ -420,26 +420,38 @@ class EventsController extends ApiController {
 	public function teamRoles(): JSONResponse {
 		return $this->wrap(function () {
 			$this->perm->require('events.read');
-			return array_values(array_unique(array_merge(
-				['Leitung', 'Betreuer/in', 'Kitchen', 'Erste Hilfe'],
-				array_filter($this->teamMapper->distinctRoles())
-			)));
+			return $this->team->rolesWithUse();
+		});
+	}
+
+	/** Whoever has a role that counts as in charge is named to the families, so this takes more than events.write. */
+	#[NoAdminRequired]
+	public function teamRolesSave(array $roles): JSONResponse {
+		return $this->wrap(function () use ($roles) {
+			$this->perm->require('settings.manage');
+			$before = $this->team->roles();
+			$this->team->saveRoles($roles); // EventMailJob tells the website about other names
+			$this->audit->diff('team_roles', 1, ['roles' => $before], ['roles' => $this->team->roles()]);
+			return $this->team->rolesWithUse();
 		});
 	}
 
 	#[NoAdminRequired]
-	public function teamAdd(int $id, int $person_id, ?string $role = null): JSONResponse {
-		return $this->wrap(function () use ($id, $person_id, $role) {
+	public function teamAdd(int $id, int $person_id, ?string $role = null, array $roles = []): JSONResponse {
+		return $this->wrap(function () use ($id, $person_id, $role, $roles) {
 			$this->perm->require('events.write');
 			$event = $this->mapper->find($id);
 			$this->personMapper->find($person_id);
-			$t = new EventTeam();
-			$t->setEventId($id);
-			$t->setPersonId($person_id);
-			$t->setRole($role);
-			$t = $this->teamMapper->insert($t);
-			$this->teamChanged($event, $t);
-			return new JSONResponse($t->jsonSerialize(), Http::STATUS_CREATED);
+			$wanted = (string)$role === '' ? $roles : [$role, ...$roles];
+			return new JSONResponse($this->changeTeam($event, fn () => $this->team->add($id, $person_id, $wanted)), Http::STATUS_CREATED);
+		});
+	}
+
+	#[NoAdminRequired]
+	public function teamUpdate(int $id, int $member_id, array $roles): JSONResponse {
+		return $this->wrap(function () use ($id, $member_id, $roles) {
+			$this->perm->require('events.write');
+			return $this->changeTeam($this->mapper->find($id), fn () => $this->team->setRoles($id, $member_id, $roles));
 		});
 	}
 
@@ -447,22 +459,21 @@ class EventsController extends ApiController {
 	public function teamRemove(int $id, int $member_id): JSONResponse {
 		return $this->wrap(function () use ($id, $member_id) {
 			$this->perm->require('events.write');
-			$t = $this->teamMapper->find($member_id);
-			if ($t->getEventId() !== $id) {
-				throw new ApiException('Not found', 404);
-			}
-			$this->teamMapper->delete($t);
-			$this->teamChanged($this->mapper->find($id), $t);
+			$this->changeTeam($this->mapper->find($id), fn () => $this->team->remove($id, $member_id));
 			return ['ok' => true];
 		});
 	}
 
-	/** The website keeps a copy of the confirmation, and that can name the people in charge. */
-	private function teamChanged(Event $event, EventTeam $member): void {
-		if ($event->getStatus() === 'published' && MailContext::isLeader($member->getRole()) && MailText::confirmationUses($event, 'leitung')) {
+	/** The website shows names of the team and keeps a copy of the confirmation, which can name the people in charge. */
+	private function changeTeam(Event $event, callable $change): mixed {
+		$today = date('Y-m-d');
+		$before = $this->team->state($event, $today);
+		$result = $change();
+		if ($event->getStatus() === 'published' && $this->team->state($event, $today) !== $before) {
 			$event->setSyncPending(true);
 			$this->syncService->push($event); // keeps it pending if the website does not answer
 		}
+		return $result;
 	}
 
 	/* ---- Kosten / Kalkulation ---- */
@@ -803,6 +814,12 @@ class EventsController extends ApiController {
 				throw new ApiException('Invalid visibility', 422);
 			}
 			$e->setWebVisibility($data['web_visibility']);
+		}
+		if (($data['web_team'] ?? null) !== null) {
+			if (!in_array($data['web_team'], [Event::TEAM_LEADERS, Event::TEAM_ALL, Event::TEAM_NONE], true)) {
+				throw new ApiException('Invalid visibility', 422);
+			}
+			$e->setWebTeam($data['web_team']);
 		}
 		if (array_key_exists('web_tags', $data)) {
 			$e->setWebTags(WebTags::normalize((string)$data['web_tags']));

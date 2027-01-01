@@ -609,6 +609,12 @@ ebenfalls `true`, damit ältere Plugins keine Anmeldung annehmen.
 `features` seiner Antwort. Bestehende Anmeldungen und ihre E-Mails laufen in
 jedem Fall weiter.
 
+Ab App 0.0.56: `team` nennt Namen für die Veranstaltungsseite, zum Beispiel
+`{"leaders": ["Anna Muster"], "others": []}`. `others` ist nur gefüllt, wenn das
+Team es für die Veranstaltung ausgewählt hat. Rollen, Nummern und Adressen sendet
+Nextcloud nicht. Nach der Veranstaltung sind beide Listen leer. Das Plugin meldet
+`event_team` in den `features` (ab 3.22.0).
+
 `age` nennt den Altersbereich, zum Beispiel `{"min": 6, "max": 12}`. `null`
 heißt ohne Grenze. Es zählt das Alter am `start_date`. Außerhalb des Bereichs
 zeigt die Website nur einen Hinweis und nimmt die Anmeldung trotzdem an; das

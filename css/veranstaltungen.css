@@ -1347,3 +1347,78 @@
 
 /* Long answers of the website wrap instead of being cut off. */
 .lr .lr-noticelog td { white-space: normal; }
+
+/* ---- team of an event ---- */
+
+.lr .lr-team {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.lr .lr-team > li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px 12px;
+	min-height: 44px;
+	padding: 6px 0;
+}
+
+.lr .lr-team > li + li {
+	border-top: 1px solid var(--color-border);
+}
+
+.lr .lr-team-who {
+	display: flex;
+	flex: 1 1 180px;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+	min-width: 0;
+}
+
+.lr .lr-team-edit {
+	flex: 1 0 100%;
+	padding: 4px 0 10px;
+}
+
+.lr .lr-team-edit[hidden] {
+	display: none;
+}
+
+.lr .lr-rolepick {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 18px;
+	margin-bottom: 10px;
+}
+
+.lr .lr-team-web {
+	margin-top: 18px;
+	padding-top: 14px;
+	border-top: 1px solid var(--color-border);
+}
+
+.lr .lr-rolesettings {
+	max-width: 760px;
+}
+
+.lr .lr-teamrole {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 14px;
+	padding: 6px 0;
+	border-bottom: 1px solid var(--color-border);
+}
+
+.lr .lr-teamrole > input {
+	flex: 1 1 180px;
+	min-width: 0;
+}
+
+.lr .lr-teamrole > .lr-small {
+	flex: 0 0 90px;
+}

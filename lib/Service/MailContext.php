@@ -9,12 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\LeiterrundeVeranstaltungen\Service;
 
-use OCA\Leiterrunde\Db\Person;
-use OCA\Leiterrunde\Db\PersonMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
-use OCA\LeiterrundeVeranstaltungen\Db\EventTeam;
-use OCA\LeiterrundeVeranstaltungen\Db\EventTeamMapper;
-use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\App\IAppManager;
 use OCP\Defaults;
 use OCP\Server;
@@ -30,19 +25,12 @@ class MailContext {
 	/** Part of leiterrunde_finanzen, which does not have to be installed. */
 	private const CATALOG = 'OCA\LeiterrundeFinanzen\Service\BankAccountCatalog';
 
-	/**
-	 * Roles whose holders are named to the families, without phone number or email. Close
-	 * variants only: "Stellvertretende Leitung" or "Leiter/in" must not match.
-	 */
-	private const LEADER_ROLE = '/^((verantwortliche|gesamt|haupt|lager|freizeit)[ -]?)?leitung$/iu';
-
 	public function __construct(
 		private ModuleConfigService $config,
 		private Defaults $defaults,
 		private IAppManager $apps,
 		private LoggerInterface $logger,
-		private EventTeamMapper $team,
-		private PersonMapper $persons,
+		private TeamService $team,
 		private EventFolderService $folders,
 	) {
 	}
@@ -56,36 +44,12 @@ class MailContext {
 		return [
 			'absender' => $this->senderName(),
 			'versicherung' => $this->config->get('mail_insurance'),
-			'leitung' => $this->leaders((int)$event->getId()),
+			'leitung' => $this->team->leaders((int)$event->getId()),
 			'leitung mail' => MailText::line((string)$event->getContactEmail()),
 			'fotolink' => (string)$this->folders->linkUrl($event, EventFolderService::UPLOAD),
 			'fotogalerie' => (string)$this->folders->linkUrl($event, EventFolderService::VIEW),
 		]
 			+ self::accountValues($this->account($event->getBankAccountId()));
-	}
-
-	/** {leitung}: the names of the people in charge. */
-	public function leaders(int $eventId): string {
-		$team = $eventId === 0 ? [] : array_filter($this->team->findForEvent($eventId), static fn (EventTeam $t) => self::isLeader($t->getRole()));
-		usort($team, static fn (EventTeam $a, EventTeam $b) => $a->getId() <=> $b->getId());
-		$persons = [];
-		foreach ($team as $t) {
-			try {
-				$persons[] = $this->persons->find($t->getPersonId());
-			} catch (DoesNotExistException) {
-				// Deleted in the core app, but still in the team.
-			}
-		}
-		return self::leaderNames($persons);
-	}
-
-	public static function isLeader(?string $role): bool {
-		return preg_match(self::LEADER_ROLE, trim((string)$role)) === 1;
-	}
-
-	/** @param list<Person> $persons */
-	public static function leaderNames(array $persons): string {
-		return MailText::names(array_map(static fn (Person $p) => $p->getFirstName() . ' ' . $p->getLastName(), $persons));
 	}
 
 	/** @param ?array{holder: string, iban: string, bic: string, bank: string} $account @return array<string, string> */

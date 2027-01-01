@@ -14,7 +14,6 @@ use OCA\LeiterrundeVeranstaltungen\Db\Event;
 use OCA\LeiterrundeVeranstaltungen\Db\EventFlyer;
 use OCA\LeiterrundeVeranstaltungen\Db\EventFlyerMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
-use OCA\LeiterrundeVeranstaltungen\Db\EventTeamMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\ScheduleEntryMapper;
 
 /**
@@ -31,7 +30,7 @@ class EventGapsService {
 
 	public function __construct(
 		private EventMapper $events,
-		private EventTeamMapper $team,
+		private TeamService $team,
 		private EventFlyerMapper $flyers,
 		private ScheduleEntryMapper $schedule,
 		private MailContext $mailContext,
@@ -90,7 +89,7 @@ class EventGapsService {
 		$checks = [
 			'location' => $blank($event->getLocation()),
 			'description' => $onWebsite && $blank($event->getDescription()),
-			'leader' => !$this->hasLeader($id),
+			'leader' => !$this->team->hasLeader($id),
 			'day_plan' => EventArchiveService::lastDay($event) > $event->getStartDate() && $this->schedule->findForEvent($id) === [],
 			// 0 is a price: the event is free.
 			'fee' => $registration && $event->getFee() === null,
@@ -100,15 +99,6 @@ class EventGapsService {
 			'flyer' => $registration && !$this->hasFlyer($id),
 		];
 		return array_keys(array_filter($checks));
-	}
-
-	private function hasLeader(int $eventId): bool {
-		foreach ($this->team->findForEvent($eventId) as $member) {
-			if (MailContext::isLeader($member->getRole())) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 	/** One that waits for approval is there already; the approval is a task of its own. */

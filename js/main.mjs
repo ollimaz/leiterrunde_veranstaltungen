@@ -471,7 +471,7 @@ async function overviewTab(c, ctx) {
 			: h('p', { class: 'lr-muted' }, _t('Nothing to do right now.')))),
 		window.LeiterrundeGaps.card(ctx).then(el => el && put(gaps, el)).catch(() => {}),
 		timelineTab(timeline, ctx),
-		teamTab(team, ctx),
+		window.LeiterrundeTeam.card(team, ctx),
 		window.LeiterrundeFolders.links(ctx.e, ctx.api).then(list => list && put(folders, card(_t('Folders'), list))).catch(() => {}),
 	]);
 }
@@ -645,40 +645,6 @@ function opener(label, form) {
 	const open = (on) => { btn.hidden = on; form.hidden = !on; if (on) form.querySelector('input')?.focus(); };
 	form.hidden = true;
 	return { el: h('div', { class: 'lr-opener' }, btn, form), open };
-}
-
-async function teamTab(c, { e, canWrite, api, coreApi }) {
-	const [team, persons, roles] = await Promise.all([
-		api('/events/' + e.id + '/team'),
-		coreApi('/persons/options').catch(() => []),
-		api('/events/team-roles').catch(() => []),
-	]);
-	const name = (t) => t.person_name || (() => { const p = persons.find(x => x.id === t.person_id); return p ? p.last_name + ', ' + p.first_name : '#' + t.person_id; })();
-	const reload = () => teamTab(c, { e, canWrite, api, coreApi }).catch(er => toast(er.message));
-	let pSel = null;
-	const roleI = h('input', { list: 'lr-roles' });
-	const add = h('button', { class: 'lr-btn', onclick: async () => {
-		if (!pSel) { toast(_t('Please select a person')); return; }
-		try { await api('/events/' + e.id + '/team', { method: 'POST', json: { person_id: +pSel, role: roleI.value || null } }); reload(); }
-		catch (er) { toast(er.message); }
-	} }, _t('Add'));
-	const remove = async (t) => {
-		if (!confirm(_t('Remove {name} from the team?', { name: name(t) }))) return;
-		try { await api('/events/' + e.id + '/team/' + t.id, { method: 'DELETE' }); reload(); }
-		catch (er) { toast(er.message); }
-	};
-	put(c, h('datalist', { id: 'lr-roles' }, ...roles.map(r => h('option', { value: r }))),
-		team.length ? h('div', { class: 'lr-chips' }, ...team.map(t => h('span', { class: 'lr-chip' },
-			h('span', {}, name(t) + (t.role ? ' · ' + t.role : '')),
-			window.LeiterrundeArchive.visitBadge(t.visits),
-			t.check ? badge(t.check.overall, 'overall') : null,
-			canWrite && t.has_account === false ? h('span', { class: 'lr-badge warn', title: _t('Without a linked Nextcloud account, this person only sees the names of the registrations. Link the account under “People” in Leiterrunde.') }, _t('No account linked')) : null,
-			canWrite ? h('button', { class: 'lr-chip-x', type: 'button', 'aria-label': _t('Remove'), onclick: () => remove(t) }, '×') : null)))
-			: h('p', { class: 'lr-muted' }, _t('No team members.')),
-		canWrite ? opener(_t('Add person'), h('div', { class: 'lr-form lr-formgrid' },
-			field(_t('Person'), window.LeiterrundeUI.personPicker({ persons, onChange: (id) => { pSel = id; } }), 12),
-			field(_t('Role'), roleI, 12, _t('Families get the name of whoever has the role "Leitung", if the emails of this event name them. They never get their phone number or email address.')),
-			formActions(add))).el : null);
 }
 
 async function calcTab(c, { e, canWrite, api }) {
@@ -2620,6 +2586,7 @@ async function viewSettings(v, ME) {
 		may('messages.send') ? [_t('Email templates'), _t('Texts for messages and confirmations.'), '#/einstellungen/e-mail-vorlagen'] : null,
 		may('messages.send', 'events.write') ? [_t('Sender'), _t('Name, reply address and closing note of the emails.'), '#/einstellungen/absender'] : null,
 		may('messages.send', 'events.write') ? [_t('Insurance'), _t('Text for the emails, the same for all events.'), '#/einstellungen/versicherung'] : null,
+		may('settings.manage') ? [_t('Team roles'), _t('Roles to choose from, and who counts as in charge.'), '#/einstellungen/team-rollen'] : null,
 		may('settings.manage') ? [_t('Folders and photos'), _t('Folders in Files for each event, and photos from parents.'), '#/einstellungen/ordner'] : null,
 		may('settings.manage', 'presale.verify') ? [_t('Partner associations'), _t('Associations whose members count as members, and when to check again.'), '#/einstellungen/partnerverbaende'] : null,
 		may('settings.manage') ? [_t('Website diagnostics'), _t('What is waiting for the website, and whether it confirmed the last messages.'), '#/einstellungen/website-diagnose'] : null,
@@ -2690,6 +2657,7 @@ mountApp({
 		'#/einstellungen/absender': viewMailSender,
 		'#/einstellungen/versicherung': viewInsurance,
 		'#/einstellungen/partnerverbaende': viewPartners,
+		'#/einstellungen/team-rollen': window.LeiterrundeTeam.settings,
 		'#/einstellungen/ordner': window.LeiterrundeFolders.view,
 		'#/einstellungen/website-diagnose': window.LeiterrundeWebsiteQueue.view,
 		// Addresses from before 0.0.24, for bookmarks and links in other apps.

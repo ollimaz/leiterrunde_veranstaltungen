@@ -42,6 +42,15 @@ class EventTeamMapper extends QBMapper {
 		return array_map('intval', array_column($qb->executeQuery()->fetchAll(), 'event_id'));
 	}
 
+	/** @return EventTeam[] every row with a role, of all events */
+	public function findWithRole(): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->isNotNull('role'))
+			->orderBy('id');
+		return $this->findEntities($qb);
+	}
+
 	/** @return string[] distinct roles */
 	public function distinctRoles(): array {
 		$qb = $this->db->getQueryBuilder();
