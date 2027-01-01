@@ -2,7 +2,7 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
-## 0.0.54 – 2027-01-01
+## 0.0.55 – 2027-01-01
 
 ### Neu
 
@@ -11,12 +11,14 @@ Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiter
 
 ### Geändert
 
+- **Bankkonto nur noch in Nextcloud:** Familien sehen das Konto, das ihr unter „Einstellungen → Preise und Bankkonto“ für die Veranstaltung ausgewählt habt. Das Konto aus den Einstellungen der Website gibt es nicht mehr. Kostet eine Veranstaltung etwas und hat kein Konto, steht das unter „Offene Punkte“, und bis ihr eins auswählt, lässt sich keine Anmeldung bestätigen. Familien können sich weiter anmelden, und danach bestätigt die App automatische Anmeldungen von selbst.
 - **Nextcloud meldet Änderungen an die Website:** Geänderte und gelöschte Anmeldungen und neue Flyer werden sofort gemeldet. Jede Meldung bleibt bis zu einer Woche in einer Warteschlange, bis die Website den Empfang bestätigt. Dafür fragt die Website viel seltener nach.
 - **Website-Diagnose:** Unter „Einstellungen → Website-Diagnose“ steht, was auf die Website wartet, ob sie die letzten Meldungen bestätigt hat und was zu tun ist, wenn nicht. „Jetzt senden“ schickt alles sofort.
 - **Auf Wunsch nur von festen Adressen:** Auf derselben Seite könnt ihr festlegen, von welchen IP-Adressen die Website sich melden darf, zusätzlich zur Signatur. Am Anfang ist das aus. Das Plugin hat dieselbe Einstellung für Aufrufe aus Nextcloud.
 
 ### Nach dem Update
 
+- Bitte prüft unter „Offene Punkte“, ob bei einer Veranstaltung das Bankkonto fehlt. Das Plugin 3.21.0 behält das alte Konto der Website für laufende Veranstaltungen, bis ihr eines auswählt.
 - Die Namen brauchen die App Leiterrunde 0.0.18 mit einer Aufgabenliste. Auch die festen Adressen brauchen 0.0.18.
 - Die selteneren Nachfragen brauchen das Plugin 3.21.0. Mit einem älteren Plugin läuft alles wie bisher.
 

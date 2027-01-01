@@ -117,13 +117,13 @@ class ManualRegistrationTest extends TestCase {
 		$access = $this->createStub(PresaleAccessMapper::class);
 		$families = new FamilyService($guardians, $children, $regs, $access, $members, $config, $this->createStub(\OCA\Leiterrunde\Service\SettingsService::class),
 			$audit, $this->createStub(\OCP\Mail\IMailer::class), $logger, $system, $this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\ChangeLog::class));
-		$approval = new RegistrationApprovalService($regs, $events, $access, $members, $modules, $audit, $logger);
+		$approval = new RegistrationApprovalService($regs, $events, $access, $members, $modules, $audit, $logger, $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventAccountService::class));
 		$list = $this->createStub(MemberListService::class);
 		$list->method('check')->willReturnCallback(static fn ($n, $f) => $n === '123' && $f === 'Mia');
 		$sync = $this->createStub(EventSyncService::class);
 		$sync->method('websiteHas')->willReturnCallback(fn () => $this->websiteKnows);
 		$sync->method('announceRegistrations')->willReturnCallback(function (): void { $this->announced++; });
-		$this->service = new ManualRegistrationService($events, $regs, $guardians, $children, $members, $families, $approval,
+		$this->service = new ManualRegistrationService($events, $regs, $guardians, $children, $members, $families, $approval, $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventAccountService::class),
 			new MembershipService($members, $config, $audit, $approval, $children, $guardians), $list, $config, $sync, $audit);
 	}
 

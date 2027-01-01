@@ -26,6 +26,8 @@ class EventGapsService {
 	public const OPTIONAL = ['location', 'description', 'leader', 'day_plan', 'fee', 'capacity', 'reg_deadline', 'age', 'flyer'];
 	/** Placeholders without a value: families get the usual email instead, so this one always counts. */
 	public const CONFIRMATION = 'confirmation';
+	/** Always counts, too: without it nobody can be confirmed, see EventAccountService. */
+	public const ACCOUNT = 'bank_account';
 
 	public function __construct(
 		private EventMapper $events,
@@ -33,6 +35,7 @@ class EventGapsService {
 		private EventFlyerMapper $flyers,
 		private ScheduleEntryMapper $schedule,
 		private MailContext $mailContext,
+		private EventAccountService $account,
 	) {
 	}
 
@@ -49,6 +52,9 @@ class EventGapsService {
 		$empty = $this->emptyFields($event);
 		$ignored = array_values(array_intersect($empty, self::ignored($event)));
 		$missing = array_values(array_diff($empty, $ignored));
+		if ($this->account->missing($event)) {
+			array_unshift($missing, self::ACCOUNT); // the most urgent one
+		}
 		$own = $emails ? MailText::confirmationText($event) : null;
 		$placeholders = $own === null ? [] : MailText::missing($own['subject'] . $own['body'], $event, $this->mailContext->values($event));
 		if ($placeholders !== []) {

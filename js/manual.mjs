@@ -234,7 +234,7 @@ async function register(c, { e, api, rows, ticketName, done, cancel }) {
 		const save = button(_n('Register %n child', 'Register %n children', p.children.length), store, '');
 		const ready = () => { save.disabled = !p.confirm.every(k => stay.has(k)); };
 		const STATUS = { active: ['ok', _t('Gets a place')], pending: ['warn', _t('Waits for confirmation')], waitlisted: ['warn', _t('Waiting list')] };
-		const waits = (status) => p.may_override && p.children.some(k => k.rule_status === status && !k.awaiting_membership);
+		const waits = (status) => p.may_override && p.children.some(k => k.rule_status === status && !k.awaiting_membership && !k.awaiting_account);
 		const notify = h('input', { type: 'checkbox' });
 		notify.checked = choices.notify !== false;
 		notify.addEventListener('change', () => { choices.notify = notify.checked; });
@@ -258,6 +258,7 @@ async function register(c, { e, api, rows, ticketName, done, cancel }) {
 					k.age === null ? null : _n('%n year old', '%n years old', k.age), ticketName(k),
 				].filter(Boolean).join(' · ')),
 				k.awaiting_membership ? h('div', { class: 'lr-small' }, _t('The membership still has to be confirmed under Families.')) : null,
+				k.awaiting_account ? h('div', { class: 'lr-small' }, _t('Can only be confirmed once the event has a bank account.')) : null,
 				k.missing.length ? h('div', { class: 'lr-small' }, _t('Not answered: {fields}', { fields: k.missing.join(', ') })) : null),
 				h('div', { class: 'lr-reg-side' },
 					k.age_warning ? h('span', { class: 'lr-badge warn' }, k.age_warning === 'young' ? _t('Too young') : _t('Too old')) : null,

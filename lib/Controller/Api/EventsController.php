@@ -30,6 +30,7 @@ use OCA\Leiterrunde\Service\SettingsService;
 use OCA\LeiterrundeVeranstaltungen\Service\ConsentService;
 use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
 use OCA\LeiterrundeVeranstaltungen\Service\AgeRange;
+use OCA\LeiterrundeVeranstaltungen\Service\EventAccountService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventArchiveService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventFolderService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventMailService;
@@ -83,6 +84,8 @@ class EventsController extends ApiController {
 		private AttendanceMapper $attendance,
 		private EventFolderService $folders,
 		private EventNotifyService $notify,
+		private EventAccountService $account,
+		private RegistrationApprovalService $approval,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -101,13 +104,17 @@ class EventsController extends ApiController {
 	public function show(int $id): JSONResponse {
 		return $this->wrap(function () use ($id) {
 			$this->perm->require('events.read');
-			return $this->mapper->find($id)->jsonSerialize() + ['registration_details' => $this->access->seesDetails($id)] + $this->website();
+			$e = $this->mapper->find($id);
+			return $e->jsonSerialize() + ['registration_details' => $this->access->seesDetails($id)] + $this->website($e);
 		});
 	}
 
-	/** Whether the plugin on the website knows where to show an event; null before the first push. */
-	private function website(): array {
-		return ['website_visibility' => $this->syncService->websiteHas('event_visibility')];
+	/**
+	 * Whether the plugin on the website knows where to show an event (null before the first push),
+	 * and whether confirming registrations waits for a bank account.
+	 */
+	private function website(Event $e): array {
+		return ['website_visibility' => $this->syncService->websiteHas('event_visibility'), 'needs_account' => $this->account->blocks($e)];
 	}
 
 	#[NoAdminRequired]
@@ -214,6 +221,7 @@ class EventsController extends ApiController {
 			$this->perm->require('events.write');
 			$e = $this->mapper->find($id);
 			$before = $e->jsonSerialize();
+			$blocked = $this->account->blocks($e);
 			$params = $this->request->getParams();
 			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max', 'confirmation', 'bank_account_id', 'contact_email', 'reg_enabled', 'web_visibility', 'web_tags', 'terms_url');
 			foreach (array_keys($data) as $k) {
@@ -236,7 +244,10 @@ class EventsController extends ApiController {
 			$this->schedule->follow($e, $before['start_date'], $before['end_date']);
 			$this->archive->follow($e, $before['start_date'], $before['end_date'], date('Y-m-d'));
 			$this->audit->diff('event', $e->getId(), $before, $e->jsonSerialize());
-			$out = $e->jsonSerialize() + $this->website();
+			if ($blocked && $this->approval->approveWaiting($e) !== []) {
+				$this->syncService->announceRegistrations($id);
+			}
+			$out = $e->jsonSerialize() + $this->website($e);
 			if ($sync !== null) {
 				$out['sync_result'] = $sync;
 			}

@@ -27,6 +27,7 @@ class EventGapsServiceTest extends TestCase {
 	private ?string $role = null;
 	private ?string $flyer = null;
 	private array $plan = [];
+	private ?array $account = null;
 
 	protected function setUp(): void {
 		$this->event = new Event();
@@ -55,7 +56,8 @@ class EventGapsServiceTest extends TestCase {
 		$schedule->method('findForEvent')->willReturnCallback(fn () => $this->plan);
 		$context = $this->createStub(MailContext::class);
 		$context->method('values')->willReturn(['leitung' => 'Mia Muster', 'versicherung' => '']);
-		return new EventGapsService($events, $team, $flyers, $schedule, $context);
+		$context->method('account')->willReturnCallback(fn (?int $id) => $id === null ? null : $this->account);
+		return new EventGapsService($events, $team, $flyers, $schedule, $context, new \OCA\LeiterrundeVeranstaltungen\Service\EventAccountService($context));
 	}
 
 	private function missing(bool $emails = true): array {
@@ -80,6 +82,19 @@ class EventGapsServiceTest extends TestCase {
 		$this->flyer = EventFlyer::STATUS_REJECTED;
 		$this->role = 'Betreuer/in';
 		$this->assertSame(['leader', 'flyer'], $this->missing());
+	}
+
+	public function testWhatCostsMoneyNeedsABankAccount(): void {
+		$this->event->setFee('0.00');
+		$this->assertNotContains('bank_account', $this->missing());
+		$this->event->setTickets((string)json_encode([['id' => 'x', 'label' => 'Gast', 'price' => '5.00']]));
+		$this->assertContains('bank_account', $this->missing());
+		$this->event->setFee('120.00');
+		$this->event->setBankAccountId(3);
+		$this->assertContains('bank_account', $this->missing(), 'deleted or switched off in the finance app');
+		$this->account = ['id' => 3, 'iban' => 'DE89370400440532013000'];
+		$this->assertNotContains('bank_account', $this->missing());
+		$this->assertNotContains('bank_account', EventGapsService::OPTIONAL);
 	}
 
 	public function testOnlyWhatTheEventNeeds(): void {

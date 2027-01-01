@@ -201,7 +201,7 @@ class MailsController extends ApiController {
 		if ($confirmation) {
 			$values = [
 				'kind' => MailText::line($one['registration']->getName()),
-				'zahlung' => $event->getBankAccountId() === null ? '[Beitrag, Bankverbindung aus den Plugin-Einstellungen und Verwendungszweck]' : '[Beitrag, Bankverbindung der Veranstaltung und Verwendungszweck]',
+				'zahlung' => $event->getBankAccountId() === null ? '[Beitrag und Verwendungszweck, noch ohne Bankverbindung]' : '[Beitrag, Bankverbindung der Veranstaltung und Verwendungszweck]',
 				'überweisung' => '[Beitrag und Verwendungszweck]',
 				'familie' => '[Link zur Familienseite]',
 				'widerruf' => '[Link zum Widerruf]',

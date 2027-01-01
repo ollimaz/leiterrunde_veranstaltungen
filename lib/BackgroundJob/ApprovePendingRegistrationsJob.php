@@ -33,7 +33,7 @@ class ApprovePendingRegistrationsJob extends TimedJob {
 
 	protected function run($argument): void {
 		try {
-			$ids = $this->approval->approveDue();
+			$ids = [...$this->approval->approveDue(), ...$this->approval->approveAllWaiting()];
 			// Claims that an update merged into a confirmed membership.
 			$settled = json_decode($this->config->get(MergeDoubleMemberships::CONFIRMED, '[]'), true) ?: [];
 			foreach ($settled as $childId) {

@@ -752,13 +752,11 @@
     "BIC of the bank account": "BIC des Bankkontos",
     "Name of the bank": "Name der Bank",
     "The bank account has no value for {names}. Add it in the finance app under \"Bank accounts\".": "Beim Bankkonto fehlt die Angabe für {names}. Bitte in den Finanzen unter „Bankkonten“ eintragen.",
-    "From the settings of the website": "Aus den Einstellungen der Website",
     "Bank account for the fee": "Bankkonto für den Beitrag",
     "Bank account {id}": "Bankkonto {id}",
     "Not available any more": "Nicht mehr verfügbar",
     "This bank account was deleted or switched off in the finance app. Please choose another one.": "Dieses Bankkonto wurde in den Finanzen gelöscht oder abgeschaltet. Bitte wähle ein anderes.",
     "There is no bank account with an IBAN yet. Add one in the finance app under \"Bank accounts\".": "Es gibt noch kein Bankkonto mit IBAN. Du legst es in den Finanzen unter „Bankkonten“ an.",
-    "Families transfer the fee to this account. Emails use it for {konto}, {iban} and the payment details.": "Auf dieses Konto überweisen die Familien den Beitrag. E-Mails nutzen es für {konto}, {iban} und die Zahlungsangaben.",
     "New events from this template start with it. You can still change it per event.": "Neue Veranstaltungen aus dieser Vorlage starten damit. Du kannst es pro Veranstaltung ändern.",
     "New events from this template start with this text. Families get it once all its placeholders are filled in.": "Neue Veranstaltungen aus dieser Vorlage starten mit diesem Text. Familien bekommen ihn, sobald alle Platzhalter ausgefüllt sind.",
     "Email sent": "Gesendet",
@@ -1590,7 +1588,16 @@
     "The website has not called yet.": "Die Website hat sich noch nicht gemeldet.",
     "Last call refused because of its address: {ip} ({time}). The signature was right.": "Zuletzt wegen der Adresse abgewiesen: {ip} ({time}). Die Signatur war richtig.",
     "Allowed IP addresses, one per line": "Erlaubte IP-Adressen, eine pro Zeile",
-    "IPv4, IPv6 or networks such as 2001:db8::/64. Empty: no limit.": "IPv4, IPv6 oder Netze wie 2001:db8::/64. Leer: keine Einschränkung."
+    "IPv4, IPv6 or networks such as 2001:db8::/64. Empty: no limit.": "IPv4, IPv6 oder Netze wie 2001:db8::/64. Leer: keine Einschränkung.",
+    "No bank account": "Kein Bankkonto",
+    "Bank accounts are kept in the app \"Leiterrunde Finanzen\". Install it to choose one.": "Bankkonten stehen in der App „Leiterrunde Finanzen“. Installiert sie, um eines auszuwählen.",
+    "Families transfer the fee to this account. Emails use it for {konto}, {iban} and the payment details. Without an account, they only see the amount and the reference.": "Auf dieses Konto überweisen die Familien den Beitrag. E-Mails nutzen es für {konto}, {iban} und die Zahlungsangaben. Ohne Konto sehen sie nur Betrag und Verwendungszweck.",
+    "Bank account for the fee. Until you choose one, no registration can be confirmed.": "Bankkonto für den Beitrag. Bis ihr eins auswählt, lässt sich keine Anmeldung bestätigen.",
+    "Choose a bank account for this event first. Until then, no registration can be confirmed.": "Wählt zuerst ein Bankkonto für diese Veranstaltung aus. Bis dahin lässt sich keine Anmeldung bestätigen.",
+    "Bank account missing": "Bankkonto fehlt",
+    "Choose bank account": "Bankkonto auswählen",
+    "Families can still register. Once you choose one, confirming works again, including the automatic one.": "Familien können sich weiter anmelden. Sobald ihr eins auswählt, geht das Bestätigen wieder, auch das automatische.",
+    "Can only be confirmed once the event has a bank account.": "Lässt sich erst bestätigen, wenn die Veranstaltung ein Bankkonto hat."
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

@@ -44,7 +44,7 @@ class SyncActionsTest extends TestCase {
 			'approval' => new RegistrationApprovalService(
 				$deps['regMapper'], $deps['eventMapper'], $deps['accessMapper'], $deps['membershipMapper'], $deps['modules'],
 				$this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
-				$this->createStub(\Psr\Log\LoggerInterface::class),
+				$this->createStub(\Psr\Log\LoggerInterface::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventAccountService::class),
 			),
 		];
 		return new RegistrationSyncService(

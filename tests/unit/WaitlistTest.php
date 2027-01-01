@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\LeiterrundeVeranstaltungen\Tests\Unit;
 
+use OCA\Leiterrunde\Exception\ApiException;
+use OCA\LeiterrundeVeranstaltungen\Service\EventAccountService;
 use OCA\Leiterrunde\Module\ModuleRegistry;
 use OCA\Leiterrunde\Service\AuditService;
 use OCA\LeiterrundeVeranstaltungen\Db\Event;
@@ -31,6 +33,7 @@ class WaitlistTest extends TestCase {
 	private array $regs = [];
 	/** Children with pre-sale access. */
 	private array $access = [];
+	private bool $noAccount = false;
 	private RegistrationApprovalService $service;
 
 	protected function setUp(): void {
@@ -48,8 +51,11 @@ class WaitlistTest extends TestCase {
 		$events->method('locked')->willReturnCallback(static fn ($id, callable $fn) => $fn());
 		$access = $this->createStub(PresaleAccessMapper::class);
 		$access->method('findActive')->willReturnCallback(fn ($e, $child) => in_array($child, $this->access, true) ? new PresaleAccess() : null);
+		$account = $this->createStub(EventAccountService::class);
+		$account->method('blocks')->willReturnCallback(fn () => $this->noAccount);
+		$account->method('require')->willReturnCallback(fn () => $this->noAccount ? throw new ApiException('no account', 409) : null);
 		$this->service = new RegistrationApprovalService($regs, $events, $access, $this->createStub(MembershipVerificationMapper::class),
-			$this->createStub(ModuleRegistry::class), $this->createStub(AuditService::class), $this->createStub(LoggerInterface::class));
+			$this->createStub(ModuleRegistry::class), $this->createStub(AuditService::class), $this->createStub(LoggerInterface::class), $account);
 	}
 
 	private function register(string $when, bool $access = false): Registration {
@@ -87,6 +93,36 @@ class WaitlistTest extends TestCase {
 		$this->event->setConfirmation(Event::CONFIRM_AUTO);
 		$this->service->approveDue(strtotime(self::AFTER));
 		$this->assertNotSame('pending', $this->regs[1]->getStatus(), 'back to automatic: open ones are decided');
+	}
+
+	public function testNobodyIsConfirmedWithoutABankAccount(): void {
+		$this->event->setCapacity(3);
+		$before = $this->register(self::DURING, true);
+		$this->noAccount = true;
+		$member = $this->register(self::DURING, true);
+		$other = $this->register(self::DURING);
+		$this->assertSame(['active', 'pending', 'pending'], $this->states(), 'registering still works, confirmed ones stay');
+		$this->assertSame([], $this->service->approveDue(strtotime(self::AFTER)));
+		$this->assertSame([], $this->service->activatePendingForChildGlobal(2));
+		$this->assertSame([], $this->service->approveWaiting($this->event, strtotime(self::DURING)));
+		$this->service->applySyncStatus($member, $this->event, 'active', false, strtotime(self::DURING));
+		$this->service->activate($before, $this->event);
+		try {
+			$this->service->activate($member, $this->event);
+			$this->fail('The team cannot confirm either');
+		} catch (ApiException $e) {
+			$this->assertSame(409, $e->getCode() ?: 409);
+		}
+		$this->assertSame(['active', 'pending', 'pending'], $this->states());
+
+		$this->noAccount = false;
+		$this->event->setRemoteId('evt-1');
+		$this->event->setSyncPending(true);
+		$this->assertSame([], $this->service->approveWaiting($this->event, strtotime(self::DURING)), 'the website has to know the account first');
+		$this->event->setSyncPending(false);
+		$this->assertSame([2], $this->service->approveWaiting($this->event, strtotime(self::DURING)), 'the pre-sale still counts');
+		$this->assertSame('pending', $other->getStatus());
+		$this->assertSame([3], $this->service->approveWaiting($this->event, strtotime(self::AFTER)));
 	}
 
 	public function testMembersComeFirstDuringThePresaleAndTheRestIsSharedInOrder(): void {

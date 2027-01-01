@@ -110,7 +110,7 @@ class TicketRegistrationTest extends TestCase {
 
 		$audit = $this->createMock(AuditService::class);
 		$approval = new RegistrationApprovalService($regs, $events, $this->createMock(PresaleAccessMapper::class), $memberMapper,
-			$modules, $audit, $this->createStub(\Psr\Log\LoggerInterface::class));
+			$modules, $audit, $this->createStub(\Psr\Log\LoggerInterface::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventAccountService::class));
 		$config = $this->createMock(ModuleConfigService::class);
 		$config->method('get')->willReturnCallback(fn ($k, $d = '') => $k === 'membership_groups' ? "Partnerverein\nKLJB" : $d);
 		$this->memberships = new MembershipService($memberMapper, $config, $audit, $approval,

@@ -81,7 +81,7 @@ class RegistrationsControllerTest extends TestCase {
 		$log = $this->createStub(\Psr\Log\LoggerInterface::class);
 		$events = $this->createStub($ns . 'Db\\EventMapper');
 		$approval = new \OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService($mapper, $events,
-			$this->createStub($ns . 'Db\\PresaleAccessMapper'), $this->createStub($ns . 'Db\\MembershipVerificationMapper'), $modules, $audit, $log);
+			$this->createStub($ns . 'Db\\PresaleAccessMapper'), $this->createStub($ns . 'Db\\MembershipVerificationMapper'), $modules, $audit, $log, $this->createStub($ns . 'Service\\EventAccountService'));
 		$controller = new RegistrationsController($this->createStub(\OCP\IRequest::class), $log,
 			$this->createStub(\OCA\Leiterrunde\Service\PermissionService::class), $mapper, $events, $approval, $audit, $modules,
 			$this->createStub($ns . 'Service\\RegistrationDetailsService'), $this->createStub($ns . 'Service\\Sync\\EventSyncService'),
@@ -116,7 +116,7 @@ class RegistrationsControllerTest extends TestCase {
 		$audit->method('diff')->willReturnCallback(static function ($type, $id, $before, $after) use (&$audited): void { $audited = $after; });
 		$log = $this->createStub(\Psr\Log\LoggerInterface::class);
 		$approval = new \OCA\LeiterrundeVeranstaltungen\Service\RegistrationApprovalService($mapper, $events,
-			$this->createStub($ns . 'Db\\PresaleAccessMapper'), $members, $modules, $audit, $log);
+			$this->createStub($ns . 'Db\\PresaleAccessMapper'), $members, $modules, $audit, $log, $this->createStub($ns . 'Service\\EventAccountService'));
 		$controller = new RegistrationsController($this->createStub(\OCP\IRequest::class), $log,
 			$this->createStub(\OCA\Leiterrunde\Service\PermissionService::class), $mapper, $events, $approval, $audit, $modules,
 			$this->createStub($ns . 'Service\\RegistrationDetailsService'), $this->createStub($ns . 'Service\\Sync\\EventSyncService'),

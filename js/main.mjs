@@ -799,17 +799,14 @@ function registrationStatus(e, regs, { pause = null, settings = null }) {
 				off ? _t('Switch on registration') : e.reg_paused_at ? _t('Resume registration') : _t('Pause registration')) : null) : null);
 }
 
-/** Choose a bank account of the finance app. The field stays away if there is no such app. */
+/** Choose a bank account of the finance app, the only place where accounts are kept. */
 function bankAccountField(api, current, hint) {
-	const select = h('select', {}, h('option', { value: '' }, _t('From the settings of the website')));
+	const select = h('select', {}, h('option', { value: '' }, _t('No bank account')));
 	const note = h('p', { class: 'lr-small lr-muted' });
 	const el = h('div', { class: 'lr-f col-12' }, field(_t('Bank account for the fee'), select, 12, hint), note);
 	const add = (value, label) => select.append(h('option', { value: String(value) }, label));
 	if (current) { add(current, _t('Bank account {id}', { id: current })); select.value = String(current); }
-	el.hidden = true;
 	const loaded = api('/bank-accounts').then(({ available, accounts }) => {
-		if (!available && !current) return;
-		el.hidden = false;
 		const chosen = select.value;
 		select.replaceChildren(select.options[0]);
 		for (const a of accounts) add(a.id, a.name + ' (… ' + a.iban_end + ')');
@@ -817,7 +814,8 @@ function bankAccountField(api, current, hint) {
 			add(chosen, _t('Not available any more'));
 			note.textContent = _t('This bank account was deleted or switched off in the finance app. Please choose another one.');
 			note.className = 'lr-eventerror';
-		} else if (!accounts.length) note.textContent = _t('There is no bank account with an IBAN yet. Add one in the finance app under "Bank accounts".');
+		} else if (!available) note.textContent = _t('Bank accounts are kept in the app "Leiterrunde Finanzen". Install it to choose one.');
+		else if (!accounts.length) note.textContent = _t('There is no bank account with an IBAN yet. Add one in the finance app under "Bank accounts".');
 		select.value = chosen;
 	}).catch(() => {});
 	return { el, loaded, value: () => (select.value ? +select.value : null) };
@@ -903,7 +901,7 @@ function priceForm(ctx) {
 	const { e, api } = ctx;
 	const money = (value) => input('number', value, { step: '0.01', min: '0', inputmode: 'decimal' });
 	const fee = money(e.fee);
-	const account = bankAccountField(api, e.bank_account_id, _t('Families transfer the fee to this account. Emails use it for {konto}, {iban} and the payment details.'));
+	const account = bankAccountField(api, e.bank_account_id, _t('Families transfer the fee to this account. Emails use it for {konto}, {iban} and the payment details. Without an account, they only see the amount and the reference.'));
 	const suggested = h('span', { class: 'lr-muted lr-small' });
 	api('/events/' + e.id + '/calculation').then(cal => {
 		if (cal.suggested_fee !== null) suggested.textContent = _t('Suggestion from budget: ') + formatMoney(cal.suggested_fee);
@@ -999,6 +997,8 @@ async function namesTab(c, ctx) {
 		rows.length ? null : emptyState(_t('No registrations.')));
 }
 
+const NEEDS_ACCOUNT = _t('Choose a bank account for this event first. Until then, no registration can be confirmed.');
+
 /** Filter, search and open rows survive the reload after an action. */
 const regsView = { event: null };
 
@@ -1014,6 +1014,7 @@ async function regsTab(c, ctx) {
 		catch (er) { toast(er.message); reload(); }
 	};
 	const giveAnyway = (r, taken) => {
+		if (e.needs_account) return toast(NEEDS_ACCOUNT);
 		const doubts = [
 			r.presale_held ? _t('The pre-sale runs until {date}, and until then only verified members get a place.', { date: formatDate(e.presale_until) }) + ' '
 				+ (memberRank(r) === 1 ? _t('The membership of {name} has not been verified yet.', { name: r.name }) : _t('{name} is not a member.', { name: r.name })) : null,
@@ -1044,7 +1045,7 @@ async function regsTab(c, ctx) {
 	};
 	// Whoever still waits for the membership decision is confirmed one by one: the price depends on it.
 	// During the pre-sale, whoever is not a verified member too.
-	const open = canApprove ? rows.filter(r => r.status === 'pending') : [];
+	const open = canApprove && !e.needs_account ? rows.filter(r => r.status === 'pending') : [];
 	const confirmable = open.filter(r => !r.presale_held && !(r.ticket_id === 'member' && !(r.membership && r.membership.status === 'verified')));
 	const held = open.filter(r => r.presale_held).length;
 	const confirmAll = async (ev) => {
@@ -1061,6 +1062,9 @@ async function regsTab(c, ctx) {
 	};
 	const waiting = rows.filter(r => r.status === 'waitlisted').sort((a, b) => a.id - b.id);
 	const top = [registrationStatus(e, rows, { settings: canWrite ? () => go('settings', 'registration') : null }),
+		e.needs_account ? h('div', { class: 'lr-regstate' }, h('div', { class: 'lr-regstate-text' }, h('span', { class: 'lr-badge warn' }, _t('Bank account missing')), ' ', NEEDS_ACCOUNT, ' ',
+			_t('Families can still register. Once you choose one, confirming works again, including the automatic one.')),
+			canWrite ? h('div', { class: 'lr-regstate-actions' }, h('button', { class: 'lr-btn', type: 'button', onclick: () => go('settings', 'prices') }, _t('Choose bank account'))) : null) : null,
 		registerChildButton(c, ctx, rows, reload, (r) => {
 			for (const k of r.children || []) regsView.open.add(k.id);
 			Object.assign(regsView, { filter: '', q: '' });
@@ -1090,8 +1094,8 @@ async function regsTab(c, ctx) {
 		const more = menu.length ? menuButton('', menu) : null;
 		if (more) more.querySelector('button').setAttribute('aria-label', _t('Actions for {name}', { name: r.name }));
 		return [
-			canApprove && r.status === 'pending' ? h('button', { class: 'lr-btn' + (r.presale_held ? ' secondary' : ''), type: 'button', onclick: () => confirmOne(r) }, _t('Confirm')) : null,
-			canApprove && r.status === 'waitlisted' ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => moveUp(r) }, _t('Move up')) : null,
+			canApprove && r.status === 'pending' ? h('button', { class: 'lr-btn' + (r.presale_held ? ' secondary' : ''), type: 'button', disabled: e.needs_account || undefined, onclick: () => confirmOne(r) }, _t('Confirm')) : null,
+			canApprove && r.status === 'waitlisted' ? h('button', { class: 'lr-btn secondary', type: 'button', disabled: e.needs_account || undefined, onclick: () => moveUp(r) }, _t('Move up')) : null,
 			canApprove && ['pending', 'waitlisted'].includes(r.status) ? h('button', { class: 'lr-btn quiet', type: 'button', onclick: () => declineOne(r) }, _t('Reject')) : null,
 			canWrite && r.status === 'active' && isUnpaid(r, e) ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => patch(r, { payment_state: 'paid' }) }, _t('Mark paid')) : null,
 			more,

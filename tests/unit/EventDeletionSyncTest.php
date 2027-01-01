@@ -65,7 +65,7 @@ class EventDeletionSyncTest extends TestCase {
 		$consents = $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\ConsentService::class);
 		$consents->method('privacyPage')->willReturn(['text' => $this->privacy, 'changed_at' => 1]);
 		return new EventSyncService($events, $clients, $settings, $config, $this->createStub(LoggerInterface::class), $this->createStub(MembershipService::class), $this->createStub(MemberListService::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\MailContext::class),
-			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class), $consents, $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\Sync\WebsiteNoticeService::class));
+			$this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper::class), $consents, $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\Sync\WebsiteNoticeService::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventAccountService::class));
 	}
 
 	private function event(int $id, string $status = 'published', ?string $remoteId = 'evt-1'): Event {

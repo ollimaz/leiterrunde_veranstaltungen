@@ -48,7 +48,7 @@ class RegistrationApprovalServiceTest extends TestCase {
 		$audit = $this->createMock(\OCA\Leiterrunde\Service\AuditService::class);
 		$audit->expects($this->once())->method('diff')->with('registration', 88);
 
-		$service = new RegistrationApprovalService($regMapper, $eventMapper, $accessMapper, $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper::class), $modules, $audit, $this->createStub(\Psr\Log\LoggerInterface::class));
+		$service = new RegistrationApprovalService($regMapper, $eventMapper, $accessMapper, $this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper::class), $modules, $audit, $this->createStub(\Psr\Log\LoggerInterface::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventAccountService::class));
 		$this->assertSame([88], $service->approveDue($now));
 		$this->assertSame('active', $registration->getStatus());
 		$this->assertSame('EVT3-REGwp-9', $registration->getPaymentRef());
@@ -66,7 +66,7 @@ class RegistrationApprovalServiceTest extends TestCase {
 			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper::class),
 			$this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class),
 			$this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
-			$this->createStub(\Psr\Log\LoggerInterface::class),
+			$this->createStub(\Psr\Log\LoggerInterface::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventAccountService::class),
 		);
 		$this->assertTrue($service->isPresaleActive($event, strtotime('2027-01-01 23:59:59')));
 		$this->assertFalse($service->isPresaleActive($event, strtotime('2027-01-02 00:00:00')));
@@ -105,7 +105,7 @@ class RegistrationApprovalServiceTest extends TestCase {
 			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper::class),
 			$modules,
 			$this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
-			$this->createStub(\Psr\Log\LoggerInterface::class),
+			$this->createStub(\Psr\Log\LoggerInterface::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventAccountService::class),
 		);
 
 		$this->assertSame([88], $service->activatePendingForChild($event, 7));
@@ -155,7 +155,7 @@ class RegistrationApprovalServiceTest extends TestCase {
 			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper::class),
 			$modules,
 			$this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
-			$logger,
+			$logger, $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventAccountService::class),
 		);
 
 		$this->assertSame([89], $service->approveDue($now));
@@ -188,7 +188,7 @@ class RegistrationApprovalServiceTest extends TestCase {
 			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper::class),
 			$modules,
 			$this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
-			$this->createStub(\Psr\Log\LoggerInterface::class),
+			$this->createStub(\Psr\Log\LoggerInterface::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventAccountService::class),
 		);
 
 		try {
@@ -217,7 +217,7 @@ class RegistrationApprovalServiceTest extends TestCase {
 			$membershipMapper,
 			$this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class),
 			$this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
-			$this->createStub(\Psr\Log\LoggerInterface::class),
+			$this->createStub(\Psr\Log\LoggerInterface::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventAccountService::class),
 		);
 		$this->assertTrue($service->hasAccess($event, 7));
 	}
@@ -239,7 +239,7 @@ class RegistrationApprovalServiceTest extends TestCase {
 			$membershipMapper,
 			$this->createMock(\OCA\Leiterrunde\Module\ModuleRegistry::class),
 			$this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
-			$this->createStub(\Psr\Log\LoggerInterface::class),
+			$this->createStub(\Psr\Log\LoggerInterface::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventAccountService::class),
 		);
 		$this->assertFalse($service->hasAccess($event, 7));
 	}
@@ -284,7 +284,7 @@ class RegistrationApprovalServiceTest extends TestCase {
 			$this->createMock(\OCA\LeiterrundeVeranstaltungen\Db\MembershipVerificationMapper::class),
 			$modules,
 			$this->createMock(\OCA\Leiterrunde\Service\AuditService::class),
-			$this->createStub(\Psr\Log\LoggerInterface::class),
+			$this->createStub(\Psr\Log\LoggerInterface::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventAccountService::class),
 		);
 
 		$this->assertSame([88, 89], $service->activatePendingForChildGlobal(7));

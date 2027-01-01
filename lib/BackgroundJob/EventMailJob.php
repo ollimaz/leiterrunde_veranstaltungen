@@ -44,7 +44,7 @@ class EventMailJob extends TimedJob {
 
 	/** The website keeps a copy of the bank details, so it has to hear about changes in the finance app. */
 	private function followBankAccounts(): void {
-		$state = hash('sha256', (string)json_encode($this->context->accounts()));
+		$state = hash('sha256', (string)json_encode([$this->context->hasAccounts(), $this->context->accounts()]));
 		if ($state !== $this->config->get('bank_accounts_state')) {
 			$this->events->markBankAccountsForSync();
 			$this->config->set('bank_accounts_state', $state);

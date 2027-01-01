@@ -53,6 +53,7 @@ class ManualRegistrationService {
 		private MembershipVerificationMapper $membershipRows,
 		private FamilyService $families,
 		private RegistrationApprovalService $approval,
+		private EventAccountService $account,
 		private MembershipService $memberships,
 		private MemberListService $memberList,
 		private ModuleConfigService $config,
@@ -211,7 +212,8 @@ class ManualRegistrationService {
 		// Whoever still waits for the membership decision cannot be confirmed: the price depends on it.
 		$awaiting = $this->approval->awaitsMembership($r);
 		$rule = $r->getStatus();
-		if (!$awaiting && (($rule === 'pending' && $confirmPending) || ($rule === RegistrationApprovalService::WAITLISTED && $overbook))) {
+		$blocked = $this->account->blocks($event);
+		if (!$awaiting && !$blocked && (($rule === 'pending' && $confirmPending) || ($rule === RegistrationApprovalService::WAITLISTED && $overbook))) {
 			$r->setStatus('active');
 		}
 		$r = $this->registrations->insert($r);
@@ -227,6 +229,7 @@ class ManualRegistrationService {
 			'status' => $r->getStatus(),
 			'rule_status' => $rule,
 			'awaiting_membership' => $awaiting,
+			'awaiting_account' => $blocked,
 			'presale_held' => $this->approval->heldByPresale($event, $child->getId(), $now),
 			'ticket_id' => $r->getTicketId(),
 			'ticket_label' => $r->getTicketLabel(),

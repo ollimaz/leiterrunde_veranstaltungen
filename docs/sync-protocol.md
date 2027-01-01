@@ -695,8 +695,11 @@ Zwei optionale Felder im Event-Push. Fehlen sie, gilt das bisherige Verhalten.
   `{kind}`, `{zahlung}`, `{überweisung}`, `{familie}`, `{widerruf}` und `{kontakt}`.
   Solange eine Angabe fehlt, sendet Nextcloud das Feld nicht.
 - `bank_account`: `{holder, iban, bic, bank}`, Konto aus `leiterrunde_finanzen`.
-  Das Plugin nutzt es für diese Veranstaltung statt des Kontos in seinen
-  Einstellungen. `holder`, `bic` und `bank` können leer sein.
+  `holder`, `bic` und `bank` können leer sein. Ab Plugin 3.21.0 ist es die einzige
+  Quelle: Fehlt das Feld, nennt die Website nur Betrag und Verwendungszweck. Ältere
+  Plugins nehmen dann das Konto aus ihren Einstellungen. Solange es bei einer
+  Veranstaltung mit Beitrag fehlt, bestätigt Nextcloud keine Anmeldung und sendet
+  `registration.confirmation` als `manual` (ab App 0.0.55).
 
 Die Antwort nennt in `features`, was das Plugin davon kennt, zum Beispiel
 `["confirmation_mail", "bank_account"]`.

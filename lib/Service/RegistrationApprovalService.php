@@ -34,6 +34,7 @@ class RegistrationApprovalService {
 		private ModuleRegistry $modules,
 		private AuditService $audit,
 		private LoggerInterface $logger,
+		private EventAccountService $account,
 	) {
 	}
 
@@ -170,6 +171,11 @@ class RegistrationApprovalService {
 		return false;
 	}
 
+	/** Nobody is confirmed automatically: the team wants to do it, or the event still needs a bank account. */
+	public function teamDecides(Event $event): bool {
+		return $event->confirmsManually() || $this->account->blocks($event);
+	}
+
 	/** @param array{id: string, label: string, price: ?string} $ticket */
 	public function applyTicket(Registration $r, array $ticket): void {
 		$r->setTicketId($ticket['id']);
@@ -217,7 +223,7 @@ class RegistrationApprovalService {
 	}
 
 	public function statusForNewRegistration(Event $event, ?int $childId, ?int $now = null): string {
-		if (!$event->confirmsManually() && (!$this->isPresaleActive($event, $now) || $this->hasAccess($event, $childId, $now))) {
+		if (!$this->teamDecides($event) && (!$this->isPresaleActive($event, $now) || $this->hasAccess($event, $childId, $now))) {
 			return 'active';
 		}
 		return 'pending';
@@ -241,7 +247,7 @@ class RegistrationApprovalService {
 			return;
 		}
 		if ($incomingStatus === 'active' && !in_array($r->getStatus(), ['active', self::WAITLISTED], true)) {
-			if ($event->confirmsManually() || $r->getStatus() === 'pending' && ($this->awaitsMembership($r)
+			if ($this->teamDecides($event) || $r->getStatus() === 'pending' && ($this->awaitsMembership($r)
 				|| ($this->isPresaleActive($event, $now) && !$this->hasAccess($event, $r->getChildId(), $now)))) {
 				$r->setStatus($r->getStatus() === 'pending' || $this->hasPlace($event, $r, $now) ? 'pending' : self::WAITLISTED);
 				return;
@@ -286,8 +292,8 @@ class RegistrationApprovalService {
 			} catch (\Throwable) {
 				continue;
 			}
-			if ($event->confirmsManually()) {
-				continue; // the team decides
+			if ($this->teamDecides($event)) {
+				continue;
 			}
 			$before = $r->jsonSerialize();
 			try {
@@ -310,7 +316,7 @@ class RegistrationApprovalService {
 	/** @return int[] registration ids activated for a newly verified child */
 	public function activatePendingForChild(Event $event, int $childId): array {
 		$ids = [];
-		foreach ($event->confirmsManually() ? [] : $this->regMapper->findForEvent($event->getId()) as $r) {
+		foreach ($this->teamDecides($event) ? [] : $this->regMapper->findForEvent($event->getId()) as $r) {
 			if ($r->getChildId() !== $childId || $r->getStatus() !== 'pending' || $this->awaitsMembership($r)) {
 				continue;
 			}
@@ -326,6 +332,9 @@ class RegistrationApprovalService {
 
 	/** Confirm without looking at the places: the team decides who moves up. */
 	public function activate(Registration $r, Event $event): Registration {
+		if ($r->getStatus() !== 'active') {
+			$this->account->require($event);
+		}
 		$this->ensureObligation($event, $r);
 		if ($r->getStatus() !== 'active') {
 			$r->setStatus('active');
@@ -347,8 +356,8 @@ class RegistrationApprovalService {
 			} catch (\Throwable) {
 				continue;
 			}
-			if ($event->confirmsManually()) {
-				continue; // the team decides
+			if ($this->teamDecides($event) || ($event->getRemoteId() !== null && $event->getSyncPending())) {
+				continue;
 			}
 			$before = $r->jsonSerialize();
 			try {
@@ -363,6 +372,48 @@ class RegistrationApprovalService {
 			$this->audit->diff('registration', $r->getId(), $before, ['_action' => $r->getStatus() === 'active' ? 'auto_approved' : 'waitlisted']);
 			if ($r->getStatus() === 'active') {
 				$ids[] = $r->getId();
+			}
+		}
+		return $ids;
+	}
+
+	/**
+	 * Confirm whoever only waited for the bank account, members during the pre-sale included. The website
+	 * has to know the account first, because it writes the confirmation.
+	 * @return int[] registration ids activated
+	 */
+	public function approveWaiting(Event $event, ?int $now = null): array {
+		if ($this->teamDecides($event) || ($event->getRemoteId() !== null && $event->getSyncPending())) {
+			return [];
+		}
+		$ids = [];
+		$regs = $this->regMapper->findForEvent($event->getId());
+		usort($regs, static fn (Registration $a, Registration $b) => $a->getId() <=> $b->getId()); // first come, first served
+		foreach ($regs as $r) {
+			if ($r->getStatus() !== 'pending' || $this->awaitsMembership($r) || $this->statusForNewRegistration($event, $r->getChildId(), $now) !== 'active') {
+				continue;
+			}
+			$before = $r->jsonSerialize();
+			$r = $this->admit($r, $event, $now);
+			$this->audit->diff('registration', $r->getId(), $before, ['_action' => $r->getStatus() === 'active' ? 'auto_approved' : 'waitlisted']);
+			if ($r->getStatus() === 'active') {
+				$ids[] = $r->getId();
+			}
+		}
+		return $ids;
+	}
+
+	/** @return int[] the same for all events that are not over */
+	public function approveAllWaiting(): array {
+		$ids = [];
+		foreach ($this->eventMapper->findAll() as $event) {
+			if ($event->getStatus() === 'cancelled' || EventArchiveService::lastDay($event) < date('Y-m-d')) {
+				continue;
+			}
+			try {
+				array_push($ids, ...$this->approveWaiting($event));
+			} catch (\Throwable $e) {
+				$this->logger->warning('Leiterrunde auto-approval failed for event {id}', ['id' => $event->getId(), 'exception' => $e::class]);
 			}
 		}
 		return $ids;

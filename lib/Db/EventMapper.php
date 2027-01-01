@@ -104,13 +104,16 @@ class EventMapper extends QBMapper {
 		return $this->findEntities($qb);
 	}
 
-	/** Send events with a chosen bank account to the website again. */
+	/** Send coming events to the website again: their bank account changed, or whether they need one. */
 	public function markBankAccountsForSync(): void {
 		$qb = $this->db->getQueryBuilder();
 		$qb->update($this->getTableName())
 			->set('sync_pending', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL))
 			->where($qb->expr()->eq('status', $qb->createNamedParameter('published')))
-			->andWhere($qb->expr()->isNotNull('bank_account_id'));
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->gte('start_date', $qb->createNamedParameter(date('Y-m-d'))),
+				$qb->expr()->gte('end_date', $qb->createNamedParameter(date('Y-m-d')))
+			));
 		$qb->executeStatement();
 	}
 

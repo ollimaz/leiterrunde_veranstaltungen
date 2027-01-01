@@ -83,7 +83,7 @@ class FamilyProfileServiceTest extends TestCase {
 		$modules = $this->createStub(ModuleRegistry::class);
 		$modules->method('provider')->willReturn($claims);
 		$approval = new RegistrationApprovalService($rm, $em, $this->createStub(PresaleAccessMapper::class),
-			$this->createStub(MembershipVerificationMapper::class), $modules, $this->createStub(AuditService::class), $this->createStub(LoggerInterface::class));
+			$this->createStub(MembershipVerificationMapper::class), $modules, $this->createStub(AuditService::class), $this->createStub(LoggerInterface::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\EventAccountService::class));
 		$config = $this->createStub(IConfig::class);
 		$config->method('getSystemValueString')->willReturn('nextcloud-only');
 		$audit = $this->createStub(AuditService::class);

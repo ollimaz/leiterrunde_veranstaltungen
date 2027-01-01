@@ -13,6 +13,7 @@ const GAPS = {
 	leader: [_t('Someone in the team with the role "Leitung"'), 'overview', null],
 	day_plan: [_t('Day plan'), 'schedule', null],
 	fee: [_t('Price (enter 0 if it is free)'), 'settings', 'prices'],
+	bank_account: [_t('Bank account for the fee. Until you choose one, no registration can be confirmed.'), 'settings', 'prices'],
 	capacity: [_t('Number of places'), 'settings', 'registration'],
 	reg_deadline: [_t('Registration deadline'), 'settings', 'registration'],
 	age: [_t('Age range'), 'settings', 'registration'],
@@ -25,7 +26,7 @@ export function describe(key, placeholders = []) {
 	const gap = GAPS[key];
 	if (!gap) return null;
 	const [name, tab, section] = gap;
-	return { key, tab, section, optional: key !== 'confirmation',
+	return { key, tab, section, optional: !['confirmation', 'bank_account'].includes(key),
 		text: key === 'confirmation' ? _t('Confirmation email: nothing entered for {names}. Until then, families get the usual text.', { names: placeholders.map(p => '{' + p + '}').join(', ') }) : name };
 }
 

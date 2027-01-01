@@ -12,7 +12,7 @@ test('every key of the server has a text and a place', () => {
 	const php = readFileSync(new URL('../lib/Service/EventGapsService.php', import.meta.url), 'utf8');
 	const keys = php.match(/OPTIONAL = \[(.*?)\]/)[1].match(/\w+/g);
 	assert.ok(keys.length > 5);
-	for (const key of [...keys, 'confirmation']) assert.ok(describe(key)?.text && describe(key).tab, key);
+	for (const key of [...keys, 'confirmation', 'bank_account']) assert.ok(describe(key)?.text && describe(key).tab, key);
 	assert.equal(describe('unknown'), null);
 });
 
@@ -20,6 +20,7 @@ test('the confirmation names its placeholders and cannot be left out', () => {
 	const gap = describe('confirmation', ['treffpunkt', 'rückkehr']);
 	assert.match(gap.text, /\{treffpunkt\}, \{rückkehr\}/);
 	assert.equal(gap.optional, false);
+	assert.equal(describe('bank_account').optional, false);
 });
 
 test('days until the start, also across the change to summer time', () => {

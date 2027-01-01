@@ -15,6 +15,7 @@ use OCA\LeiterrundeVeranstaltungen\Db\RegistrationMapper;
 use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Service\SettingsService;
 use OCA\LeiterrundeVeranstaltungen\Service\ConsentService;
+use OCA\LeiterrundeVeranstaltungen\Service\EventAccountService;
 use OCA\LeiterrundeVeranstaltungen\Service\MailContext;
 use OCA\LeiterrundeVeranstaltungen\Service\MailText;
 use OCA\LeiterrundeVeranstaltungen\Service\MemberListService;
@@ -47,6 +48,7 @@ class EventSyncService {
 		private RegistrationMapper $registrations,
 		private ConsentService $consents,
 		private WebsiteNoticeService $notices,
+		private EventAccountService $account,
 	) {
 	}
 
@@ -89,7 +91,8 @@ class EventSyncService {
 				'enabled' => $event->getRegOffAt() === null,
 				// Plugins before 3.13.0 do not know "enabled", for them it is a pause.
 				'paused' => $event->getRegPausedAt() !== null || $event->getRegOffAt() !== null,
-				'confirmation' => $event->getConfirmation(),
+				// Without a bank account nobody is confirmed for now, so families read that the team looks at it.
+				'confirmation' => $this->account->blocks($event) ? Event::CONFIRM_MANUAL : $event->getConfirmation(),
 			],
 			'tickets' => array_map(
 				static fn (array $t) => ['id' => $t['id'], 'label' => $t['label'], 'price' => round((float)$t['price'], 2)],
@@ -112,7 +115,7 @@ class EventSyncService {
 		}
 		$account = $this->mailContext->account($event->getBankAccountId());
 		if ($account !== null) {
-			// Replaces the account from the plugin settings wherever this event asks for money.
+			// The only account the website knows, from plugin 3.21.0 on.
 			$payload['bank_account'] = array_intersect_key($account, ['holder' => 1, 'iban' => 1, 'bic' => 1, 'bank' => 1]);
 		}
 		$rawJson = (string)json_encode($payload, JSON_UNESCAPED_SLASHES);
