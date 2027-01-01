@@ -87,6 +87,7 @@ occ app:enable leiterrunde_veranstaltungen
 ### How it works
 
 - Published events are pushed to the website (`POST <remote_url>/wp-json/leiterrunde-anmeldung/v1/event`, signed JSON). `SyncRetryJob` repeats failed pushes every 15 minutes.
+- Changed or deleted registrations and flyers are announced to the same address, with ids only. Each notice stays in `lr_web_notices` until the website answers `{"ok": true}`, for at most 7 days. Without changes there is one call a day.
 - Registrations arrive through the signed sync endpoint of the core app.
 - Registrations create and cancel payment obligations through `IObligationProvider` when the Finances app is active.
 - Family data is linked with consent, checked with a code by email and removed by a purge job.

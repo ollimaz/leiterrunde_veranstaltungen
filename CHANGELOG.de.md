@@ -2,15 +2,21 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
-## 0.0.52 – 2027-01-01
+## 0.0.53 – 2027-01-01
 
 ### Neu
 
-- **Namen in der Datenschutzerklärung füllen sich von selbst:** Schreibt `{vorstand}` oder `{datenschutz}` in den Text, und die Website zeigt die Personen, die diese Aufgabe in der aktuellen Aufgabenliste haben. Wechselt die Aufgabe, zieht die Website nach etwa 15 Minuten nach. Die Einstellungen zeigen, welche Namen erscheinen, und warnen bei unbekannten Platzhaltern.
+- **Namen in der Datenschutzerklärung füllen sich von selbst:** Schreibt `{vorstand}` oder `{datenschutz}` in den Text, und die Website zeigt die Personen, die diese Aufgabe in der aktuellen Aufgabenliste haben. Die Namen ändern sich nur, wenn jemand eine Aufgabe oder eine Person speichert. Die Website zieht dann innerhalb von etwa 15 Minuten nach. Die Einstellungen zeigen, welche Namen erscheinen, und warnen bei unbekannten Platzhaltern.
+- **E-Mail bei geänderter Datenschutzerklärung:** Habt ihr den Text geändert, bietet die App eine E-Mail an alle Familien an, deren Anmeldung noch gespeichert ist, auch bei vergangenen Veranstaltungen. Jede Familie bekommt eine, und verschickt wird erst, wenn ihr es bestätigt. Ein neuer Name aus der Aufgabenliste löst nie eine E-Mail aus.
+
+### Geändert
+
+- **Nextcloud meldet Änderungen an die Website:** Geänderte und gelöschte Anmeldungen und neue Flyer werden sofort gemeldet. Jede Meldung bleibt bis zu einer Woche in einer Warteschlange, bis die Website den Empfang bestätigt. Dafür fragt die Website viel seltener nach.
 
 ### Nach dem Update
 
-- Das braucht die App Leiterrunde 0.0.18 mit einer Aufgabenliste.
+- Die Namen brauchen die App Leiterrunde 0.0.18 mit einer Aufgabenliste.
+- Die selteneren Nachfragen brauchen das Plugin 3.21.0. Mit einem älteren Plugin läuft alles wie bisher.
 
 ## 0.0.51 – 2027-01-01
 

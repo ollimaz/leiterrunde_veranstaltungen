@@ -77,6 +77,7 @@ class CapabilityEnforcementTest extends TestCase {
 				$this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class),
 				$this->createStub(\OCA\Leiterrunde\Service\DocumentStorageService::class),
 				$this->createStub(\OCA\Leiterrunde\Service\AuditService::class),
+				$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService::class),
 			);
 			try {
 				$controller->{$method}(1);
@@ -100,6 +101,7 @@ class CapabilityEnforcementTest extends TestCase {
 				$this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class),
 				$this->createStub(\OCA\Leiterrunde\Service\DocumentStorageService::class),
 				$this->createStub(\OCA\Leiterrunde\Service\AuditService::class),
+				$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService::class),
 			);
 			try {
 				$controller->{$method}(1);
@@ -120,6 +122,7 @@ class CapabilityEnforcementTest extends TestCase {
 				$this->createStub(\OCA\LeiterrundeVeranstaltungen\Db\EventMapper::class),
 				$this->createStub(\OCA\Leiterrunde\Service\DocumentStorageService::class),
 				$this->createStub(\OCA\Leiterrunde\Service\AuditService::class),
+				$this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService::class),
 			);
 			try {
 				$controller->{$method}(1);

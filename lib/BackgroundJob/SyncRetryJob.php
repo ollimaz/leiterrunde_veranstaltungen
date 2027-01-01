@@ -15,6 +15,7 @@ use OCP\BackgroundJob\IJob;
 use OCP\BackgroundJob\TimedJob;
 use Psr\Log\LoggerInterface;
 
+/** Works through what is open. Without open changes it only looks into our own database and leaves the website alone. */
 class SyncRetryJob extends TimedJob {
 	public function __construct(
 		ITimeFactory $time,

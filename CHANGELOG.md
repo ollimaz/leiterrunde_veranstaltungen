@@ -2,15 +2,21 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
-## 0.0.52 – 2027-01-01
+## 0.0.53 – 2027-01-01
 
 ### New
 
-- **Names in the privacy notice fill themselves in:** write `{vorstand}` or `{datenschutz}` in the text, and the website shows the people who have that task in the current task list. When the task changes hands, the website follows within about 15 minutes. The settings show which names appear and warn about placeholders nobody knows.
+- **Names in the privacy notice fill themselves in:** write `{vorstand}` or `{datenschutz}` in the text, and the website shows the people who have that task in the current task list. The names only change when somebody saves a task or a person, and the website follows within about 15 minutes. The settings show which names appear and warn about placeholders nobody knows.
+- **Email when the privacy notice changes:** after you change the text, the app offers an email to every family whose registration is still stored, also for past events. Each family gets one, and nothing is sent until you confirm. A new name from the task list never leads to an email.
+
+### Changed
+
+- **Nextcloud tells the website about changes:** a changed or deleted registration or a new flyer is reported right away. Each message stays in a queue until the website confirms it, for up to a week. In return the website asks much less often.
 
 ### After the update
 
-- This needs the app Leiterrunde 0.0.18 with a task list.
+- The names need the app Leiterrunde 0.0.18 with a task list.
+- Fewer requests need plugin 3.21.0. With an older plugin everything keeps working as before.
 
 ## 0.0.51 – 2027-01-01
 

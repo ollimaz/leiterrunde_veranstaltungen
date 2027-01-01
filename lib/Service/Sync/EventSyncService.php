@@ -44,6 +44,7 @@ class EventSyncService {
 		private MailContext $mailContext,
 		private RegistrationMapper $registrations,
 		private ConsentService $consents,
+		private WebsiteNoticeService $notices,
 	) {
 	}
 
@@ -175,25 +176,13 @@ class EventSyncService {
 	}
 
 	/**
-	 * Tell the website that registrations changed, so it fetches the changes
-	 * now (registration_changes) and informs the families. Only a hint: without
-	 * it the website finds them on its next regular check. Never throws.
+	 * Tell the website that registrations, places or the flyer of an event changed,
+	 * so it fetches the changes now and informs the families. Stays queued until
+	 * the website confirms it. Never throws.
+	 * @param ?string $deletedReg the website's id of a registration that is gone
 	 */
-	public function announceRegistrations(): void {
-		$remoteUrl = rtrim($this->moduleConfig->get('remote_url'), '/');
-		$secret = $this->settings->get('shared_secret');
-		if ($remoteUrl === '' || $secret === '') {
-			return;
-		}
-		try {
-			(new SyncClient($this->clientService, new Signer($secret)))->post(
-				$remoteUrl . '/wp-json/leiterrunde-anmeldung/v1/event',
-				(string)json_encode(['registrations_changed' => true]),
-				5
-			);
-		} catch (\Throwable $e) {
-			$this->logger->debug('Leiterrunde Sync (registrations): ' . $e->getMessage());
-		}
+	public function announceRegistrations(?int $eventId = null, ?string $deletedReg = null): void {
+		$this->notices->announce($eventId, $deletedReg);
 	}
 
 	/**
@@ -296,13 +285,18 @@ class EventSyncService {
 		return ['ok' => false, 'error' => $message];
 	}
 
-	/** Retry open deletions and all sync_pending events (called by SyncRetryJob). */
+	/** Retry open deletions, notices and all sync_pending events (called by SyncRetryJob). Without open changes, the website is not called. */
 	public function retryPending(): int {
 		$n = 0;
 		try {
 			$this->sendDeletions();
 		} catch (\Throwable $e) {
 			$this->logger->warning('Leiterrunde SyncRetry (deletion): ' . $e->getMessage());
+		}
+		try {
+			$this->notices->run();
+		} catch (\Throwable $e) {
+			$this->logger->warning('Leiterrunde SyncRetry (notices): ' . $e->getMessage());
 		}
 		if ($this->moduleConfig->get('consent_terms_push') !== '') {
 			$this->pushTerms();

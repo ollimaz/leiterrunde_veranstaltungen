@@ -50,7 +50,7 @@ class FlyersControllerTest extends TestCase {
 		$mapper->expects($expectUpdate ? $this->once() : $this->never())->method('update')->willReturnArgument(0);
 		return new FlyersController(
 			$request, $this->createStub(LoggerInterface::class), $perm, $mapper,
-			$this->createStub(EventMapper::class), $storage, $this->createStub(AuditService::class),
+			$this->createStub(EventMapper::class), $storage, $this->createStub(AuditService::class), $this->createStub(\OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService::class),
 		);
 	}
 

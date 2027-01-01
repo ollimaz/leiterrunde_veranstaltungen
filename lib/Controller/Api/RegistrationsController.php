@@ -170,7 +170,7 @@ class RegistrationsController extends ApiController {
 			$r->setUpdatedAt(time());
 			$r = $this->mapper->update($r);
 			$this->audit->diff('registration', $r->getId(), $before, Reason::withoutText($r->jsonSerialize()));
-			$this->sync->announceRegistrations();
+			$this->sync->announceRegistrations($r->getEventId());
 			return $r->jsonSerialize();
 		});
 	}
@@ -189,6 +189,7 @@ class RegistrationsController extends ApiController {
 			}
 			$this->mapper->delete($r);
 			$this->audit->diff('registration', $id, null, ['_action' => 'deleted']);
+			$this->sync->announceRegistrations($r->getEventId(), $r->getRemoteRegId());
 			return ['ok' => true];
 		});
 	}

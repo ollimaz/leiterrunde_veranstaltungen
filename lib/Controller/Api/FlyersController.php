@@ -18,6 +18,7 @@ use OCA\LeiterrundeVeranstaltungen\AppInfo\Application;
 use OCA\LeiterrundeVeranstaltungen\Db\EventFlyer;
 use OCA\LeiterrundeVeranstaltungen\Db\EventFlyerMapper;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
+use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\JSONResponse;
@@ -35,6 +36,7 @@ class FlyersController extends ApiController {
 		private EventMapper $eventMapper,
 		private DocumentStorageService $storage,
 		private AuditService $audit,
+		private EventSyncService $sync,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -115,6 +117,7 @@ class FlyersController extends ApiController {
 			$flyer->setReviewNote($note !== '' ? $note : null);
 			$flyer = $this->flyerMapper->update($flyer);
 			$this->audit->diff('event_flyer', $flyer->getId(), $before, $flyer->jsonSerialize());
+			$this->sync->announceRegistrations($flyer->getEventId()); // the website fetches the flyer
 			return $flyer->jsonSerialize();
 		});
 	}
@@ -128,6 +131,7 @@ class FlyersController extends ApiController {
 			$before = $flyer->jsonSerialize();
 			$this->flyerMapper->delete($flyer);
 			$this->audit->diff('event_flyer', $id, $before, null);
+			$this->sync->announceRegistrations($flyer->getEventId());
 			return ['deleted' => true];
 		});
 	}
