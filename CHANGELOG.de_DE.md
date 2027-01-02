@@ -14,7 +14,7 @@ Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiter
 
 ### Nach dem Update
 
-- Aktualisiert zuerst das Plugin auf 3.23.0, dann die App. Eure Orte stehen schon in der Liste, liegen aber noch nicht auf der Karte: Ort öffnen, „Bearbeiten“, „Auf der Karte suchen“.
+- Aktualisiert zuerst das Plugin auf 3.23.2, dann die App. Eure Orte stehen schon in der Liste, liegen aber noch nicht auf der Karte: Ort öffnen, „Bearbeiten“, „Auf der Karte suchen“.
 - Karten laden ihre Bilder von OpenStreetMap. Der Dienst erfährt dabei die IP-Adresse von allen, die eine ansehen, auf der Website erst nach einem Klick. Bitte nehmt das in eure Datenschutzerklärung auf.
 
 ## 0.0.56 – 2027-01-01

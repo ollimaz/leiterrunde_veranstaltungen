@@ -167,7 +167,7 @@ async function viewOne(v, ME, ctx) {
 				box ? [box.el, h('p', { class: 'lr-small' }, h('a', { href: osmLink(p), target: '_blank', rel: 'noopener' }, _t('Open in OpenStreetMap')))]
 					: h('p', { class: 'lr-muted' }, canWrite ? _t('Not on the map yet. Under “Edit” you can search for the address.') : _t('Not on the map yet.')),
 				h('p', { class: 'lr-small lr-muted' }, p.on_website ? _t('The website shows address and map with the events.') : _t('The website shows neither address nor map.')),
-				p.on_website && p.website_place === false ? h('p', { class: 'lr-eventerror' }, _t('The plugin on the website is too old for the map. Update it to 3.23.0, then send the event again.')) : null)),
+				p.on_website && p.website_place === false ? h('p', { class: 'lr-eventerror' }, _t('The plugin on the website is too old for the map. Update it to 3.23.2, then send the event again.')) : null)),
 		list(_t('Coming up'), p.events.filter(e => (e.end_date || e.start_date) >= day).reverse()),
 		list(_t('What took place here'), p.events.filter(e => (e.end_date || e.start_date) < day)));
 	v.querySelector('.lr-menuwrap > button')?.setAttribute('aria-label', _t('Actions'));
@@ -348,7 +348,7 @@ async function card(e, api) {
 			h('p', {}, h('a', { href: '#/ort/' + p.id }, h('strong', {}, p.name)), p.address ? [h('br'), p.address] : null),
 			p.notes ? h('p', { class: 'lr-place-notes' }, p.notes) : null,
 			earlier.length ? h('p', { class: 'lr-small lr-muted' }, _t('Here before: {events}', { events: earlier.slice(0, 3).map(x => x.title + ' (' + formatDate(x.start_date) + ')').join(', ') })) : null,
-			p.on_website && p.lat !== null && e.website_place === false ? h('p', { class: 'lr-eventerror' }, _t('The plugin on the website is too old for the map. Update it to 3.23.0, then send the event again.')) : null),
+			p.on_website && p.lat !== null && e.website_place === false ? h('p', { class: 'lr-eventerror' }, _t('The plugin on the website is too old for the map. Update it to 3.23.2, then send the event again.')) : null),
 		box ? box.el : null),
 		draw: () => { if (box) showPlaces(box.draw(), [p]); },
 	};

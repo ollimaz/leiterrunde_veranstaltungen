@@ -14,7 +14,7 @@ What is new for the people using this app. Older versions: https://github.com/ol
 
 ### After the update
 
-- Update the plugin to 3.23.0 first, then the app. Your locations are already in the list, but not on the map yet: open one, "Edit", "Search on the map".
+- Update the plugin to 3.23.2 first, then the app. Your locations are already in the list, but not on the map yet: open one, "Edit", "Search on the map".
 - Maps load their pictures from OpenStreetMap, which learns the IP address of whoever looks at one. On the website this only happens after a click. Please mention it in your privacy notice.
 
 ## 0.0.56 – 2027-01-01

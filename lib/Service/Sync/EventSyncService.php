@@ -77,7 +77,7 @@ class EventSyncService {
 			'start_date' => $event->getStartDate(),
 			'end_date' => $event->getEndDate(),
 			'location' => $event->getLocation(),
-			// Address and point for the map, from plugin 3.23.0 on. The team's notes stay here.
+			// Address and point for the map, from plugin 3.23.2 on. The team's notes stay here.
 			'place' => $this->locations->forWebsite($event),
 			'fee' => $event->getFee() !== null ? round((float)$event->getFee(), 2) : null,
 			'capacity' => $event->getCapacity(),
