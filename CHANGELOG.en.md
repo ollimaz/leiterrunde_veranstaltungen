@@ -2,7 +2,7 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
-## 0.0.57 – 2027-01-02
+## 0.0.58 – 2027-01-02
 
 ### Added
 

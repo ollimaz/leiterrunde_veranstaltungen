@@ -615,7 +615,7 @@ Team es für die Veranstaltung ausgewählt hat. Rollen, Nummern und Adressen sen
 Nextcloud nicht. Nach der Veranstaltung sind beide Listen leer. Das Plugin meldet
 `event_team` in den `features` (ab 3.22.0).
 
-Ab App 0.0.57: `place` nennt Adresse und Punkt des gespeicherten Ortes, zum Beispiel
+Ab App 0.0.58: `place` nennt Adresse und Punkt des gespeicherten Ortes, zum Beispiel
 `{"address": "Musterstraße 3, 12345 Musterstadt", "lat": 51.5, "lon": 8.1}`. Ohne Punkt sind
 `lat` und `lon` `null`. `place` ist `null`, wenn der Ort nicht gespeichert ist, weder Adresse
 noch Punkt hat oder das Team ihn nicht auf der Website zeigen will. Notizen sendet Nextcloud

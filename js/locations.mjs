@@ -259,13 +259,15 @@ function edit(v, p, api, { cancel, done }) {
 
 /* ---- Field in the event form ---- */
 
+let pickers = 0; // For ids that are unique on the page.
+
 /**
  * Looks for a saved location first. Only if none fits, the text becomes a new one.
  * @return {{el: Element, value: function(): object}} value() throws while a similar location is not decided
  */
 function picker(api, e = {}) {
 	const input = h('input', { type: 'text', maxlength: 255, value: e.location || '', autocomplete: 'off', 'aria-label': _t('Location'), role: 'combobox', 'aria-expanded': 'false', 'aria-autocomplete': 'list' });
-	const list = h('div', { class: 'lr-combo-list', role: 'listbox', id: 'lr-places-' + Math.random().toString(36).slice(2), hidden: true });
+	const list = h('div', { class: 'lr-combo-list', role: 'listbox', id: 'lr-places-' + (++pickers), hidden: true });
 	input.setAttribute('aria-controls', list.id);
 	const info = h('div', { class: 'lr-place-info', 'aria-live': 'polite' });
 	const el = h('div', { class: 'lr-place' }, h('div', { class: 'lr-place-input' }, input, list), info);
