@@ -2,7 +2,11 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
-## 0.0.59 – 2027-01-02
+## 0.0.60 – 2027-01-02
+
+### Neu
+
+- **Regelmäßige Treffs:** Der neue Menüpunkt ist für alles, was immer wieder stattfindet und keine Anmeldung braucht, zum Beispiel eine wöchentliche Gruppe. Tragt Rhythmus, Uhrzeit, Ort und Alter ein, dazu Pausen wie Ferien. Familien sehen die nächsten Termine auf der Website, in der Übersicht aller Veranstaltungen.
 
 ### Geändert
 
@@ -10,7 +14,7 @@ Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiter
 
 ### Nach dem Update
 
-- Aktualisiert zuerst die Leiterrunde-App auf 0.0.20, dann diese App.
+- Aktualisiert zuerst die Leiterrunde-App auf 0.0.21, dann diese App. Für die Treffs braucht die Website das Plugin 3.24.0.
 
 ## 0.0.58 – 2027-01-02
 

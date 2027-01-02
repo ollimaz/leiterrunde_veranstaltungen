@@ -2,7 +2,11 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
-## 0.0.59 – 2027-01-02
+## 0.0.60 – 2027-01-02
+
+### Added
+
+- **Regular meetups:** The new menu item is for what takes place again and again and needs no registration, for example a weekly group. Enter rhythm, time, place and age, and breaks such as holidays. Families see the next dates on the website, in the overview of all events.
 
 ### Changed
 
@@ -10,7 +14,7 @@ What is new for the people using this app. Older versions: https://github.com/ol
 
 ### After the update
 
-- Update the Leiterrunde app to 0.0.20 first, then this app.
+- Update the Leiterrunde app to 0.0.21 first, then this app. The website needs the plugin 3.24.0 for the meetups.
 
 ## 0.0.58 – 2027-01-02
 

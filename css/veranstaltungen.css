@@ -1583,3 +1583,8 @@
 .lr .lr-place-info.ask .lr-btn.quiet {
 	color: var(--color-main-text);
 }
+
+/* Regular meetups: days without them */
+.lr .lr-breakrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.lr .lr-breakrow input[type="date"] { width: 160px; }
+.lr .lr-breakrow input[type="text"] { flex: 1 1 180px; width: auto; }

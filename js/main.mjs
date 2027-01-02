@@ -8,6 +8,7 @@ const APP = 'leiterrunde_veranstaltungen';
 
 const NAV = [
 	{ route: '#/liste', label: _t('Events'), cap: 'events.read', icon: 'calendar' },
+	{ route: '#/treffs', label: _t('Regular meetups'), cap: 'events.read', icon: 'clock' },
 	{ route: '#/orte', label: _t('Locations'), cap: 'events.read', icon: 'map-marker' },
 	{ route: '#/anmeldungen', label: _t('Registrations'), cap: 'registrations.read', icon: 'clipboard' },
 	{ route: '#/familien', label: _t('Families'), cap: ['families.read', 'presale.verify'], icon: 'people' },
@@ -2477,6 +2478,9 @@ mountApp({
 		'#/liste': viewListe,
 		'#/archiv': window.LeiterrundeArchive.view,
 		'#/neu': eventForm,
+		'#/treffs': window.LeiterrundeMeetups.view,
+		'#/treff': window.LeiterrundeMeetups.viewOne,
+		'#/treff-neu': window.LeiterrundeMeetups.viewOne,
 		'#/orte': window.LeiterrundeLocations.view,
 		'#/ort': window.LeiterrundeLocations.viewOne,
 		'#/ort-neu': window.LeiterrundeLocations.viewNew,

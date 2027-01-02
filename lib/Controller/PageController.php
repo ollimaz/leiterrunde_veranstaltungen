@@ -52,6 +52,8 @@ class PageController extends Controller {
 		Util::addScript(Application::APP_ID, 'leaflet', Application::CORE_APP_ID);
 		Util::addScript(Application::APP_ID, 'locations', Application::CORE_APP_ID);
 		Util::addScript(Application::APP_ID, 'manual', Application::CORE_APP_ID);
+		Util::addScript(Application::CORE_APP_ID, 'calendar', Application::CORE_APP_ID); // how things repeat, see js/meetups.mjs
+		Util::addScript(Application::APP_ID, 'meetups', Application::CORE_APP_ID);
 		Util::addScript(Application::APP_ID, 'schedule', Application::CORE_APP_ID);
 		Util::addScript(Application::APP_ID, 'team', Application::CORE_APP_ID);
 		Util::addScript(Application::APP_ID, 'template-changes', Application::CORE_APP_ID);

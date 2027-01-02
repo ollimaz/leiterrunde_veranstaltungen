@@ -18,6 +18,11 @@
 - **Team:** Mit der App Schulungen seht ihr, wer einsatzbereit ist.
 - **Belege und Beiträge:** Mit der App Finanzen lädt das Team Belege direkt hoch, und offene Beiträge entstehen von selbst.
 
+### Regelmäßige Treffs
+
+- **Ohne Anmeldung:** zum Beispiel eine wöchentliche Gruppe, mit Rhythmus, Uhrzeit, Ort, Alter und Pausen wie Ferien.
+- **Auf der Website** stehen die nächsten Termine von selbst.
+
 ### Orte
 
 - **Gespeicherte Orte** mit Karte, Notizen für das Team und allem, was dort schon war.

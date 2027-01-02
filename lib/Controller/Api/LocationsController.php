@@ -16,6 +16,7 @@ use OCA\Leiterrunde\Service\PermissionService;
 use OCA\LeiterrundeVeranstaltungen\Db\EventMapper;
 use OCA\LeiterrundeVeranstaltungen\Service\GeocodeService;
 use OCA\LeiterrundeVeranstaltungen\Service\LocationService;
+use OCA\LeiterrundeVeranstaltungen\Service\MeetupService;
 use OCA\LeiterrundeVeranstaltungen\Service\Sync\EventSyncService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -38,6 +39,7 @@ class LocationsController extends ApiController {
 		private EventMapper $events,
 		private EventSyncService $sync,
 		private AuditService $audit,
+		private MeetupService $meetups,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -83,6 +85,8 @@ class LocationsController extends ApiController {
 		return $this->wrap(function () use ($id, $into) {
 			$this->perm->require('events.write');
 			$out = $this->change($into, fn () => $this->locations->merge($id, $into));
+			$this->meetups->locationMerged($id, $into);
+			$this->meetups->pushIfNeeded(date('Y-m-d'));
 			$this->audit->diff('location', $id, null, ['_action' => 'merged']);
 			return $out;
 		});
@@ -93,9 +97,11 @@ class LocationsController extends ApiController {
 		return $this->wrap(function () use ($id) {
 			$this->perm->require('events.write');
 			$upcoming = $this->events->findPublishedAt($id, date('Y-m-d'));
+			$this->meetups->locationChanged($id);
 			$this->locations->delete($id);
 			$this->audit->diff('location', $id, null, ['_action' => 'deleted']);
 			$this->tellWebsite(array_map(static fn ($e) => $e->getId(), $upcoming));
+			$this->meetups->pushIfNeeded(date('Y-m-d'));
 			return ['ok' => true];
 		});
 	}
@@ -115,6 +121,8 @@ class LocationsController extends ApiController {
 		$location = $change();
 		$this->audit->diff('location', $id, $before, $location->jsonSerialize());
 		$this->tellWebsite(array_map(static fn ($e) => $e->getId(), $this->events->findPublishedAt($id, date('Y-m-d'))));
+		$this->meetups->locationChanged($id);
+		$this->meetups->pushIfNeeded(date('Y-m-d'));
 		return $this->locations->show($id);
 	}
 
