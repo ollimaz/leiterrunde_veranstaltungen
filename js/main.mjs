@@ -8,6 +8,7 @@ const APP = 'leiterrunde_veranstaltungen';
 
 const NAV = [
 	{ route: '#/liste', label: _t('Events'), cap: 'events.read', icon: 'calendar' },
+	{ route: '#/orte', label: _t('Locations'), cap: 'events.read', icon: 'map-marker' },
 	{ route: '#/termine', label: _t('Termine'), cap: 'events.read', icon: 'clock' },
 	{ route: '#/anmeldungen', label: _t('Registrations'), cap: 'registrations.read', icon: 'clipboard' },
 	{ route: '#/familien', label: _t('Families'), cap: ['families.read', 'presale.verify'], icon: 'people' },
@@ -256,7 +257,7 @@ async function viewListe(v, ME, { api }) {
 
 function eventForm(v, ME, { api }) {
 	const titleI = h('input', {}), start = h('input', { type: 'date' }), end = h('input', { type: 'date' }),
-		loc = h('input', {}), desc = h('textarea', { rows: 3 });
+		place = window.LeiterrundeLocations.picker(api), desc = h('textarea', { rows: 3 });
 	const templateSel = h('select', {}, h('option', { value: '' }, _t('No template')));
 	const templateHint = h('p', { class: 'lr-small lr-muted' }, _t('Template defaults are applied automatically. Explicitly entered values win.'));
 	let templates = [];
@@ -303,13 +304,13 @@ function eventForm(v, ME, { api }) {
 	const templateControl = h('span', {}, templateSel, ' ', h('button', { class: 'lr-btn secondary', type: 'button', onclick: () => applyTemplate(false) }, _t('Apply')));
 	const form = h('div', { class: 'lr-form lr-formgrid' },
 		field(_t('Template'), templateControl, 6), field(_t('Template defaults'), templateHint, 6),
-		field(_t('Title'), titleI, 8), field(_t('Location'), loc, 4),
+		field(_t('Title'), titleI, 12), field(_t('Location'), place.el, 12),
 		field(_t('Start'), start, 3), field(_t('End'), end, 3),
 		field(_t('Description'), desc, 12),
 		h('p', { class: 'lr-f col-12 lr-small lr-muted' }, _t('Prices, places, deadlines and pre-sale follow in the next step, in the event under "Settings".')),
 		formActions(h('button', { class: 'lr-btn', onclick: async () => {
 			try {
-				const json = { title: titleI.value, start_date: start.value, template: templateSel.value || null, end_date: end.value || null, location: loc.value || null, description: desc.value || null };
+				const json = { title: titleI.value, start_date: start.value, template: templateSel.value || null, end_date: end.value || null, ...place.value(), description: desc.value || null };
 				if (!json.template) json.reg_fields = defaultFields;
 				const e = await api('/events', { method: 'POST', json });
 				draft.clear(); toast(_t('Created'), false);
@@ -463,8 +464,8 @@ async function openTasks({ e, ME, api, canWrite, canVerifyPresale, go }) {
 
 /** First tab: what has to be done, by when, and who takes part. */
 async function overviewTab(c, ctx) {
-	const tasks = h('div', {}), gaps = h('div', {}), timeline = h('div', {}), team = h('div', {}), folders = h('div', {});
-	put(c, card(_t('To do'), tasks), gaps, h('div', { class: 'lr-eventcards' }, card(_t('Timeline'), timeline), card(_t('Team'), team)), folders);
+	const tasks = h('div', {}), gaps = h('div', {}), timeline = h('div', {}), team = h('div', {}), place = h('div', {}), folders = h('div', {});
+	put(c, card(_t('To do'), tasks), gaps, h('div', { class: 'lr-eventcards' }, card(_t('Timeline'), timeline), card(_t('Team'), team)), place, folders);
 	await Promise.all([
 		openTasks(ctx).then(list => put(tasks, list.length ? h('ul', { class: 'lr-tasks' }, ...list.map(([text, label, act]) => h('li', {}, h('span', {}, text),
 			act ? h('button', { class: 'lr-btn secondary', type: 'button', onclick: act }, label) : null)))
@@ -472,6 +473,7 @@ async function overviewTab(c, ctx) {
 		window.LeiterrundeGaps.card(ctx).then(el => el && put(gaps, el)).catch(() => {}),
 		timelineTab(timeline, ctx),
 		window.LeiterrundeTeam.card(team, ctx),
+		window.LeiterrundeLocations.card(ctx.e, ctx.api).then(x => { if (x) { put(place, card(_t('Location'), x.el)); x.draw(); } }).catch(() => {}),
 		window.LeiterrundeFolders.links(ctx.e, ctx.api).then(list => list && put(folders, card(_t('Folders'), list))).catch(() => {}),
 	]);
 }
@@ -616,7 +618,8 @@ async function dataTab(c, { e, canWrite, api, onSaved, saved }) {
 		inputs[k] = h('input', { value: e[k] ?? '', type: type || 'text' });
 		return h('div', { class: 'lr-f col-' + span }, h('label', { class: 'lr-flabel' }, l), inputs[k]);
 	};
-	form.append(wrap('title', _t('Title'), 8), wrap('location', _t('Location'), 4),
+	const place = window.LeiterrundeLocations.picker(api, e);
+	form.append(wrap('title', _t('Title'), 12), field(_t('Location'), place.el, 12),
 		wrap('start_date', _t('Start'), 3, 'date'), wrap('end_date', _t('End'), 3, 'date'));
 	inputs.contact_email = h('input', { type: 'email', maxlength: 254, value: e.contact_email || '' });
 	form.append(field(_t('Email address'), inputs.contact_email, 6, _t('For {name} in the emails to families.', { name: '{leitung mail}' })));
@@ -627,7 +630,7 @@ async function dataTab(c, { e, canWrite, api, onSaved, saved }) {
 			try {
 				const r = await api('/events/' + e.id, { method: 'PUT', json: {
 					title: inputs.title.value, start_date: inputs.start_date.value,
-					end_date: inputs.end_date.value || null, location: inputs.location.value || null,
+					end_date: inputs.end_date.value || null, ...place.value(),
 					description: desc.value || null, contact_email: inputs.contact_email.value || null,
 				}});
 				if (r.sync_result && !r.sync_result.ok) toast(_t('Saved, sync error: ') + r.sync_result.error);
@@ -2644,6 +2647,9 @@ mountApp({
 		'#/liste': viewListe,
 		'#/archiv': window.LeiterrundeArchive.view,
 		'#/neu': eventForm,
+		'#/orte': window.LeiterrundeLocations.view,
+		'#/ort': window.LeiterrundeLocations.viewOne,
+		'#/ort-neu': window.LeiterrundeLocations.viewNew,
 		'#/detail': viewDetail,
 		'#/einstellungen': viewSettings,
 		'#/offen': (v, ME, x) => window.LeiterrundeGaps.view(v, ME, { ...x, openEvent: (id, tab, section) => {

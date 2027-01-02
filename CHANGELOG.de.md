@@ -2,6 +2,21 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.57 – 2027-01-02
+
+### Neu
+
+- **Gespeicherte Orte:** Unter „Orte“ steht jeder Ort, den ihr bisher bei einer Veranstaltung eingetragen habt, mit Karte, Suche und allem, was dort schon war. Die Suche findet auch eure Notizen und die Namen der Veranstaltungen.
+- **Notizen für das Team:** Haltet Kontakt, Preis, Betten fest oder was gut war. Das sieht nur das Team und geht nie an die Website.
+- **Erst suchen, dann anlegen:** Tragt ihr bei einer Veranstaltung einen Ort ein, schlägt die App gespeicherte vor, auch bei etwas anderer Schreibweise. Ist einer ähnlich, fragt sie nach, bevor sie einen neuen anlegt. Doppelte Einträge lassen sich zusammenführen.
+- **Karte mit OpenStreetMap:** Sucht nach einer Adresse oder klickt auf die Karte. Das ist kostenlos und braucht kein Konto.
+- **Karte für Familien:** Die Seite einer Veranstaltung auf der Website zeigt Adresse und Karte, wenn der Ort auf der Karte liegt. Je Ort könnt ihr das ausschalten.
+
+### Nach dem Update
+
+- Aktualisiert zuerst das Plugin auf 3.23.0, dann die App. Eure Orte stehen schon in der Liste, liegen aber noch nicht auf der Karte: Ort öffnen, „Bearbeiten“, „Auf der Karte suchen“.
+- Karten laden ihre Bilder von OpenStreetMap. Der Dienst erfährt dabei die IP-Adresse von allen, die eine ansehen, auf der Website erst nach einem Klick. Bitte nehmt das in eure Datenschutzerklärung auf.
+
 ## 0.0.56 – 2027-01-01
 
 ### Neu

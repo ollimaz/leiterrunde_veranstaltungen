@@ -1422,3 +1422,164 @@
 .lr .lr-teamrole > .lr-small {
 	flex: 0 0 90px;
 }
+
+/* Locations. Leaflet puts its layers up to z-index 1000, isolation keeps them under menus and dialogs. */
+.lr .lr-map {
+	position: relative;
+	isolation: isolate;
+	height: 380px;
+	margin-bottom: 16px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large);
+	overflow: hidden;
+	background: var(--color-background-dark);
+}
+
+.lr .lr-map.small {
+	height: 220px;
+	margin-bottom: 0;
+}
+
+.lr .lr-eventcard .lr-map {
+	height: 260px;
+	margin-bottom: 8px;
+}
+
+.lr .lr-map a {
+	color: #0b5c8e;
+}
+
+.lr .lr-map .leaflet-control-zoom a {
+	color: #222;
+	text-decoration: none;
+}
+
+.lr .lr-map .leaflet-popup-content {
+	color: #222;
+}
+
+.lr .lr-map .lr-mappopup a {
+	font-weight: bold;
+}
+
+.lr .lr-map .lr-mappopup .lr-muted {
+	color: #555;
+}
+
+.lr .lr-pin svg {
+	width: 34px;
+	height: 34px;
+	fill: #b4480a;
+	stroke: #fff;
+	stroke-width: 1.2;
+	filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5));
+}
+
+.lr .lr-pin circle {
+	fill: #fff;
+	stroke: none;
+}
+
+.lr .lr-pin:focus-visible {
+	outline: 2px solid var(--color-main-text);
+	border-radius: 50%;
+}
+
+.lr .lr-place-input {
+	position: relative;
+}
+
+.lr .lr-place-input > input {
+	width: 100%;
+}
+
+.lr .lr-place-info {
+	margin-top: 4px;
+}
+
+.lr .lr-place-info.ask {
+	padding: 8px 10px;
+	border-radius: var(--border-radius-element);
+	background: var(--color-warning-hover, var(--color-background-hover));
+}
+
+.lr .lr-place-info p {
+	margin: 0 0 4px;
+}
+
+.lr .lr-place-info a,
+.lr .lr-place-card a {
+	text-decoration: underline;
+}
+
+.lr .lr-place-choices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.lr .lr-place-note {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	color: var(--color-text-maxcontrast);
+}
+
+.lr .lr-place-notes {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.lr .lr-tasks li > .lr-place-date {
+	flex: 0 0 auto;
+}
+
+.lr .lr-place-search {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.lr .lr-place-search > input {
+	flex: 1 1 240px;
+}
+
+.lr .lr-place-results {
+	margin: 0 0 12px;
+	padding: 0;
+	list-style: none;
+}
+
+.lr .lr-place-results button {
+	width: 100%;
+	height: auto;
+	padding: 8px 10px;
+	border: 0;
+	border-bottom: 1px solid var(--color-border);
+	border-radius: 0;
+	background: none;
+	color: var(--color-main-text);
+	font-weight: normal;
+	text-align: start;
+	white-space: normal;
+}
+
+.lr .lr-place-results button:hover,
+.lr .lr-place-results button:focus-visible {
+	background: var(--color-background-hover);
+}
+
+.lr .lr-place-card {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+	gap: 16px;
+}
+
+.lr .lr-place-card p {
+	margin: 0 0 10px;
+}
+
+.lr .lr-place-info.ask .lr-btn.quiet {
+	color: var(--color-main-text);
+}

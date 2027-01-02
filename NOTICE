@@ -9,5 +9,14 @@ leiterrunde/js/lr-common.mjs are derived from Material Design Icons
 contributors, licensed under the Apache License, Version 2.0:
 https://www.apache.org/licenses/LICENSE-2.0
 
+Map
+---
+js/leaflet.js and css/leaflet.css are Leaflet 1.9.4 (https://leafletjs.com),
+Copyright (c) 2010-2023 Volodymyr Agafonkin, (c) 2010-2011 CloudMade, licensed
+under the BSD 2-Clause License:
+https://github.com/Leaflet/Leaflet/blob/v1.9.4/LICENSE
+Map data and pictures: (c) OpenStreetMap contributors, ODbL,
+https://www.openstreetmap.org/copyright
+
 Everything else in this repository is original work licensed under
 AGPL-3.0-or-later (see LICENSE).

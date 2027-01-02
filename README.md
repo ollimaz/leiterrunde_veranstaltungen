@@ -18,6 +18,12 @@
 - **Team:** Mit der App Schulungen seht ihr, wer einsatzbereit ist.
 - **Belege und Beiträge:** Mit der App Finanzen lädt das Team Belege direkt hoch, und offene Beiträge entstehen von selbst.
 
+### Orte
+
+- **Gespeicherte Orte** mit Karte, Notizen für das Team und allem, was dort schon war.
+- **Keine doppelten Einträge:** Beim Eintragen schlägt die App bekannte Orte vor.
+- Karte und Adresssuche kommen von [OpenStreetMap](https://www.openstreetmap.org/copyright), kostenlos und ohne Konto. Eine andere Adresssuche (Nominatim) stellt ihr mit `occ config:app:set leiterrunde_veranstaltungen geocoder_url --value=…` ein, `off` schaltet sie aus.
+
 ### Anmeldungen
 
 - **Über die Website:** mit dem WordPress-Plugin [Leiterrunde Anmeldung](https://github.com/ollimaz/leiterrunde-anmeldung). Start, Pause, Preise und Fragen stellt ihr in Nextcloud ein.
@@ -99,10 +105,10 @@ core app (session + `requesttoken`, or HTTP Basic + `OCS-APIRequest: true`).
 
 | Verb | Paths |
 |---|---|
-| GET | `/events`, `/events/team-roles`, `/events/templates`, `/template-presets`, `/events/{id}`, `/events/{id}/calculation`, `/events/{id}/team-check`, `/events/{id}/team`, `/events/{id}/costs`, `/events/{id}/milestones`, `/gaps`, `/events/{id}/gaps`, `/events/{id}/schedule`, `/events/{id}/duties`, `/events/{id}/archive`, `/archive`, `/archive/{id}`, `/events/{id}/presale-access`, `/events/{id}/presale-candidates`, `/registrations`, `/families`, `/families/{id}`, `/settings` |
-| POST | `/events`, `/templates`, `/template-presets/reg-fields`, `/template-presets/milestones`, `/events/{id}/publish`, `/events/{id}/archive`, `/events/{id}/presale-access`, `/events/{id}/team`, `/events/{id}/costs`, `/events/{id}/milestones`, `/events/{id}/schedule`, `/events/{id}/schedule/from-template`, `/backfill-obligations`, `/settings/secret/regenerate` |
-| PUT | `/events/team-roles`, `/events/{id}`, `/events/{id}/team/{member_id}`, `/events/{id}/gaps`, `/templates/{id}`, `/template-presets/reg-fields/{id}`, `/template-presets/milestones/{id}`, `/events/{id}/milestones/{milestone_id}`, `/events/{id}/schedule/{entry_id}`, `/events/{id}/duties`, `/registrations/{id}`, `/settings` |
-| DELETE | `/events/{id}`, `/events/{id}/presale-access/{access_id}`, `/templates/{id}`, `/template-presets/reg-fields/{id}`, `/template-presets/milestones/{id}`, `/events/{id}/costs/{cost_id}`, `/events/{id}/team/{member_id}`, `/events/{id}/milestones/{milestone_id}`, `/events/{id}/schedule/{entry_id}`, `/families/{id}`, `/registrations/{id}` |
+| GET | `/locations`, `/locations/{id}`, `/events`, `/events/team-roles`, `/events/templates`, `/template-presets`, `/events/{id}`, `/events/{id}/calculation`, `/events/{id}/team-check`, `/events/{id}/team`, `/events/{id}/costs`, `/events/{id}/milestones`, `/gaps`, `/events/{id}/gaps`, `/events/{id}/schedule`, `/events/{id}/duties`, `/events/{id}/archive`, `/archive`, `/archive/{id}`, `/events/{id}/presale-access`, `/events/{id}/presale-candidates`, `/registrations`, `/families`, `/families/{id}`, `/settings` |
+| POST | `/locations`, `/locations/{id}/merge`, `/location-search`, `/events`, `/templates`, `/template-presets/reg-fields`, `/template-presets/milestones`, `/events/{id}/publish`, `/events/{id}/archive`, `/events/{id}/presale-access`, `/events/{id}/team`, `/events/{id}/costs`, `/events/{id}/milestones`, `/events/{id}/schedule`, `/events/{id}/schedule/from-template`, `/backfill-obligations`, `/settings/secret/regenerate` |
+| PUT | `/locations/{id}`, `/events/team-roles`, `/events/{id}`, `/events/{id}/team/{member_id}`, `/events/{id}/gaps`, `/templates/{id}`, `/template-presets/reg-fields/{id}`, `/template-presets/milestones/{id}`, `/events/{id}/milestones/{milestone_id}`, `/events/{id}/schedule/{entry_id}`, `/events/{id}/duties`, `/registrations/{id}`, `/settings` |
+| DELETE | `/locations/{id}`, `/events/{id}`, `/events/{id}/presale-access/{access_id}`, `/templates/{id}`, `/template-presets/reg-fields/{id}`, `/template-presets/milestones/{id}`, `/events/{id}/costs/{cost_id}`, `/events/{id}/team/{member_id}`, `/events/{id}/milestones/{milestone_id}`, `/events/{id}/schedule/{entry_id}`, `/families/{id}`, `/registrations/{id}` |
 
 The inbound sync endpoint itself lives in the core app:
 `POST /apps/leiterrunde/api/sync` — see the

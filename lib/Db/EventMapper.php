@@ -155,4 +155,30 @@ class EventMapper extends QBMapper {
 			->where($qb->expr()->eq('status', $qb->createNamedParameter('published')));
 		$qb->executeStatement();
 	}
+
+	/** Events at saved locations, also archived ones, newest first. @return array[] plain rows */
+	public function findWithLocation(?int $locationId = null): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id', 'title', 'start_date', 'end_date', 'archived_at', 'location_id')->from($this->getTableName())
+			->where($locationId === null ? $qb->expr()->isNotNull('location_id')
+				: $qb->expr()->eq('location_id', $qb->createNamedParameter($locationId, IQueryBuilder::PARAM_INT)))
+			->orderBy('start_date', 'DESC');
+		$res = $qb->executeQuery();
+		$rows = $res->fetchAll();
+		$res->closeCursor();
+		return $rows;
+	}
+
+	/** @return Event[] published events at this location that are not over */
+	public function findPublishedAt(int $locationId, string $today): array {
+		return array_values(array_filter($this->findPublishedFrom($today), static fn (Event $e) => $e->getLocationId() === $locationId && $e->getArchivedAt() === null));
+	}
+
+	public function moveLocation(int $from, ?int $to): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('location_id', $qb->createNamedParameter($to, $to === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT))
+			->where($qb->expr()->eq('location_id', $qb->createNamedParameter($from, IQueryBuilder::PARAM_INT)));
+		$qb->executeStatement();
+	}
 }

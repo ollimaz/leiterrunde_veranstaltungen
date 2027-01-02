@@ -99,7 +99,7 @@ if (!class_exists(\OCP\AppFramework\Db\QBMapper::class)) {
 }
 
 if (!interface_exists(\OCP\Http\Client\IClientService::class)) {
-	eval('namespace OCP\Http\Client; interface IResponse { public function getBody(); public function getStatusCode(): int; } interface IClient { public function post(string $uri, array $options = []): IResponse; } interface IClientService { public function newClient(): IClient; }');
+	eval('namespace OCP\Http\Client; interface IResponse { public function getBody(); public function getStatusCode(): int; } interface IClient { public function post(string $uri, array $options = []): IResponse; public function get(string $uri, array $options = []): IResponse; } interface IClientService { public function newClient(): IClient; }');
 }
 
 if (!interface_exists(\OCP\Files\File::class)) {
@@ -154,4 +154,8 @@ if (!class_exists(\OCP\AppFramework\Db\DoesNotExistException::class)) {
 
 if (!interface_exists(\OCP\L10N\IFactory::class)) {
 	eval('namespace OCP\L10N; interface IFactory { public function get($app, $lang = null, $locale = null); }');
+}
+
+if (!interface_exists(\OCP\ICacheFactory::class)) {
+	eval('namespace OCP; interface ICache { public function get($key); public function set($key, $value, $ttl = 0); } interface ICacheFactory { public function createDistributed(string $prefix = ""): ICache; }');
 }

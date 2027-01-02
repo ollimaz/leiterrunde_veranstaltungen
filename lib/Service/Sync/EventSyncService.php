@@ -16,6 +16,7 @@ use OCA\Leiterrunde\Exception\ApiException;
 use OCA\Leiterrunde\Service\SettingsService;
 use OCA\LeiterrundeVeranstaltungen\Service\ConsentService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventAccountService;
+use OCA\LeiterrundeVeranstaltungen\Service\LocationService;
 use OCA\LeiterrundeVeranstaltungen\Service\MailContext;
 use OCA\LeiterrundeVeranstaltungen\Service\MailText;
 use OCA\LeiterrundeVeranstaltungen\Service\MemberListService;
@@ -51,6 +52,7 @@ class EventSyncService {
 		private WebsiteNoticeService $notices,
 		private EventAccountService $account,
 		private TeamService $team,
+		private LocationService $locations,
 	) {
 	}
 
@@ -75,6 +77,8 @@ class EventSyncService {
 			'start_date' => $event->getStartDate(),
 			'end_date' => $event->getEndDate(),
 			'location' => $event->getLocation(),
+			// Address and point for the map, from plugin 3.23.0 on. The team's notes stay here.
+			'place' => $this->locations->forWebsite($event),
 			'fee' => $event->getFee() !== null ? round((float)$event->getFee(), 2) : null,
 			'capacity' => $event->getCapacity(),
 			'age' => ['min' => $event->getAgeMin(), 'max' => $event->getAgeMax()],

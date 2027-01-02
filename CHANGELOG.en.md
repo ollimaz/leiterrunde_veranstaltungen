@@ -2,6 +2,21 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.57 – 2027-01-02
+
+### Added
+
+- **Saved locations:** Under "Locations" you find every place you entered in an event so far, with a map, a search and everything that took place there. The search also looks through your notes and the names of the events.
+- **Notes for the team:** Write down the contact, the price, the beds or what went well. Only the team sees them, they are never sent to the website.
+- **First look, then add:** When you enter a location in an event, the app suggests saved ones, also if the spelling differs a little. If one looks similar, it asks before it adds another. Two entries for the same place can be merged.
+- **Map with OpenStreetMap:** Search for an address or click on the map. It is free and needs no account.
+- **Map for families:** The page of an event on the website shows address and map, if the location is on the map. You can switch that off for each location.
+
+### After the update
+
+- Update the plugin to 3.23.0 first, then the app. Your locations are already in the list, but not on the map yet: open one, "Edit", "Search on the map".
+- Maps load their pictures from OpenStreetMap, which learns the IP address of whoever looks at one. On the website this only happens after a click. Please mention it in your privacy notice.
+
 ## 0.0.56 – 2027-01-01
 
 ### Added

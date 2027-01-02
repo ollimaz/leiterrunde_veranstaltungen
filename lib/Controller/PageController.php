@@ -15,6 +15,7 @@ use OCP\App\IAppManager;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IRequest;
 use OCP\Util;
@@ -47,6 +48,9 @@ class PageController extends Controller {
 		Util::addScript(Application::APP_ID, 'website-queue', Application::CORE_APP_ID);
 		Util::addScript(Application::APP_ID, 'gaps', Application::CORE_APP_ID);
 		Util::addScript(Application::APP_ID, 'kiosk', Application::CORE_APP_ID);
+		Util::addStyle(Application::APP_ID, 'leaflet');
+		Util::addScript(Application::APP_ID, 'leaflet', Application::CORE_APP_ID);
+		Util::addScript(Application::APP_ID, 'locations', Application::CORE_APP_ID);
 		Util::addScript(Application::APP_ID, 'manual', Application::CORE_APP_ID);
 		Util::addScript(Application::APP_ID, 'schedule', Application::CORE_APP_ID);
 		Util::addScript(Application::APP_ID, 'team', Application::CORE_APP_ID);
@@ -56,6 +60,10 @@ class PageController extends Controller {
 			&& version_compare($this->appManager->getAppVersion('leiterrunde_finanzen'), '0.0.9', '>=')) {
 			Util::addScript('leiterrunde_finanzen', 'receipts', Application::CORE_APP_ID);
 		}
-		return (new ModulePageController(Application::APP_ID, $this->request, $this->appManager))->index();
+		$page = (new ModulePageController(Application::APP_ID, $this->request, $this->appManager))->index();
+		$csp = new ContentSecurityPolicy();
+		$csp->addAllowedImageDomain('https://tile.openstreetmap.org'); // the map of the locations
+		$page->setContentSecurityPolicy($csp);
+		return $page;
 	}
 }

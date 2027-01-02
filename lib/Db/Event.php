@@ -22,6 +22,8 @@ use OCA\Leiterrunde\Db\BaseEntity;
  * @method void setEndDate(?string $v)
  * @method ?string getLocation()
  * @method void setLocation(?string $v)
+ * @method ?int getLocationId()
+ * @method void setLocationId(?int $v)
  * @method ?string getFee()
  * @method void setFee(?string $v)
  * @method ?int getCapacity()
@@ -124,7 +126,10 @@ class Event extends BaseEntity {
 	protected ?string $description = null;
 	protected string $startDate = '';
 	protected ?string $endDate = null;
+	/** What families read. */
 	protected ?string $location = null;
+	/** The saved location, see LocationService. */
+	protected ?int $locationId = null;
 	protected ?string $fee = null;
 	protected ?int $capacity = null;
 	protected ?int $ageMin = null;
@@ -182,7 +187,7 @@ class Event extends BaseEntity {
 	}
 
 	public function __construct() {
-		foreach (['capacity', 'ageMin', 'ageMax', 'regStartAt', 'regPausedAt', 'regOffAt', 'lastPushedAt', 'bankAccountId', 'kioskEnabled', 'kioskDailyLimit', 'actionFolderId', 'photoFolderId', 'archivedAt', 'createdAt', 'updatedAt'] as $p) {
+		foreach (['locationId', 'capacity', 'ageMin', 'ageMax', 'regStartAt', 'regPausedAt', 'regOffAt', 'lastPushedAt', 'bankAccountId', 'kioskEnabled', 'kioskDailyLimit', 'actionFolderId', 'photoFolderId', 'archivedAt', 'createdAt', 'updatedAt'] as $p) {
 			$this->addType($p, 'integer');
 		}
 		$this->addType('syncPending', 'boolean');

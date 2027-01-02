@@ -36,6 +36,7 @@ use OCA\LeiterrundeVeranstaltungen\Service\EventMilestoneService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventNotifyService;
 use OCA\LeiterrundeVeranstaltungen\Service\EventTemplateService;
 use OCA\LeiterrundeVeranstaltungen\Service\KioskService;
+use OCA\LeiterrundeVeranstaltungen\Service\LocationService;
 use OCA\LeiterrundeVeranstaltungen\Service\MailContext;
 use OCA\LeiterrundeVeranstaltungen\Service\MailText;
 use OCA\LeiterrundeVeranstaltungen\Service\RegistrationAccessService;
@@ -85,6 +86,7 @@ class EventsController extends ApiController {
 		private EventNotifyService $notify,
 		private EventAccountService $account,
 		private RegistrationApprovalService $approval,
+		private LocationService $locations,
 	) {
 		parent::__construct(Application::APP_ID, $request, $logger);
 	}
@@ -113,7 +115,7 @@ class EventsController extends ApiController {
 	 * and whether confirming registrations waits for a bank account.
 	 */
 	private function website(Event $e): array {
-		return ['website_visibility' => $this->syncService->websiteHas('event_visibility'), 'website_team' => $this->syncService->websiteHas('event_team'), 'needs_account' => $this->account->blocks($e)];
+		return ['website_visibility' => $this->syncService->websiteHas('event_visibility'), 'website_team' => $this->syncService->websiteHas('event_team'), 'website_place' => $this->syncService->websiteHas('event_place'), 'needs_account' => $this->account->blocks($e)];
 	}
 
 	#[NoAdminRequired]
@@ -141,8 +143,10 @@ class EventsController extends ApiController {
 		?string $confirmation = null,
 		?int $bank_account_id = null,
 		?string $contact_email = null,
+		?int $location_id = null,
+		bool $new_location = false,
 	): JSONResponse {
-		return $this->wrap(function () use ($title, $start_date, $template, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation, $bank_account_id, $contact_email) {
+		return $this->wrap(function () use ($title, $start_date, $template, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation, $bank_account_id, $contact_email, $location_id, $new_location) {
 			$this->perm->require('events.write');
 			$e = new Event();
 			$provided = array_filter(
@@ -162,10 +166,10 @@ class EventsController extends ApiController {
 					$e->setMailConfirmation((string)json_encode(['subject' => $mail->getSubject(), 'body' => $mail->getBody()], JSON_UNESCAPED_UNICODE));
 				}
 			}
-			$this->applyFields($e, array_merge($provided, array_filter(
-				compact('start_date', 'event_type', 'audience'),
+			$this->applyFields($e, $this->locations->connect($e, array_merge($provided, array_filter(
+				compact('start_date', 'event_type', 'audience', 'location_id'),
 				static fn ($v) => $v !== null
-			)));
+			), ['new_location' => $new_location])));
 			$e->setStatus('draft');
 			$e->setCreatedAt(time());
 			$e->setUpdatedAt(time());
@@ -216,20 +220,22 @@ class EventsController extends ApiController {
 		?string $web_tags = null,
 		?string $web_team = null,
 		?string $terms_url = null,
+		?int $location_id = null,
+		bool $new_location = false,
 	): JSONResponse {
-		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation, $bank_account_id, $contact_email, $reg_enabled, $web_visibility, $web_tags, $web_team, $terms_url) {
+		return $this->wrap(function () use ($id, $title, $start_date, $description, $end_date, $location, $fee, $capacity, $reg_deadline, $reg_fields, $status, $event_type, $audience, $presale_enabled, $presale_until, $verification_valid_days, $reg_start_at, $reg_paused, $tickets, $age_min, $age_max, $confirmation, $bank_account_id, $contact_email, $reg_enabled, $web_visibility, $web_tags, $web_team, $terms_url, $location_id, $new_location) {
 			$this->perm->require('events.write');
 			$e = $this->mapper->find($id);
 			$before = $e->jsonSerialize();
 			$blocked = $this->account->blocks($e);
 			$params = $this->request->getParams();
-			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max', 'confirmation', 'bank_account_id', 'contact_email', 'reg_enabled', 'web_visibility', 'web_tags', 'web_team', 'terms_url');
+			$data = compact('title', 'start_date', 'description', 'end_date', 'location', 'fee', 'capacity', 'reg_deadline', 'reg_fields', 'event_type', 'audience', 'presale_enabled', 'presale_until', 'verification_valid_days', 'reg_start_at', 'reg_paused', 'tickets', 'age_min', 'age_max', 'confirmation', 'bank_account_id', 'contact_email', 'reg_enabled', 'web_visibility', 'web_tags', 'web_team', 'terms_url', 'location_id', 'new_location');
 			foreach (array_keys($data) as $k) {
 				if (!array_key_exists($k, $params)) {
 					unset($data[$k]);
 				}
 			}
-			$this->applyFields($e, $data, true);
+			$this->applyFields($e, $this->locations->connect($e, $data), true);
 			if ($status !== null && in_array($status, ['draft', 'published'], true)) {
 				$e->setStatus($status);
 			}
