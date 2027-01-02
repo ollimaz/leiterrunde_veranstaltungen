@@ -2,6 +2,16 @@
 
 Was sich für euch ändert. Ältere Versionen: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.59 – 2027-01-02
+
+### Geändert
+
+- **Termine sind umgezogen:** Die Termine der Leiterrunde stehen jetzt in der Leiterrunde-App unter „Termine“, mit Einladung, Rückmeldung, Räumen und Autos und in eurem Nextcloud-Kalender. Eure Einträge werden übernommen, und alte Links führen dorthin.
+
+### Nach dem Update
+
+- Aktualisiert zuerst die Leiterrunde-App auf 0.0.20, dann diese App.
+
 ## 0.0.58 – 2027-01-02
 
 ### Neu

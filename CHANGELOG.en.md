@@ -2,6 +2,16 @@
 
 What is new for the people using this app. Older versions: https://github.com/ollimaz/leiterrunde_veranstaltungen/releases
 
+## 0.0.59 – 2027-01-02
+
+### Changed
+
+- **Dates have moved:** The dates of the team are now in the Leiterrunde app under "Dates", with invitations, answers, rooms and cars, and in your Nextcloud calendar. Your entries are taken over, and old links lead there.
+
+### After the update
+
+- Update the Leiterrunde app to 0.0.20 first, then this app.
+
 ## 0.0.58 – 2027-01-02
 
 ### Added

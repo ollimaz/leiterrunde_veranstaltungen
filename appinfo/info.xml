@@ -22,12 +22,12 @@ Event planning and registration management:
 • Folders for each event in Files, and photos from and for parents
 • Kiosk with pocket money, daily limits and a till for the laptop
 • Configurable verified pre-sale access with pending registrations
-• Appointment sync (Termine) to the public website with retry via background job
+• Events on the public website, kept in sync by a background job
 • Publish workflow with secret-key settings
 • Backfill of payment obligations to the Finances module
 
 Requires the Leiterrunde app for persons, roles and permissions.]]></description>
-	<version>0.0.58</version>
+	<version>0.0.59</version>
 	<licence>agpl</licence>
 	<author>Leiterrunde</author>
 	<namespace>LeiterrundeVeranstaltungen</namespace>
@@ -43,7 +43,7 @@ Requires the Leiterrunde app for persons, roles and permissions.]]></description
 		<database>pgsql</database>
 		<database>sqlite</database>
 		<nextcloud min-version="29" max-version="36"/>
-		<app min-version="0.0.13">leiterrunde</app>
+		<app min-version="0.0.20">leiterrunde</app>
 	</dependencies>
 	<background-jobs>
 		<job>OCA\LeiterrundeVeranstaltungen\BackgroundJob\SyncRetryJob</job>
@@ -63,6 +63,7 @@ Requires the Leiterrunde app for persons, roles and permissions.]]></description
 			<step>OCA\LeiterrundeVeranstaltungen\Migration\PlanArchiving</step>
 			<step>OCA\LeiterrundeVeranstaltungen\Migration\MovePhotoConsent</step>
 			<step>OCA\LeiterrundeVeranstaltungen\Migration\ResendConsents</step>
+			<step>OCA\LeiterrundeVeranstaltungen\Migration\HandOverDates</step>
 		</post-migration>
 		<install>
 			<step>OCA\LeiterrundeVeranstaltungen\Migration\MigrateConfig</step>
